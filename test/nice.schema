@@ -41,6 +41,7 @@ set : COLLECTION = 1
 	.parameters	= 1
 	forceparams : .par_id = 2
 	another : par_id = 3
+	blank : BLOB = 0
 :END
 
 bits : VARIADIC = 2
