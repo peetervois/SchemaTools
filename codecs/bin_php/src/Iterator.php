@@ -175,6 +175,10 @@ class Iterator
             throw new \Exception("The iterator is not ok");
         if ($this->p_tag != 0)
             return 0;
+        if ($this->p_lc == 1 )
+            return 0;
+        if ($this->p_lc == 3 )
+            return 0;
         return $this->p_next - $this->p_idx;
     }
 
@@ -285,8 +289,6 @@ class Iterator
      * Moves iterator to next element.
      * Decodes from binary buffer next TLV item
      * and stores info inside iter element.
-     *
-     * It does not skip over stuffing.
      *
      * It stays onto the current scope and jumps over the subscope. Also it stays
      * into end of scope or end of file tag.
@@ -531,6 +533,7 @@ class Iterator
                 return $finalize(false);
             $this->p_val = - 1;
             $this->p_vlen = 0;
+            $this->p_lc = 0;
         } else {
             $tlv = 2;
             if (! $this->encode_vluint($tlv))
@@ -550,6 +553,7 @@ class Iterator
             $this->p_vlen = $xv;
             for ($i = 0; $i < $xv; $i ++)
                 $this->p_msg[$this->p_val + $i] = chr(0);
+            $this->p_lc = 2;
         }
         $this->p_next = $this->p_idx + $totlen;
         return $finalize(true);
