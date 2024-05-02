@@ -337,7 +337,7 @@ class Flaterator
             $fl->go_to($id);
         }
         // check if we have a valid index in flat tree
-        $over = $over && ($fl->p_idx > 0);
+        $over = $over && ($fl->p_idx > 0); // TODO: >=?
         // we do not support overwriting of entire structures
         $over = $over && ($fl->get()["sub"] == 0);
         // and if value is array then it is request towrite structure
