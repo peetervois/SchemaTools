@@ -128,6 +128,7 @@ class Iterator
         $notok = $notok || ($this->p_next == - 1); // next is pointing to nothing
         $notok = $notok || ($this->p_next > $this->p_ebuf); // next is pointing out of buffer
         $notok = $notok || (($this->p_next == $this->p_idx) && ($this->p_val != $this->p_next)); // iter->p_val has incorrect value
+        
         return ! $notok;
     }
 
@@ -160,7 +161,9 @@ class Iterator
     function is_clean()
     {
         if (! $this->is_ok())
+        {
             return false;
+        }
         return ($this->p_next == $this->p_idx) && ($this->p_val == $this->p_next);
     }
 
@@ -522,22 +525,30 @@ class Iterator
             return $rv;
         };
         if ($totlen < 1)
+        {
             return $finalize(false);
+        }
         if ((($this->p_idx + $totlen) <= $this->p_idx) || (($this->p_idx + $totlen) > $this->p_ebuf))
+        {
             return $finalize(false);
+        }
         $this->p_next = $this->p_idx;
         $this->p_val = $this->p_next;
         $tlv = 0;
         if ($totlen == 1) {
             if (! $this->encode_vluint($tlv))
+            {
                 return $finalize(false);
+            }
             $this->p_val = - 1;
             $this->p_vlen = 0;
             $this->p_lc = 0;
         } else {
             $tlv = 2;
             if (! $this->encode_vluint($tlv))
+            {
                 return $finalize(false);
+            }
             $tlv = $totlen - $this->p_next + $this->p_idx;
             $xv = $tlv;
             $lv = $this->vluint_len($xv);
@@ -548,7 +559,9 @@ class Iterator
                 $lv = $this->vluint_len($xv);
             } while (($xv + $lv) != $tlv);
             if (! $this->encode_vluint($xv))
+            {
                 return $finalize(false);
+            }
             $this->p_val = $this->p_next;
             $this->p_vlen = $xv;
             for ($i = 0; $i < $xv; $i ++)
@@ -1067,7 +1080,7 @@ class Iterator
             }
             return $str;
         };
-
+        
         if ($is_eof) {
             // prepare for adding to the end of the file, clean the iter
             $this->p_next = $this->p_idx;
@@ -1075,39 +1088,43 @@ class Iterator
             $this->p_lc = 0;
             $this->p_tag = 0;
         }
-
         if ($this->is_complete()) {
         	$str = '';
         	$len = 0;
             // we are overwriting the meomry
             if ($this->p_tag != $tag && $this->is_stuffing() == 0)
+            {
                 return $finalize(0);
+            }
             if (! is_null($value)) {
-                //echo "stuffing length: " . $this->is_stuffing() . "\n";
                 if ($this->is_stuffing())
                 {
-                    echo "write stuffing \n";
-                    // TODO: write stuffing
-                    
 					// make a buffer with length of stuffing
 					$len = $this->is_stuffing();
-					
+
 					// start new iterator for overwriting
 					$x = $len + 1;
 					$stuf = new Iterator($x);
-					
+
 					// write value to stuffing
 					$stuf->next();
 					$stuf->write($tag, $value, $format);
-					
+
 					$stuf->next();
 					$stuf->write_stuffing($stuf->buff_free());
-					
 					$str .= $stuf->p_msg;
 					//echo bin2hex($str) . "\n";
 					//echo bin2hex($stuf->p_msg) . "\n";
+
+					// copy to existing buffer
 		            for ($i = 0; $i < $len; $i ++)
 		                $this->p_msg[$this->p_idx + $i] = $str[$i];
+
+                    $this->p_next = $this->p_idx;
+	                $this->p_val = $this->p_idx;
+                    $this->p_lc = 0;
+                    $this->p_tag = 0;
+                    $this->next();
                 }
                 else 
                 {                
@@ -1131,7 +1148,9 @@ class Iterator
 		                $len = $this->p_vlen;
 		            }
 		            if ($this->p_vlen != $len)
+		            {
 		                return $finalize(0);
+		            }
 		            for ($i = 0; $i < $len; $i ++)
 		                $this->p_msg[$this->p_val + $i] = $str[$i];
                 }
@@ -1163,7 +1182,9 @@ class Iterator
                 $stlen = $tm->p_ebuf - $tm->p_next;
                 $tm->p_idx = $tm->p_next;
                 if (! $tm->write_stuffing($stlen))
+                {
                     return $finalize(0);
+                }
                 return $finalize(1);
             }
         } else if (! $this->is_clean()) {
@@ -1208,33 +1229,34 @@ class Iterator
     }
     
     /**
-     * 
+     * FIXME: Fix getsubiter
      *
      * @return boolean
      */
-    function get_subiter($value, string $format)
+    function get_subiter()
     {
-        // iter meetod get_subiter -> 
-        // local iter -> buf(stuffing len) -> write -> write_stuffing
+        // make a buffer with length of stuffing
+        $len = $this->is_stuffing();
         
         // start new iterator for overwriting
-        $stuf = $this->clone();
+        $x = $len + 1;
+        $stuf = new Iterator($x);
         
-        // make a buffer with length of stuffing
-        $buf_stuf = $stuf->is_stuffing();
-        
-        // write value to stuffing
-        $stuf->write($buf_stuf, $value, $format);
-        
-        $stuf_len = $buf_stuf - $len;
-        $stuf->write_stuffing($stuf_len);
-        
-        join_subiter();
+        // Check if value fits into stuffing
+        if ($stuf_len < $len)
+            // throw error/exception?
+            
+            // write value to stuffing
+            $stuf->next();
+            $stuf->write($tag, $value, $format);
+            
+            $stuf->next();
+            $stuf->write_stuffing($stuf->buff_free());
+            
     }
     
-    
 	/**
-     * 
+     * FIXME: Fix join subiter
      *
      * @return boolean
      */
@@ -1243,11 +1265,6 @@ class Iterator
         //-> join_subiter(subiter) cpy bytes onto stuffing until eof, eof til stuffing end, write stuffing
         // reformat stuffing
         // oma copy funktsioon, mis kirjutab iteraatori algusest, ja reinitsialisseib $this iteraatori ->next() meetodiga. - ????
-        
-        $this->p_tag = $tag;
-        $tag <<= 2;
-        if ($len > 0)
-            $tag += 2;
     
     }
     
@@ -1291,7 +1308,7 @@ class Iterator
 
     function return_true_len()
     {
-    	echo "p_next = " . $this->p_next . "\np_idx = " . $this->p_idx . "\n";
+    	//echo "p_next = " . $this->p_next . "\np_idx = " . $this->p_idx . "\n";
         return $this->p_next - $this->p_idx;
     }
 
