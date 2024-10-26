@@ -199,7 +199,7 @@ class SchemaFactory:
         if len(typ_num) > 2 :
             raise BaseException( "error: more than one '='; " + ln )
         typ = typ_num[0].strip().split(".") # typ is list of namespace types
-        num = 0 # num is the instance number, 0 means not set
+        num = -1 # num is the instance number, -1 means not set
         if len(typ_num) > 1 :
             num = int( typ_num[1] )
         scop = self.root
@@ -260,15 +260,13 @@ class SchemaFactory:
             raise BaseException( "error: name {} is not unique; {}".format( self._cur_item.name, ln ) )
         #
         # working with instance number
-        if num == 0 and self._cur_item.derived != None :
+        if num < 0 and self._cur_item.derived != None :
             # the instance number is not set take the derived instance number
             self._cur_item.item = self._cur_item.derived.item
         else :
             self._cur_item.item = num
-        if self._cur_item.item < 0 :
-            raise BaseException( "error: the instance must be positive number; " + ln )
         for i,v in scop.subitems.items() :
-            if v.item > 0 and v.item == self._cur_item.item :
+            if v.item >= 0 and v.item == self._cur_item.item :
                 raise BaseException( "error: the instance {} is not unique in scope; {}".format( v.item, ln ) )
         # register the  new item into current scope
         scop.subitems[self._cur_item.name] = self._cur_item            
@@ -373,7 +371,7 @@ class SchemaFactory:
                             raise BaseException( "error: name '{}' from include is not unique !".format( k ) )
                         for ik, i in scop.subitems.items() :
                             _ = ik;
-                            if v.item == i.item and v.item > 0 :
+                            if v.item == i.item and v.item >= 0 :
                                 raise BaseException( "error: item '{}' of '{}' from include is not unique !".format(v.item,k) )
                         scop.subitems[k] = v
             except:
@@ -414,7 +412,7 @@ class SchemaFactory:
                 ex( "error: key '{}' is not found in scope '{}'".format(key, schscope.name))
                 return False
             inst = schscope.subitems[key]
-            if inst.item < 1 :
+            if inst.item < 0 :
                 # it does not belong to item
                 ex( "error: key '{}' does not belong to item in scope '{}'".format(key, schscope.name))
                 return False
@@ -575,7 +573,7 @@ class SchemaFactory:
                 return
             for k,v in itm.subitems.items():
                 _ = k;
-                if v.item < 1 :
+                if v.item < 0 :
                     # we take only existing items
                     continue
                 if getattr(v,'_flatrow',None) == None:

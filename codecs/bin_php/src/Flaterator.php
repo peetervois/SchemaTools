@@ -27,8 +27,9 @@
  * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
  * POSSIBILITY OF SUCH DAMAGE.
- */
+ */ 
 namespace Tauria\Schematools;
+include_once 'Iterator.php';
 
 use Tauria\Schematools\Iterator;
 
@@ -336,7 +337,7 @@ class Flaterator
             $fl->go_to($id);
         }
         // check if we have a valid index in flat tree
-        $over = $over && ($fl->p_idx > 0);
+        $over = $over && ($fl->p_idx > 0); // TODO: >=?
         // we do not support overwriting of entire structures
         $over = $over && ($fl->get()["sub"] == 0);
         // and if value is array then it is request towrite structure
@@ -518,13 +519,26 @@ class Flaterator
         $scope_idx[] = $this->p_schema[0]["sub"];
         
         $last_scope = [];
-        $last_scope[] = "";
+        $last_scope[] = "";  
         
         
         $clone->next();
         while( !$clone->is_eof() )
         {
-            if( $clone->tag() )
+            echo $clone->tag() . " " . $clone->vlen() . "\n";
+            if($clone->is_end()){
+                
+                $clone->exit_scope();
+                $tags[] = $last_scope[count($last_scope) - 1];
+                $scopes[] = ' }';
+                
+                array_pop($formatted_indent);
+                $formated .= implode('', $formatted_indent)."},\n";
+                
+                array_pop($scope_idx);
+                array_pop($last_scope);
+            }
+            else if( $clone->is_ok() )
             {
                 $tag = $clone->tag();
                 $name = "";
@@ -549,8 +563,9 @@ class Flaterator
                     
                     $name = $current_scope["name"];
                     $scope_idx[] = $current_scope["sub"];
+                    $type = $current_scope["type"];
                     
-                    $formated .= implode('', $formatted_indent)."$name:  \t// TAG: $tag\n" . implode('', $formatted_indent) . "{\n";
+                    $formated .= implode('', $formatted_indent)."$name:  \t// TAG: $tag TYPE: $type\n" . implode('', $formatted_indent) . "{\n";
                     $formatted_indent[] = "    ";
                     
                     $clone->enter_scope();
@@ -585,19 +600,6 @@ class Flaterator
                     $clone->read($value, $type);
                     $formated .= implode('', $formatted_indent)."$name:\t $value,  \t// TAG: $tag LENGTH: $len TYPE: $type\n";
                 }
-            }
-            
-            else if($clone->is_end()){
-                
-                $clone->exit_scope();
-                $tags[] = $last_scope[count($last_scope) - 1];
-                $scopes[] = ' }';
-                
-                array_pop($formatted_indent);
-                $formated .= implode('', $formatted_indent)."},\n";
-                
-                array_pop($scope_idx);
-                array_pop($last_scope);
             }
             else{
                 

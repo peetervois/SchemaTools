@@ -128,6 +128,7 @@ class Iterator
         $notok = $notok || ($this->p_next == - 1); // next is pointing to nothing
         $notok = $notok || ($this->p_next > $this->p_ebuf); // next is pointing out of buffer
         $notok = $notok || (($this->p_next == $this->p_idx) && ($this->p_val != $this->p_next)); // iter->p_val has incorrect value
+        
         return ! $notok;
     }
 
@@ -160,7 +161,9 @@ class Iterator
     function is_clean()
     {
         if (! $this->is_ok())
+        {
             return false;
+        }
         return ($this->p_next == $this->p_idx) && ($this->p_val == $this->p_next);
     }
 
@@ -174,6 +177,10 @@ class Iterator
         if (! $this->is_ok())
             throw new \Exception("The iterator is not ok");
         if ($this->p_tag != 0)
+            return 0;
+        if ($this->p_lc == 1 )
+            return 0;
+        if ($this->p_lc == 3 )
             return 0;
         return $this->p_next - $this->p_idx;
     }
@@ -285,8 +292,6 @@ class Iterator
      * Moves iterator to next element.
      * Decodes from binary buffer next TLV item
      * and stores info inside iter element.
-     *
-     * It does not skip over stuffing.
      *
      * It stays onto the current scope and jumps over the subscope. Also it stays
      * into end of scope or end of file tag.
@@ -520,21 +525,30 @@ class Iterator
             return $rv;
         };
         if ($totlen < 1)
+        {
             return $finalize(false);
+        }
         if ((($this->p_idx + $totlen) <= $this->p_idx) || (($this->p_idx + $totlen) > $this->p_ebuf))
+        {
             return $finalize(false);
+        }
         $this->p_next = $this->p_idx;
         $this->p_val = $this->p_next;
         $tlv = 0;
         if ($totlen == 1) {
             if (! $this->encode_vluint($tlv))
+            {
                 return $finalize(false);
+            }
             $this->p_val = - 1;
             $this->p_vlen = 0;
+            $this->p_lc = 0;
         } else {
             $tlv = 2;
             if (! $this->encode_vluint($tlv))
+            {
                 return $finalize(false);
+            }
             $tlv = $totlen - $this->p_next + $this->p_idx;
             $xv = $tlv;
             $lv = $this->vluint_len($xv);
@@ -545,11 +559,14 @@ class Iterator
                 $lv = $this->vluint_len($xv);
             } while (($xv + $lv) != $tlv);
             if (! $this->encode_vluint($xv))
+            {
                 return $finalize(false);
+            }
             $this->p_val = $this->p_next;
             $this->p_vlen = $xv;
             for ($i = 0; $i < $xv; $i ++)
                 $this->p_msg[$this->p_val + $i] = chr(0);
+            $this->p_lc = 2;
         }
         $this->p_next = $this->p_idx + $totlen;
         return $finalize(true);
@@ -966,13 +983,11 @@ class Iterator
 
     /**
      * Write to the location of iterator any finite value.
-     * When the iter already
-     * contains an element, it does verify it the tags match and the lengths match.
+     * When the iter already contains an element, it does verify it the tags match and the lengths match.
      * When value is NULL, and format is ZERO a null item will be written.
      * When value is NULL and type is numeric (e.g. SINT-8) then entire value field
      * is replaced with 0x00.
-     * When value is integer and format is BLOB or UTF8, then integer length of
-     * the zeroed blob is written.
+     * When value is integer and format is BLOB or UTF8, then integer length of the zeroed blob is written.
      *
      * format codes:
      * BOOL
@@ -1065,7 +1080,7 @@ class Iterator
             }
             return $str;
         };
-
+        
         if ($is_eof) {
             // prepare for adding to the end of the file, clean the iter
             $this->p_next = $this->p_idx;
@@ -1073,35 +1088,72 @@ class Iterator
             $this->p_lc = 0;
             $this->p_tag = 0;
         }
-
         if ($this->is_complete()) {
+        	$str = '';
+        	$len = 0;
             // we are overwriting the meomry
-            if ($this->p_tag != $tag)
+            if ($this->p_tag != $tag && $this->is_stuffing() == 0)
+            {
                 return $finalize(0);
+            }
             if (! is_null($value)) {
-                // simple overwrite of the value
-                $str = $write_val($value, $format);
-                $len = strlen($str);
-                if (($format == "UTF8")) {
-                    if (($len < $this->p_vlen)) {
-                        // fill reminder with 0
-                        $str .= str_repeat(chr(0), $this->p_vlen - $len);
-                    } else {
-                        // truncate overflowing part, and remove partial multibyte character at the end.
-                        $str = substr($str, 0, $this->p_vlen);
-                        // FIXME: the following disables haveing multibyte character to be the last even if it is complete.
-                        $v = 0;
-                        for ($i = $this->p_vlen - 1; ($i >= 0) && (ord($str[$i]) > 127) && ($v < (128 + 64)); $i --) {
-                            $v = ord($str[$i]);
-                            $str[$i] = chr(0);
-                        }
-                    }
-                    $len = $this->p_vlen;
+                if ($this->is_stuffing())
+                {
+					// make a buffer with length of stuffing
+					$len = $this->is_stuffing();
+
+					// start new iterator for overwriting
+					$x = $len + 1;
+					$stuf = new Iterator($x);
+
+					// write value to stuffing
+					$stuf->next();
+					$stuf->write($tag, $value, $format);
+
+					$stuf->next();
+					$stuf->write_stuffing($stuf->buff_free());
+					$str .= $stuf->p_msg;
+					//echo bin2hex($str) . "\n";
+					//echo bin2hex($stuf->p_msg) . "\n";
+
+					// copy to existing buffer
+		            for ($i = 0; $i < $len; $i ++)
+		                $this->p_msg[$this->p_idx + $i] = $str[$i];
+
+                    $this->p_next = $this->p_idx;
+	                $this->p_val = $this->p_idx;
+                    $this->p_lc = 0;
+                    $this->p_tag = 0;
+                    $this->next();
                 }
-                if ($this->p_vlen != $len)
-                    return $finalize(0); // the length must match
-                for ($i = 0; $i < $len; $i ++)
-                    $this->p_msg[$this->p_val + $i] = $str[$i];
+                else 
+                {                
+		            // simple overwrite of the value
+		            $str = $write_val($value, $format);
+		            $len = strlen($str);
+		            if (($format == "UTF8")) {
+		                if (($len < $this->p_vlen)) {
+		                    // fill reminder with 0
+		                    $str .= str_repeat(chr(0), $this->p_vlen - $len);
+		                } else {
+		                    // truncate overflowing part, and remove partial multibyte character at the end.
+		                    $str = substr($str, 0, $this->p_vlen);
+		                    // FIXME: the following disables haveing multibyte character to be the last even if it is complete.
+		                    $v = 0;
+		                    for ($i = $this->p_vlen - 1; ($i >= 0) && (ord($str[$i]) > 127) && ($v < (128 + 64)); $i --) {
+		                        $v = ord($str[$i]);
+		                        $str[$i] = chr(0);
+		                    }
+		                }
+		                $len = $this->p_vlen;
+		            }
+		            if ($this->p_vlen != $len)
+		            {
+		                return $finalize(0);
+		            }
+		            for ($i = 0; $i < $len; $i ++)
+		                $this->p_msg[$this->p_val + $i] = $str[$i];
+                }
                 return $len;
             } else if ($format == "ZERO") {
                 // we are zeroing the value field
@@ -1130,7 +1182,9 @@ class Iterator
                 $stlen = $tm->p_ebuf - $tm->p_next;
                 $tm->p_idx = $tm->p_next;
                 if (! $tm->write_stuffing($stlen))
+                {
                     return $finalize(0);
+                }
                 return $finalize(1);
             }
         } else if (! $this->is_clean()) {
@@ -1173,7 +1227,47 @@ class Iterator
             return $finalize($len);
         }
     }
-
+    
+    /**
+     * FIXME: Fix getsubiter
+     *
+     * @return boolean
+     */
+    function get_subiter()
+    {
+        // make a buffer with length of stuffing
+        $len = $this->is_stuffing();
+        
+        // start new iterator for overwriting
+        $x = $len + 1;
+        $stuf = new Iterator($x);
+        
+        // Check if value fits into stuffing
+        if ($stuf_len < $len)
+            // throw error/exception?
+            
+            // write value to stuffing
+            $stuf->next();
+            $stuf->write($tag, $value, $format);
+            
+            $stuf->next();
+            $stuf->write_stuffing($stuf->buff_free());
+            
+    }
+    
+	/**
+     * FIXME: Fix join subiter
+     *
+     * @return boolean
+     */
+    function join_subiter()
+    {
+        //-> join_subiter(subiter) cpy bytes onto stuffing until eof, eof til stuffing end, write stuffing
+        // reformat stuffing
+        // oma copy funktsioon, mis kirjutab iteraatori algusest, ja reinitsialisseib $this iteraatori ->next() meetodiga. - ????
+    
+    }
+    
     function tag()
     {
         if (! $this->is_ok())
@@ -1201,6 +1295,23 @@ class Iterator
     {
         return $this->p_idx;
     }
+    
+    function return_tag()
+    {
+        return $this->p_tag;
+    }
+
+    function return_value()
+    {
+        return $this->p_val;
+    }
+
+    function return_true_len()
+    {
+    	//echo "p_next = " . $this->p_next . "\np_idx = " . $this->p_idx . "\n";
+        return $this->p_next - $this->p_idx;
+    }
+
 
     /* ========================================================================== */
 

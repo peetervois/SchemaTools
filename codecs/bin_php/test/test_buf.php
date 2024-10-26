@@ -1,6 +1,6 @@
 <?php
 
-include_once '../src/tauschema_codec.php';
+include_once '../src/Iterator.php';
 include_once 'test_helpers.php';
 
 $bufsize = 10;
@@ -8,13 +8,13 @@ $bufsize = 10;
 echo " ## Testing constructors\n";
 
 echo "   -- Producing empty buffer\n";
-$iter = new tauschema\Iterator( $bufsize );
+$iter = new Tauria\Schematools\Iterator( $bufsize );
 test\bincomp( $iter->message(), "\x07", "Must start with 0x07" );
 test\step( strlen($iter->message()) == $bufsize, "Buffer is with wrong size." );
 
 echo "   -- Starting iterator from message\n";
 $buffer = "\x07.........";
-$iter = new tauschema\Iterator( $buffer );
+$iter = new Tauria\Schematools\Iterator( $buffer );
 test\bincomp( $iter->message(), "\x07", "Must start with 0x07" );
 test\step( strlen($iter->message()) == 10, "Buffer is with wrong size." );
 
@@ -31,7 +31,7 @@ echo " ## Testing of writing TLV entries \n";
 
 echo "   -- Testing of writing u32 with 1 byte tag and 1 byte length. \n";
 $bufsize = 100;
-$iter = new tauschema\Iterator( $bufsize );
+$iter = new Tauria\Schematools\Iterator( $bufsize );
 $iter_ini = $iter->clone(); // iterator that has not parsed anything yet
 $iter->next(); // we need to parse first thing
 
@@ -319,11 +319,11 @@ test\step( $iter->tag() == 101, "the iterated tag is not 101");
 echo " ## Various \n";
 echo "   -- decoding over buffer edge\n";
 $buffer_over = "\x0a\x14\x00\x00\x00";
-$over = new tauschema\Iterator($buffer_over);
+$over = new Tauria\Schematools\Iterator($buffer_over);
 test\step( ! $over->next(), "1; over the edge decode must fail" );
 // throws test\step( $over->tag() == -1, "1; tag must be -1" );
 $buffer_over = "\x0a\x04\x00\x00\x00\x07";
-$over = new tauschema\Iterator($buffer_over);
+$over = new Tauria\Schematools\Iterator($buffer_over);
 test\step( $over->next(), "2; the first item shall be ok" );
 test\step( $over->tag() == 2, "2; tag must be 2" );
 test\step( ! $over->next(), "2; over the edge decode must fail" );

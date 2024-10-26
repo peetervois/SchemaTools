@@ -1,0 +1,18 @@
+timestamp : UINT-32
+
+nordpool : COLLECTION = 1
+	region : UTF8 = 1 		# {req} Specify region code for prices fields below. Must be set. Overwrites global timezone based on region (same as session->timezone)
+	currency: UTF8 = 2 		# Set currency for returned prices. Returns default currency if left empty
+	unit : UTF8 = 3			# Returns unit for returned prices. Currenctly only value is "MWh"
+	next_sync : timestamp = 4
+		# time for next look for prices
+	time : timestamp = 5	# Time of first price
+		# in - client requests start from specific time
+		#    0 if to start from today's first price
+		# out - server provides time of first price
+	step : timestamp = 6	# Current step is 60 minutes (Future 15 minutes?)
+	prices : VARIADIC = 7
+		price : FLOAT-32 = 1
+		blank : BLOB = 0
+	:END	
+:END
