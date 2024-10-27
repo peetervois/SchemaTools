@@ -525,7 +525,7 @@ class Flaterator
         $clone->next();
         while( !$clone->is_eof() )
         {
-            echo $clone->tag() . " " . $clone->vlen() . "\n";
+            //echo $clone->tag() . " " . $clone->vlen() . "\n";
             if($clone->is_end()){
                 
                 $clone->exit_scope();

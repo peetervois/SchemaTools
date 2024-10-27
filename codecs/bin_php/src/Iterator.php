@@ -272,6 +272,27 @@ class Iterator
         $this->p_val = $this->p_next;
         return true;
     }
+    
+    /**
+     * Encode to new string buffer the variable length unsigned integer.
+     *
+     * @param integer $val
+     *            - the value to encode
+     * @return string - the encoded vluint.
+     */
+    function to_vluint($val)
+    {
+        $x = $val;
+        $b = 0;
+        $rv = '';
+        do {
+            $b = ($x & (~ 0x7f)) ? 0x80 : 0x00;
+            $b |= $x & 0x7f;
+            $rv = $rv . chr($b);
+            $x >>= 7;
+        } while ($x != 0);
+        return $rv;
+    }
 
     /**
      * Calculate memory length of the resulting vluint.
@@ -1191,40 +1212,39 @@ class Iterator
             return $finalize(0); // if the iter is not clean we can not write
         } else {
             // we are appending to the stream
-            $this->p_tag = $tag;
-            $tag <<= 2;
-            $str = '';
-            if (! is_null($value))
-                $str = $write_val($value, $format);
+            $x_bytes = '';
+            $x_tag = $tag;
+            $x_tag <<= 2;
+            $str = $write_val($value, $format);
             $len = strlen($str);
-            if ($len > 0)
-                $tag += 2;
-            $this->p_lc = $tag & 3;
-            // write the tag
-            if (! $this->encode_vluint($tag))
-                return $finalize(0);
+            if ($len > 0) {
+                $x_tag += 2;
+            }
+            $x_bytes .= $this->to_vluint($x_tag);
+            if ($len > 0) {
+                $x_bytes .= $this->to_vluint($len);
+                $x_bytes .= $str;
+            }
+            $x_len = strlen($x_bytes);
+            if ((($this->p_next + $x_len) <= $this->p_next) || (($this->p_next + $x_len + 1) > $this->p_ebuf)) {
+                return $finalize(0); // overflow
+            }
+            for ($i = 0; $i < $x_len; $i ++) {
+                $this->p_msg[$this->p_idx + $i] = $x_bytes[$i];
+            }
+            $this->p_tag = $tag;
+            $this->p_lc = $x_tag & 3;
+            $this->p_next += $x_len;
+            $this->p_vlen = $len;
             if ($len == 0) {
                 // null value was requested
                 $this->p_val = - 1;
-                $this->p_vlen = 0;
                 return $finalize(1);
             }
-            // write the len
-            if (! $this->encode_vluint($len))
-                return $finalize(0);
-            // write the value
-            if ((($this->p_next + $len) <= $this->p_next) || (($this->p_next + $len) > $this->p_ebuf))
-                return $finalize(0); // overflow
-            if (! is_null($value)) {
-                for ($i = 0; $i < $len; $i ++)
-                    $this->p_msg[$this->p_val + $i] = $str[$i];
-            } else {
-                for ($i = 0; $i < $len; $i ++)
-                    $this->p_msg[$this->p_val + $i] = chr(0);
+            else {
+                $this->p_val = $this->p_next - $len;
+                return $finalize($len);
             }
-            $this->p_next += $len;
-            $this->p_vlen = $len;
-            return $finalize($len);
         }
     }
     
@@ -1338,8 +1358,6 @@ class Iterator
     /**
      * Index to the value field or -1,
      *
-     * if val == next, then the iter is incomplete,
-     * if val == next, then the iter is incomplete,
      * if val == next, then the iter is incomplete,
      * if val == -1, then the value is null.
      */
