@@ -22,12 +22,13 @@ derivecomment : COLLECTION = 10
 	
 
 
-par_id : COLLECTION
-	width : BOOL = 1
-	height : BOOL = 2
-	depth : BOOL = 3
+par_id : VARIADIC
+	width : FLAG = 1
+	height : FLAG = 2
+	depth : FLAG = 3
 :END
 
+flags : par_id = 12
 
 parameters : COLLECTION
 	par_id.width : FLOAT
@@ -52,24 +53,14 @@ bits : VARIADIC = 2
 
 sints : COLLECTION = 3
 	sint : SINT = 1
-	sint8 : SINT-8 = 2
-	sint16 : SINT-16 = 3
-	sint32 : SINT-32 = 4
-	sint64 : SINT-64 = 5
 :END
 
 uints : COLLECTION = 4
 	uint : UINT = 1
-	uint8 : UINT-8 = 2
-	uint16 : UINT-16 = 3
-	uint32 : UINT-32 = 4
-	uint64 : UINT-64 = 5
 :END
 
 floats : COLLECTION = 5
 	float : FLOAT = 1
-	float32 : FLOAT-32 = 4
-	float64 : FLOAT-64 = 5
 :END
 
 

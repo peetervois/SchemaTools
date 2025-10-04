@@ -44,7 +44,7 @@ class SchemaItem:
     
     [<scope>.[<scope>.[...]]]<name> [: [<scope>.[<scope>.[...]]]<type>] [= <instance>]
     
-    special primitive types: BOOL, INT[-<bits>], UINT[-<bits>], FLOAT[-<bits>], UTF8
+    special primitive types: FLAG, BOOL, INT[-<bits>], UINT[-<bits>], FLOAT[-<bits>], UTF8
     special complex types: COLLECTION, VARIADIC 
     """
     
@@ -85,7 +85,7 @@ class SchemaItem:
     The reference  to SchemaItem this item is derived from.
     Deriving works by providing scope path for the name of the item.
     When deriving, first all attributes from the parent are taken,
-      then the attributes are overriden with the specification on
+      then the attributes are overwritten with the specification on
       the current item.
     """
     
@@ -112,14 +112,10 @@ class SchemaFactory:
     """
     
     type_enum = {
-        ''          : 0,    'BOOL'      : 1,
-        'UINT'      : 2,    'UINT-8'    : 3,    'UINT-16'   : 4,    'UINT-32'   : 5,
-        'UINT-64'   : 6,
-        'SINT'      : 7,    'SINT-8'    : 8,    'SINT-16'   : 9,    'SINT-32'   : 10,
-        'SINT-64'   : 11,
-        'FLOAT'     : 12,   'FLOAT-32'  : 13,   'FLOAT-64'  : 14,
-        'UTF8'     : 15,   'BLOB'      : 16,
-        'COLLECTION': 17,   'VARIADIC'  : 18
+        ''          : 0,    'FLAG'      : 1,    'BOOL'      : 2,
+        'UINT'      : 3,    'SINT'      : 4,    'FLOAT'     : 5,
+        'UTF8'      : 6,    'BLOB'      : 7,
+        'COLLECTION': 8,   'VARIADIC'   : 9
     }
     """
     The enumerator of different primitive types
@@ -288,10 +284,7 @@ class SchemaFactory:
             self._cur_item.type = self._cur_item.derived.type
             self._cur_item.type_scope = self._cur_item.derived.type_scope
             return
-        primitives = ["BOOL", "SINT", "UINT", "UTF8","BLOB","FLOAT",
-                      "SINT-8","SINT-16","SINT-32","SINT-64",
-                      "UINT-8","UINT-16","UINT-32","UINT-64",
-                      "FLOAT-32","FLOAT-64"]
+        primitives = ["FLAG", "BOOL", "SINT", "UINT", "UTF8", "BLOB", "FLOAT"]
         primitive = None
         for i in primitives :
             for j in typ :
@@ -438,22 +431,27 @@ class SchemaFactory:
                 if not rv['r'] :
                     ex( "error: closed recursion key '{}' identified -> breaking it under '{}'".format(key,schscope.name))
                 return rv['r']
+            if inst.type == 'FLAG' :
+                if not isinstance( val, bool ) :
+                    ex( "error: key '{}' must be '{}' in scope '{}'".format(key,inst.type,schscope.name))
+                    return False
+                return True
             if inst.type == 'BOOL' :
                 if not isinstance( val, bool ) :
                     ex( "error: key '{}' must be '{}' in scope '{}'".format(key,inst.type,schscope.name))
                     return False
                 return True
-            if inst.type in ['SINT','SINT-8', 'SINT-16', 'SINT-32', 'SINT-64'] :
+            if inst.type in ['SINT'] :
                 if (not isinstance( val, int ) and not isinstance(val,float)) or val != int( val ):
                     ex( "error: key '{}' must be '{}' in scope '{}'".format(key,inst.type,schscope.name))
                     return False
                 return True
-            if inst.type in ['UINT','UINT-8', 'UINT-16', 'UINT-32', 'UINT-64'] :
+            if inst.type in ['UINT'] :
                 if (not isinstance( val, int ) and not isinstance( val, float )) or val < 0 or  val != int( val ):
                     ex( "error: key '{}' must be '{}' in scope '{}'".format(key,inst.type,schscope.name))
                     return False
                 return True
-            if inst.type in ['FLOAT', 'FLOAT-32', 'FLOAT-64'] :
+            if inst.type in ['FLOAT'] :
                 if not isinstance( val, int ) and not isinstance( val, float ) :
                     ex( "error: key '{}' must be '{}' in scope '{}'".format(key,inst.type,schscope.name))
                     return False
@@ -472,7 +470,7 @@ class SchemaFactory:
             return False
 
         
-        def valscollect( inscope : dict, schscope : SchemaItem ):
+        def valscollect( inscope, schscope : SchemaItem ):
             if id(inscope) in recur:
                 rv['r'] = 0
                 return
@@ -526,14 +524,21 @@ class SchemaFactory:
                 continue            
             recur.pop()
         
-        if not isinstance( validate, dict ) :
-            ex( "error: dictionary not provided to the validation !")
-            return 0
-        if len( validate ) > 1:
-            ex( "error: in root scope dict, only one root element is allowed !")
-            rv['r'] = -1
-        valscollect( validate, self.root )
-        return rv['r']
+        if isinstance( validate, list ) :
+            valsvariadic(validate, self.root)
+            return rv['r']
+        
+        if isinstance( validate, dict ) :
+            if len(validate) > 1 :
+                ex( "error: anonymous dict may hold only one root element under root VARIADIC !" )
+                return -1 
+            valscollect(validate, self.root)
+            return rv['r']
+                
+        ex( "error: root item must be list !")
+        return 0
+        
+        
     
     
     def generate_flat_tree(self) -> dict:
@@ -798,7 +803,7 @@ class SchemaFactory:
             if do_desc :
                 rows_blob += self.vluint_encode(t['dsc'])
         
-        full_tlv += self.vluint_encode((3<<2)+2)
+        full_tlv += self.vluint_encode((3<<2)+2) # TL
         full_tlv += self.vluint_encode(len(rows_blob))
         full_tlv += rows_blob
         
@@ -808,7 +813,7 @@ class SchemaFactory:
                 names_blob += list( i.encode('utf-8') )
                 names_blob += [ 0 ]
                 
-            full_tlv += self.vluint_encode((1<<2)+2)
+            full_tlv += self.vluint_encode((1<<2)+2) # TL
             full_tlv += self.vluint_encode(len(names_blob))
             full_tlv += names_blob
         
@@ -818,11 +823,11 @@ class SchemaFactory:
                 desc_blob += list( i.encode('utf-8') )
                 desc_blob += [ 0 ]
                 
-            full_tlv += self.vluint_encode((2<<2)+2)
+            full_tlv += self.vluint_encode((2<<2)+2) # TL
             full_tlv += self.vluint_encode(len(desc_blob))
             full_tlv += desc_blob
         
-        full_tlv += self.vluint_encode((1<<2)+3)
+        full_tlv += self.vluint_encode(0) # TE
         
         return self.root._flattlv
         
@@ -835,7 +840,7 @@ class SchemaFactory:
         
         rv = "\n/* produced with command:\n $ "+ " ".join(sys.argv) + "\n*/\n\n"
         rv += "#include \"tauschema_check.h\"\n\n"
-        rv += "\nconst uint8_t tauschema_"+factory._schema_name + "_flatrows[] = {\n"
+        rv += "\nconst uint8_t tauschema_"+self._schema_name + "_flatrows[] = {\n"
         
         N = 1
         T = 0
@@ -863,9 +868,9 @@ class SchemaFactory:
         rv += "\n"
         
         rv += "};\n"
-        rv += "const tsch_size_t tauschema_"+factory._schema_name + "_flatsize = sizeof( "
-        rv += "tauschema_"+factory._schema_name + "_flatrows ); // "+ str( len(full_tlv) ) +"\n"
-        rv += "const tsch_size_t tauschema_"+factory._schema_name + "_maxtag = "+ str( flattlv['maxtag']*4 ) + ";\n\n"
+        rv += "const tsch_size_t tauschema_"+self._schema_name + "_flatsize = sizeof( "
+        rv += "tauschema_"+self._schema_name + "_flatrows ); // "+ str( len(full_tlv) ) +"\n"
+        rv += "const tsch_size_t tauschema_"+self._schema_name + "_maxtag = "+ str( flattlv['maxtag']*4 ) + ";\n\n"
         return rv
     
     def produce_h_flattree(self, options):
@@ -877,15 +882,15 @@ class SchemaFactory:
         tree = flattlv['tree']
         
         rv = "\n/* produced with command:\n $ "+ " ".join(sys.argv) + "\n*/\n\n"
-        rv += "#ifndef _TAUSCHEMA_"+factory._schema_name.upper()+"_H_\n"
-        rv += "#define _TAUSCHEMA_"+factory._schema_name.upper()+"_H_\n\n"
+        rv += "#ifndef _TAUSCHEMA_"+self._schema_name.upper()+"_H_\n"
+        rv += "#define _TAUSCHEMA_"+self._schema_name.upper()+"_H_\n\n"
         rv += "#include \"tauschema_codec.h\"\n\n"
-        rv += "   extern const uint8_t tauschema_" + factory._schema_name + "_flatrows[];\n"
-        rv += "   extern const tsch_size_t tauschema_" + factory._schema_name + "_flatsize;\n\n"
-        rv += "   extern const tsch_size_t tauschema_" + factory._schema_name + "_maxtag;\n\n"
+        rv += "   extern const uint8_t tauschema_" + self._schema_name + "_flatrows[];\n"
+        rv += "   extern const tsch_size_t tauschema_" + self._schema_name + "_flatsize;\n\n"
+        rv += "   extern const tsch_size_t tauschema_" + self._schema_name + "_maxtag;\n\n"
         
         for k in flattlv['nsort'] :
-            rv += " #define TAUSCH_NAM_" +factory._schema_name.upper()+"_"+k+"\t("+str(names[k])+")"
+            rv += " #define TAUSCH_NAM_" +self._schema_name.upper()+"_"+k+"\t("+str(names[k])+")"
             rv += "\n"
         
         # Can not export keys as the keys are not unique
@@ -893,9 +898,9 @@ class SchemaFactory:
         #rv += "\n"
         # 
         #for k in tree :
-        #    rv += " #define TAUSCH_TAG_" +factory._schema_name.upper()+"_"+k["name"]+"\t("+str(k["item"])+")\n"
+        #    rv += " #define TAUSCH_TAG_" +self._schema_name.upper()+"_"+k["name"]+"\t("+str(k["item"])+")\n"
 
-        rv += "\n#endif // _"+factory._schema_name.upper()+"_H_\n"
+        rv += "\n#endif // _"+self._schema_name.upper()+"_H_\n"
         return rv
     
     pass

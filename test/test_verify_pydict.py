@@ -12,107 +12,110 @@ if __name__ == "__main__":
     
     tests = [{
         'rv':1,
-        'sc':{'set':{ 
+        'sc':[{'set':{ 
                 'parameters':{ 
                     'width': 2,
                     'height': 2.1,
                     'depth': -1  
                 }
-            }}
+            }}]
     },{
         'rv':-1,
-        'sc':{'par_id':{ 'width':-2.3 }}
+        'sc':[{'par_id':{ 'width':-2.3 }}]
     },{
-        'rv':0,
+        'rv':-1,
         'sc':[1,2,3]
     },{
         'rv':1,
-        'sc':{'bits':["allright",{"another":True}]}
+        'sc':{'flags':['width','height','depth']}
     },{
         'rv':1,
-        'sc':{'bits':["allright",{"another":True}]}
+        'sc':[{'bits':["allright",{"another":True}]}]
     },{
-        'rv':-1,
-        'sc':{'bits':["allright",{"another":True},"notright"]}
-    },{
-        'rv':-1,
-        'sc':{'bits':{"allright":True}}
-    },{
-        'rv':-1,
-        'sc':{'bits':["allright",1]}
-    },{
-        'rv':-1,
-        'sc':{'nohh':'thisdoesnot exist'}
-    },{
-        'rv':-1,
-        'sc':{'set':["notexist"]}
-    },{
-        'rv':-1,
-        'sc':{'bits':["allright",{"another":3}]}
-    },{
-        'dc':"test of any kind of SINT and SINT-X",
         'rv':1,
-        'sc':{'sints':{'sint':-1,'sint8':1.0,'sint16':34,'sint32':-22,'sint64':66}}
+        'sc':[{'bits':["allright",{"another":True}]}]
+    },{
+        'rv':-1,
+        'sc':[{'bits':["allright",{"another":True},"notright"]}]
+    },{
+        'rv':-1,
+        'sc':[{'bits':{"allright":True}}]
+    },{
+        'rv':-1,
+        'sc':[{'bits':["allright",1]}]
+    },{
+        'rv':-1,
+        'sc':[{'nohh':'thisdoesnot exist'}]
+    },{
+        'rv':-1,
+        'sc':[{'set':["notexist"]}]
+    },{
+        'rv':-1,
+        'sc':[{'bits':["allright",{"another":3}]}]
+    },{
+        'dc':"test of any kind of SINT",
+        'rv':1,
+        'sc':[{'sints':{'sint':-1}}]
     },{
         'dc':"noninteger floating value must be catched ",
         'rv':-1,
-        'sc':{'sints':{'sint':2.3}}
+        'sc':[{'sints':{'sint':2.3}}]
     },{
         'dc':"string value must be catched ",
         'rv':-1,
-        'sc':{'sints':{'sint':"ahaa"}}
+        'sc':[{'sints':{'sint':"ahaa"}}]
     },{
-        'dc':"test of any kind of UINT and UINT-X",
+        'dc':"test of any kind of UINT",
         'rv':1,
-        'sc':{'uints':{'uint':1,'uint8':1.0,'uint16':34,'uint32':22,'uint64':66}}
+        'sc':[{'uints':{'uint':1}}]
     },{
         'dc':"noninteger floating value must be catched ",
         'rv':-1,
-        'sc':{'uints':{'uint':2.3}}
+        'sc':[{'uints':{'uint':2.3}}]
     },{
         'dc':"string value must be catched ",
         'rv':-1,
-        'sc':{'uints':{'uint':"1"}}
+        'sc':[{'uints':{'uint':"1"}}]
     },{
         'dc':"negative value must be catched ",
         'rv':-1,
-        'sc':{'uints':{'uint':-4}}
+        'sc':[{'uints':{'uint':-4}}]
     },{
-        'dc':"test of any kind of FLOAT and FLOAT-X",
+        'dc':"test of any kind of FLOAT",
         'rv':1,
-        'sc':{'floats':{'float':1,'float32':22,'float64':66.3}}
+        'sc':[{'floats':{'float':1}}]
     },{
         'dc':"string value must be catched ",
         'rv':-1,
-        'sc':{'floats':{'float':"ahaa"}}
+        'sc':[{'floats':{'float':"ahaa"}}]
     },{
         'dc':"test of UTF8",
         'rv':1,
-        'sc':{'utf8':"Ärge Ütelge šeda €vs$"}
+        'sc':[{'utf8':"Ärge Ütelge šeda €vs$"}]
     },{
         'dc':"number must be catched",
         'rv':-1,
-        'sc':{'utf8':45}
+        'sc':[{'utf8':45}]
     },{
         'dc':"testing blob as string and bytestring",
         'rv':1,
-        'sc':{'blob':{'b1':b'aksdh fhskjfhkdf\x00aksjdakf', 'b2':"alskdjalsfhaksf"}}
+        'sc':[{'blob':{'b1':b'aksdh fhskjfhkdf\x00aksjdakf', 'b2':"alskdjalsfhaksf"}}]
     },{
         'dc':"number must be catched",
         'rv':-1,
-        'sc':{'blob':{'b1':2}}
+        'sc':[{'blob':{'b1':2}}]
     },{
         'dc':"testing None type, must pass",
         'rv':1,
-        'sc':{'blob':{'b1':None}}
+        'sc':[{'blob':{'b1':None}}]
     },{
         'dc':"test if root object under variadic has more than one item",
         'rv':-1,
-        'sc':{'bits':['allright',{'allright':True},{'another':True,'errors':False}]}
+        'sc':[{'bits':['allright',{'allright':True},{'another':True,'errors':False}]}]
     },{
         'dc':"test if root object under variadic has more than one item #1",
         'rv':1,
-        'sc':{'bits':['allright',{'allright':True},{'another':True},{'errors':False}]}
+        'sc':[{'bits':['allright',{'allright':True},{'another':True},{'errors':False}]}]
     },{
         'dc':"test multiple root scope elements",
         'rv':-1,
@@ -121,14 +124,14 @@ if __name__ == "__main__":
     
     circ = { "before":11, "after":33 }
     circ["circular"] = circ
-    tests.append({'dc':'making circular test','rv':-1,'sc':{'circular':circ}})
+    tests.append({'dc':'making circular test','rv':-1,'sc':[{'circular':circ}]})
 
     circ1 = { "before":11, "after":33 }
     circ2 = { "before":11, "after":33 }
     circ3 = { "before":11, "circular":circ1, "after":33 }
     circ1["circular"] = circ2
     circ2["circular"] = circ3
-    tests.append({'dc':'making depth 3 circular test','rv':-1,'sc':{'circular':circ1}})
+    tests.append({'dc':'making depth 3 circular test','rv':-1,'sc':[{'circular':circ1}]})
     
     circ1v = { "before":11, "varcirc":[], "after":33 }
     circ2v = { "before":11, "varcirc":[], "after":33 }
@@ -136,7 +139,7 @@ if __name__ == "__main__":
     circ1v["varcirc"].append({ "circular":circ2v})
     circ2v["varcirc"].append({ "circular":circ3v})
     circ3v["varcirc"].append({ "circular":circ1v})
-    tests.append({'dc':'making depth 3 variadic circular test','rv':-1,'sc':{'circular':circ1v}})
+    tests.append({'dc':'making depth 3 variadic circular test','rv':-1,'sc':[{'circular':circ1v}]})
     
     
     def verify_comment_derived( fact : SchemaFactory ) -> bool:
@@ -194,6 +197,11 @@ if __name__ == "__main__":
     
     print(" --- testing php flat tree ")
     print( partfactory.produce_php_flattree() )
+        
+    print(" --- testing C flat tree ")
+    print( partfactory.produce_h_flattree('') )
+    print("")
+    print( partfactory.produce_c_flattree('') )
         
         
     print()
