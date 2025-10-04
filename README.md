@@ -6,36 +6,46 @@ and automatic conversion between different formats: binary TLV, json and other
 language specific dictionaries.
 
 Several tools exist like Protocol Buffers and others. Those systems
-have some limitations or have grown over time to be overcomplex that led to 
+have some limitations or have grown over time to be over-complex that led to 
 creation of this software. Thus this does have strong influence on those 
 developments, I have tried to simplify the schema language to keep it very 
 flexible, small and functional. The aim is to keep it small and simple.
+
+### simple_tlv branch
+
+Purpose for simple_tlv branch is to simplify the binary parsing.
+It does also remove definite length of integers and aim is to keep all integers 
+compressed in binary.
+There is no stuffing support, i.e. empty space in message since it turns out 
+overwriting of the message becomes very complex in software and is unnecessary.
+Use reading one message and writing another message approach.
 
 ## Development Roadmap.
 
 SchemaTools contains set of utils to work with schema:
 
- -  [x] Schema Checker (Python3)
- -  [x] Flat tree compiler,
- -  [x] Flat tree export for C,
- -  [x] Flat tree export for PHP,
- -  [ ] Flat tree export for javascript
+```
+[!] Schema Checker (Python3)
+[!] Flat tree compiler,
+[!] Flat tree export for C,
+[!] Flat tree export for PHP,
+[ ] Flat tree export for javascript
 
- -  [x] Python dict validator in Python3
- -  [ ] Binary codec for Python3
- -  [ ] Binary <-> dict for Python3
+[!] Python dict validator in Python3
+[ ] Binary codec for Python3
+[ ] Binary <-> dict for Python3
 
- -  [x] Binary codec for C
- -  [x] Binary validator for C
+[!] Binary codec for C
+[!] Binary validator for C
 
- -  [x] Binary codec for PHP
- -  [ ] Binary <-> object converter for PHP
- -  [x] Binary validator for PHP
+[!] Binary codec for PHP
+[ ] Binary <-> object converter for PHP
+[!] Binary validator for PHP
 
- -  [ ] Binary codec for javascript
- -  [ ] Binary <-> JSON for javascript
- -  [ ] JSON validator in javascript
- 
+[ ] Binary codec for javascript
+[ ] Binary <-> JSON for javascript
+[ ] JSON validator in javascript
+```
  
  It is work in progress: (56%) 9/16.
  
@@ -108,47 +118,52 @@ person : COLLECTION
   $include /or/absolute/path/to/schemafile.schema
 person : END
 
-this_is_item : SINT-8 = 1
+this_is_item : SINT = 1
   # the item is instance at root scope with instance number 1
   # 'this_is_item' is name of the item
-  # 'this_is_item' is type alias to SINT-8 at the same time
+  # 'this_is_item' is type alias to SINT at the same time
   
 param_id : COLLECTION
-  width : BOOL = 1
-  height : BOOL = 2
-  depth : BOOL = 3
+  width : FLAG = 1
+  height : FLAG = 2
+  depth : FLAG = 3
 : END
 
 parameters : COLLECTION
-  param_id.width  # name 'width', item 1 and type BOOL is derived from param_id.width
-  param_id.height : UINT-16  # name 'height' and item 2 are derived, but type is changed to UINT-16
-  param_id.depth : UINT-16 = 4  # name 'depth' is derived but type and item number are changed
+  param_id.width  # name 'width', item 1 and type FLAG is derived from param_id.width
+  param_id.height : UINT  # name 'height' and item 2 are derived, but type is changed to UINT
+  param_id.depth : UINT = 4  # name 'depth' is derived but type and item number are changed
 parameters : END
 
 set : COLLECTION = 2
   # Remote Procedure Call 'set'
   # It is requested to set value of a parameter
-  # may be encoded in JSON as
+  # will be encoded in JSON as an object
   #   { "set":{"width":True,"height":102,"depth":43} }
+  # note, when flags are placed into json object, they are encoded as booleans with value 
+  # which does not matter. Suggest to use True as the existence of flag is important.
+  # So it would mean that the flag does exist.
   parameters.width
   parameters.height
   parameters.depth
   something_else : UTF8 = 100 # note that 1,2,4 are used by width,...
   id : person.name = 101 
-    # the primitive type referenced to person.name is used
+    # the primitive type referenced by person.name is used and named id
     # scope reference starts from root scope
 :END
 
 get : VARIADIC = 3
   # Remote Procedure Call 'get'
   # It is requested to respond with parameter values without changing the parameters
-  # may be encode in JSON as
-  #   { "get":["width","depth"] }
-  # or
-  #   { "get":[{"width":True},{"height":False},{"depth":True}] }
+  # will be encode in JSON as an array
+  #   { "get":["width","height",{"something_else":"Hello Dolly"},{"depth":29},"width"] }
+  # Note when flags are placed into json array, they are plain tag strings.
+  # Other items with value must be enclosed into own anonymous object.
+  # Items may be repeated since it is orderly list of individual items.
   param_id.width
   param_id.height
-  param_id.depth
+  parameters.depth
+  set.something_else
 :END
 
 response : parameters = 4
@@ -196,19 +211,19 @@ The element is described with following one-liner. Only multi-line item can be t
 
 Primitive types are types that map to computer memory model.
 
+**FLAG** Primitive notion of existence of information. May be handled as boolean with value true when it does exist
+and false otherwise.
+
 **BOOL** Boolean type that maps to binary information [False,True] or [0,1].
 
-**UINT-8** Unsigned integer 8 bits. The bit lengths may vary: 8, 16, 32, 64. For example **UINT-32**.
+**UINT** Unsigned integer with undefined length. Values are encoded in binary least significant byte first.
+Remaining most significant bytes shall be considered 0 (zero).
 
-**UINT** Unsigned integer with undefined length, concrete parser implementation shall use something big enough.
+**SINT** Signed integer with undefined length. Values are encoded in binary least significant byte first.
+The highest bit encoded is handled as sign bit. Remaining most significant bytes have value of all bits 
+set to sign bit value.
 
-**SINT-8** Signed integer 8 bits.  The bit lengths may vary: 8, 16, 32, 64. For example **SINT-32**.
-
-**SINT** Signed integer with undefined length, concrete parser implementation shall use something big enough.
-
-**FLOAT-32** IEEE floating point number, The bit lengths may vary: 32, 64. For example **FLOAT-64**
-
-**FLOAT** Alias for **FLOAT-64**.
+**FLOAT** IEEE floating point number, The bit lengths may vary: 32 or 64 depending on data length.
 
 **UTF8** Human readable string encoded in Unicode UTF-8 binary format.
 
@@ -241,10 +256,27 @@ END with name must close exactly the scope with the name. To close any scope:
 :END
 ```
 
+#### ENUMERATIONS
+
 You may wonder, why *ENUM* is excluded? It seems like the *ENUM* is not needed for this schema style.
-Instead of *ENUM* use *COLLECTION* of items with type *BOOL* . 
+Instead of *ENUM* use *VARIADIC* of items with type *FLAG* and keep it to have only one item inside . 
 This schema does not try to define exactly what kind of integer values are allowed to be used.
-You can achieve very similar effect with the collection of booleans (see the example schema VARIADIC item 3)
+
+```
+MyEnumeratedItem : VARIADIC = 1
+  first_value_option : FLAG = 1
+  second_value_option : FLAG = 2
+  third_value_option : FLAG = 3
+:END
+```
+
+In binary this would be ``0x07,0x04,0x00`` and it means that my enumerated item has value 1 i.e. 
+the first_value_option.
+In json it will look like ``MyEnumeratedItem:["first_value_option"]``.
+In reality the my enumerated item is like selection set of predefined items with special case of only 
+one selection and others are ignored.
+When instead of VARIADIC the COLLECTION would be used, then binary would look the same, 
+but the json will look like ``MyEnumeratedItem:{"first_value_option":True}``.
 
 #### VARIADIC
 

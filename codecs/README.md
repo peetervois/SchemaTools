@@ -3,11 +3,13 @@
 The binary message format is as follows:
 
 ```
-MESSAGE := TLV [,TLV [, ... ] ] , T7
+MESSAGE := TLV [,TLV [, ... ] ] [,TE]
 
-TLV := VLUTAG [,VLULENGTH [,VALUE] ]
+TLV := VLUTAG [,VLUBLOB] [,VLULENGTH [,VALUE]]
+TE := VLUTAG(0)
 
 VLUTAG := VLUINT( TXLC )
+VLUBLOB := VLUINT( VALUE )
 VLULENTH := VLUINT( LENGTH )
 VALUE := BYTE [,BYTE [,...] ]
 
@@ -22,90 +24,110 @@ C indicates wether the tag is collection.
 
 ## Collections, values
 
-| X>0 |  L  |  C  | Alias | Description  |
-| --- | --- | --- | ---   | ---  |
-|  0  |  0  |  0  | T000  | Stuffing byte; use this to add just a single byte placeholder |
-|  0  |  1  |  0  | T010  | Treat as another way of providing stuffing bytes, Length field must follow, Value field may follow if length is not 0. Keep the value field 0 for security. |
-|  X  |  0  |  0  | TX00  | Boolean value “X” = True or some other element does have zero length content but is provided. In case of boolean if not present then the boolean value is False, the length of Value is 0 Bytes, no value field follows. Also "null" values may be formatted this way.  |
-|  X  |  1  |  0  | TX10  | Any Tag ID X with data; The Length is encoded as following VLUINT field to the Tag VLUINT field, Value field is encoded when the Length is >0. TX10, 0x00 represents boolean value “X” = False or the item other than boolean does have zero length content but is provided.     |
-|  0  |  0  |  1  | T001  | Start of Schema messaging collection. No Length field follows, no Value field follows, at some point must be matched with T011 to end the collection. Information about the connected device and schema will be transferred using TLV specified in this standard.     |
-|  X  |  0  |  1  | TX01  | Start of collection or variadic array X; No Length field follows, no Value field follows, at some point must be matched with T011 to end the collection or variadic array     |
-|  0  |  1  |  1  | T011  | End of collection or variadic array.    |
-|  1  |  1  |  1  | T7  | End of Message / End of File (EOF)    |
+The VLUTAG bits T[1:0] named as LC in the TXLC define what will follow.
+
+| X>0  | LC  | Alias  | Description  |
+| ---  | --- | ---    | ---  |
+|  X   |  0  | TF     | The TLV item does contain VLUTAG only and is considered as primitive FLAG.  |
+|  X   |  1  | TV     | The TLV item does contain VLUBLOB considered as value field. UINT, SINT, BOOL shall be encoded with this.  |
+|  X   |  2  | TL     | The TLV item does contain VLULENGTH and when the encoded LENGTH > 0 then also VALUE of LENGTH bytes.  |
+|  X   |  3  | TC     | The TLV item is compound of TLV items, is COLLECTION or VARIADIC.  |
+|  0   |  0  | TE     | The TLV item does contain VLUTAG only, is EOC (end of collection or variadic).  |
+|  X   |  ?  | TX     | or TXLC, Any TAG without specifying its meaning in specification but not TE. When it is TC then everything until its TE   |
+|  0   |  3  | TD     | Collection instance of the device info, see below.  |
+
+When message contains TE without opening TC, then this must be handled as end of message, since every message is anonymous VARIADIC.
+It is advised that all collections are closed in message since it is proof of other party having succeeded of producing the full message.
+
+The following table lists which primitives shall use which tags.
+
+| Primitive   | Tag alias  |
+| ---         | ---        |
+| FLAG        | TF         |
+| BOOL        | TV         |
+| UINT        | TV         |
+| SINT        | TV         |
+| FLOAT       | TL         |
+| UTF8        | TL         |
+| BLOB        | TL         |
+| COLLECTION  | TC ... TE  |
+| VARIADIC    | TC ... TE  |
+| MESSAGE     | ... [TE]   |
+
 
 
 ## Schema and Device info TLV
 
-To use the binary messages, Schema needs to be known for all parties. The schema may be transferred and information about the device can be transferred with the special Schema interface. The device info messaging collection is opened with tag T001 (0x01) and closed with tag T011 (0x03)
+To use the binary messages, Schema needs to be known for all parties. The schema may be transferred and information about the device can be transferred with the special Schema interface. The device info messaging collection is opened with tag TD (0x03) and closed with tag TE (0x00)
+
+The schema is verified by having all contextual item numbers and corresponding types matching together.
+Both, the server and client may have compatible flat trees with differing indexes but with the same item numbers and types.
 
 ```
 #
 # Schema for exchange of the device information and interface Schema.
-# This is the standardized way of TaTLV, the schema here belongs to
-# the content of tag 0, which may not be specified in schema file.
+# This is the standardized way of this schema based binary device information
+# Some fields are required in request {req}.
+# Some fields are expected in response {exp}.
+# Other fields shall be handled as optionals, then default is used.
 #
  
-slice : COLLECTION
+slice : COLLECTION # generic slice
   #
-  # Slice collection is used for transferring large data piece wize.
+  # Slice collection is used for transferring a piece of large data.
   #
-  orig : UINT-32 = 2  # The origin of the blob from the full data, 
-                      #   count as 0 if omitted.
-  size : UINT-16 = 3  # Response total number of bytes in requested
-                      #   elements. If size is not requested then
-                      #   it is not returned
-  data : BLOB = 1     # The data slice returned. On request the
-                      #   value field is stuffed with zeroes.
-                      #   On response it is filled with data.
+  orig : UINT = 2  # The origin of the blob from the full data, 
+                   #   count as 0 if omitted.
+  size : UINT = 3  # {req} {exp} Max number of bytes in requested
+                   #   elements. On response it is returned as 
+                   #   total number of bytes in the field.
+  data : BLOB = 1  # {exp} The data slice returned.
+  #
 slice : END
  
  
-schrow : COLLECTION
+schrow : COLLECTION # Schema row
   #
   # The schema row in request and response.
-  # Some fields are required {req}.
+  # The server is asked for item or idx
+  # When the client knows about interested items, it may look for info based on
+  # following keys
+  #    idx - reading all indexes of flat tree
+  #    item - looking for item from root scope, also (sub=0, item)
+  #    sub, item - looking for item from subscope of collection or variadic
+  # When slices are omitted in request, they are not responded
   #
-  item : UINT-16 = 1   # {req} Item number in the binary.
-  name : slice = 2     # {req} UTF8, Item name in the code 
-                       #   and json.
-  desc : slice = 3     # UTF8, Description of the item for 
-                       #   engineer to read.
-  type : UINT-8 = 4    # {req} Type number of the item.
-  sub  : UINT-16 = 5   # {req} Flat tree index to first subitem 
-                       #   of this item (COLLECTION and VARIADIC).
-  next : UINT-16 = 6   # {req} Flat tree index to next item at the 
-                       #   same scope.
-  idx  : UINT-16 = 7   # Index of the row, on request and 
-                       #   response, if omitted consider as 0.
+  item : UINT = 1   # {req}{exp} Item number in the binary.
+  idx  : UINT = 7   # {req}{exp} Index of the row
+  name : slice = 2  # UTF8, Item name in the code and json.
+  desc : slice = 3  # UTF8, Description of the item for engineer to read.
+  type : UINT = 4   # {exp} Type number of the item.
+  sub  : UINT = 5   # {exp} Flat tree index to first subitem 
+                    #   of this item (COLLECTION and VARIADIC).
+  next : UINT = 6   # {exp} Flat tree index to next item at the same scope.
 schrow : END
  
  
-info : COLLECTION = 1
+info : COLLECTION = 0  # Description of the device information.
   #
-  # Client asks for the device information. Provide the value items 
-  # with content all bytes 0x00. Into response the data may
-  # be filled on site.
+  # Client asks for the device information and provides its own information.
   #
-  # Server does respond to the get request. Contains only
-  # requested items if exist. The response may be filled
-  # on site. When the item does not exist, then the field
-  # may be replaced with stuffing T0?0. When blobs contain
-  # less data than field has, then remainder is turned into
-  # stuffing with T0?0. Thus the slice blob length tells amount 
-  # of returned data.
+  # Server does respond to the request. 
+  # Contains only requested items if exist. 
+  # When the item does not exist, then the server will not
+  # include it in response.
   #
-  # Description of the device information.
-  #
-  name : slice = 1       # UTF8, Device name.
-  msglen : UINT-32 = 8   # {req} maximal supported length of message.
-  version : slice = 2    # UTF8, Device version.
-  serial : slice = 3     # UTF8, Device serial code.
-  vendor : slice = 4     # UTF8, Device vendor information.
-  schtxt : slice = 5     # UTF8, The schema as text file.
-  schurl : slice = 6     # UTF8, Link to the schema URL.
-  schbin : VARIADIC = 7  # The array of schema flat tree.
-    .schrow = 1          # Row description
-  schbin : END  
+  msglen  : UINT = 1      # {req} {exp} maximal supported length of message.
+                          #   use 0 if unlimited or streaming is supported.
+                          #   server shall use the most restrictive value from 
+                          #   or from its own capability.
+  name    : slice = 2     # UTF8, Device name.
+  version : slice = 3     # UTF8, Device version.
+  serial  : slice = 4     # UTF8, Device serial code.
+  vendor  : slice = 5     # UTF8, Device vendor information.
+  schtxt  : slice = 6     # UTF8, The schema as text file.
+  schurl  : slice = 7     # UTF8, Link to the schema URL for retrieving it from the internet.
+  schbin  : schrow = 8    # The binary item of schema flat tree.
 info : END
  
 ```
