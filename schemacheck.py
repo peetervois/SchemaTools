@@ -870,10 +870,12 @@ class SchemaFactory:
             j = k
             if j["sub"] > 0:
                 j = self.root._flattlv['tree'][j["sub"]]
-                j['pathname'] = k['pathname'] + "_" + j["name"]
+                if not 'pathname' in j:
+                    j['pathname'] = k['pathname'] + "_" + j["name"]
                 while j['next'] > 0:
                     j = self.root._flattlv['tree'][j['next']]
-                    j['pathname'] = k['pathname'] + "_" + j["name"]
+                    if not 'pathname' in j:
+                        j['pathname'] = k['pathname'] + "_" + j["name"]
             if pathindent < len(k['pathname']):
                 pathindent = len(k['pathname'])
             if nameindent < len(k['name']):
@@ -899,20 +901,20 @@ class SchemaFactory:
         N = 1
         T = 0
         C = " "
-        hlp = "// "
+        hlp = "   // "
         for i in full_tlv :
             hc = "" + chr(i)
             if not hc.isprintable() :
                 hc = "."
             hlp += hc
-            rv += C + str(i) +"\t"
+            rv += C + "{:4}".format(i)
             if (T == len(full_tlv)-1):
                 while( N < 16):
-                    hlp = "\t" + hlp
+                    hlp = "     " + hlp
                     N += 1
             if (N >= 16):
                 rv += hlp + "\n"
-                hlp = "// "
+                hlp = "   // "
                 N = 0
                 pass
             C = ","
