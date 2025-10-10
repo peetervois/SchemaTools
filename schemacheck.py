@@ -646,7 +646,7 @@ class SchemaFactory:
         Produce PHP flat-tree source file section as str that contains the flat tree.
         """
         rv = "\n/* produced with command:\n $ "+ " ".join(sys.argv) + "\n*/\n\n"
-        rv += 'namespace tauschema_flattree;\n\n'
+        rv += 'namespace tschema_flattree;\n\n'
         rv += 'class ' + self._schema_name + '\n{\n'
         rv += '  public static $schema=array('
         tree = self.generate_flat_tree()
@@ -895,8 +895,8 @@ class SchemaFactory:
         full_tlv = flattlv['tlv']
         
         rv = "\n/* produced with command:\n $ "+ " ".join(sys.argv) + "\n*/\n\n"
-        rv += "#include \"tauschema_check.h\"\n\n"
-        rv += "\nconst uint8_t tauschema_"+self._schema_name + "_flatrows[] = {\n"
+        rv += "#include \"tschema_check.h\"\n\n"
+        rv += "\nconst uint8_t tschema_"+self._schema_name + "_flatrows[] = {\n"
         
         N = 1
         T = 0
@@ -924,9 +924,9 @@ class SchemaFactory:
         rv += "\n"
         
         rv += "};\n"
-        rv += "const tsch_size_t tauschema_"+self._schema_name + "_flatsize = sizeof( "
-        rv += "tauschema_"+self._schema_name + "_flatrows ); // "+ str( len(full_tlv) ) +"\n"
-        rv += "const tsch_size_t tauschema_"+self._schema_name + "_maxtag = "+ str( flattlv['maxtag']*4 ) + ";\n\n"
+        rv += "const tsch_size_t tschema_"+self._schema_name + "_flatsize = sizeof( "
+        rv += "tschema_"+self._schema_name + "_flatrows ); // "+ str( len(full_tlv) ) +"\n"
+        rv += "const tsch_size_t tschema_"+self._schema_name + "_maxtag = "+ str( flattlv['maxtag']*4 ) + ";\n\n"
         return rv
     
     def produce_h_flattree(self, options):
@@ -939,29 +939,29 @@ class SchemaFactory:
         tree = flattlv['tree']
         
         rv = "\n/* produced with command:\n $ "+ " ".join(sys.argv) + "\n*/\n\n"
-        rv += "#ifndef _TAUSCHEMA_"+self._schema_name.upper()+"_H_\n"
-        rv += "#define _TAUSCHEMA_"+self._schema_name.upper()+"_H_\n\n"
-        rv += "#include \"tauschema_codec.h\"\n\n"
-        rv += "   extern const uint8_t tauschema_" + self._schema_name + "_flatrows[];\n"
-        rv += "   extern const tsch_size_t tauschema_" + self._schema_name + "_flatsize;\n\n"
-        rv += "   extern const tsch_size_t tauschema_" + self._schema_name + "_maxtag;\n\n"
+        rv += "#ifndef _TSCHEMA_"+self._schema_name.upper()+"_H_\n"
+        rv += "#define _TSCHEMA_"+self._schema_name.upper()+"_H_\n\n"
+        rv += "#include \"tschema_codec.h\"\n\n"
+        rv += "   extern const uint8_t tschema_" + self._schema_name + "_flatrows[];\n"
+        rv += "   extern const tsch_size_t tschema_" + self._schema_name + "_flatsize;\n\n"
+        rv += "   extern const tsch_size_t tschema_" + self._schema_name + "_maxtag;\n\n"
 
         # name indexes into name strings buffer        
         for k in tree:
-            rv += " #define TAUSCH_NAM_" +self._schema_name.upper()+"_"+k["pathname"]+k['pathindent']+"("+str(names[k['name']])+")"
+            rv += " #define TSCH_NAM_" +self._schema_name.upper()+"_"+k["pathname"]+k['pathindent']+"("+str(names[k['name']])+")"
             rv += "\n"
         rv += "\n"
                   
         # description indexes into description strings buffer
         for k in tree:
-            rv += " #define TAUSCH_DSC_" +self._schema_name.upper()+"_"+k["pathname"]+k['pathindent']+"("+str(descs[k['desc']])+")"
+            rv += " #define TSCH_DSC_" +self._schema_name.upper()+"_"+k["pathname"]+k['pathindent']+"("+str(descs[k['desc']])+")"
             rv += "\n"
         rv += "\n"
         
                     
         # tag id-s
         for k in tree:        
-            ln = " #define TAUSCH_TAG_" +self._schema_name.upper()+"_"+k["pathname"]+k['pathindent']+"("+str(k["item"])+")"
+            ln = " #define TSCH_TAG_" +self._schema_name.upper()+"_"+k["pathname"]+k['pathindent']+"("+str(k["item"])+")"
             id = k["item"] * 4
             if k['type'] in ["COLLECTION","VARIADIC"]:
                 id += 3
@@ -1018,7 +1018,7 @@ if __name__ == "__main__":
         if not args.out_path :
             print( info )
         else:
-            phpfile = od + "tauschema_" + factory._schema_name + "_schema.php"
+            phpfile = od + "tschema_" + factory._schema_name + "_schema.php"
             with open( phpfile, 'w') as f:
                 f.write(info)
                 f.close()
@@ -1035,12 +1035,12 @@ if __name__ == "__main__":
             print("// ----------------- HEADER_FILE ----------------- ")
             print( header )
         else:
-            cfile = od + "tauschema_" + factory._schema_name + "_schema.c"
+            cfile = od + "tschema_" + factory._schema_name + "_schema.c"
             with open( cfile, 'w') as f:
                 f.write(source)
                 f.close()
                 print( "wrote "+ cfile )
-            hfile = od + "tauschema_" + factory._schema_name + "_schema.h"
+            hfile = od + "tschema_" + factory._schema_name + "_schema.h"
             with open( hfile, 'w') as f:
                 f.write(header)
                 f.close()

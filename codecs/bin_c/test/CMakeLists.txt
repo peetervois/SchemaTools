@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.13)
-project( tauschema_test C )
+project( tschema_test C )
 set( CMAKE_C_STANDARD 11 )
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)
@@ -23,8 +23,8 @@ add_custom_command( TARGET bin_c_test
 
 target_include_directories( bin_c_test PRIVATE . ../src )
 target_sources( bin_c_test PRIVATE 
-	../src/tauschema_codec.c 
-	../src/tauschema_check.c 
+	../src/tschema_codec.c 
+	../src/tschema_check.c 
 	test_buf.c test_flater.c testmain.c 
-	tauschema_device_info_schema.c
+	tschema_device_info_schema.c
 	)
