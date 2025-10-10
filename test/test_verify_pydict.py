@@ -197,11 +197,40 @@ if __name__ == "__main__":
         """
         circular : COLLECTION = 1
             aga : VARIADIC = 4
-                .circular = 1
+                .circular = 2
             :END
         :END
         """
         ) 
+        
+    def name_c_macros( fact : SchemaFactory ) -> bool:
+        stringfactory = SchemaFactory()
+        rv = stringfactory.loadstring(
+        """
+        cular : COLLECTION = 3
+            aga : BLOB = 2
+        :END
+        two : COLLECTION = 4
+          three : COLLECTION = 1
+            four : COLLECTION = 2
+                five : BOOL = 1   # this is five
+                        # this is second line of five's comment
+                        # and this is third line of comment
+                six : BOOL = 2 
+            :END
+            seven : BOOL = 1
+          :END
+          eight : BOOL = 23456        # this is eight
+                # and the description continues
+                # which is very nice
+        :END
+        """
+        )
+        print( stringfactory.set_schema_name("my_string_schema").produce_php_flattree() )
+        print( stringfactory.set_schema_name("my_string_schema").produce_c_flattree('') )
+        print( stringfactory.set_schema_name("my_string_schema").produce_h_flattree('') )
+        return rv
+
         
     tests.extend([{
         'dc':"testing circular schema suppression case 1",
@@ -212,6 +241,9 @@ if __name__ == "__main__":
     },{
         'dc':"testing circular schema suppression case 3",
         'fn':verify_circular_3
+    },{
+        'dc':"testing name_c_macros",
+        'fn':name_c_macros
     }])
 
     

@@ -387,6 +387,9 @@ class SchemaFactory:
         self._opened_files.pop()
         return rv
     
+    def set_schema_name(self, name :str):
+        self._schema_name = name
+        return self
     
     def loadstring(self, schm : str ) -> int:
         """
@@ -859,6 +862,27 @@ class SchemaFactory:
         
         full_tlv += self.vluint_encode(0) # TE
         
+        pathindent = 0
+        nameindent = 0
+        for k in self.root._flattlv['tree'] :
+            if not 'pathname' in k :
+                k['pathname'] = k["name"]
+            j = k
+            if j["sub"] > 0:
+                j = self.root._flattlv['tree'][j["sub"]]
+                j['pathname'] = k['pathname'] + "_" + j["name"]
+                while j['next'] > 0:
+                    j = self.root._flattlv['tree'][j['next']]
+                    j['pathname'] = k['pathname'] + "_" + j["name"]
+            if pathindent < len(k['pathname']):
+                pathindent = len(k['pathname'])
+            if nameindent < len(k['name']):
+                nameindent = len(k['name'])
+                
+        for k in self.root._flattlv['tree']:
+            k['pathindent'] = ' ' * (4 + pathindent - len(k['pathname']))
+            k['nameindent'] = ' ' * (4 + nameindent - len(k['name']))
+        
         return self.root._flattlv
         
     def produce_c_flattree(self, options ):
@@ -909,6 +933,7 @@ class SchemaFactory:
         """
         flattlv = self.compile_flattlv(options)
         names = flattlv['names']
+        descs = flattlv['descs']
         tree = flattlv['tree']
         
         rv = "\n/* produced with command:\n $ "+ " ".join(sys.argv) + "\n*/\n\n"
@@ -918,17 +943,38 @@ class SchemaFactory:
         rv += "   extern const uint8_t tauschema_" + self._schema_name + "_flatrows[];\n"
         rv += "   extern const tsch_size_t tauschema_" + self._schema_name + "_flatsize;\n\n"
         rv += "   extern const tsch_size_t tauschema_" + self._schema_name + "_maxtag;\n\n"
-        
-        for k in flattlv['nsort'] :
-            rv += " #define TAUSCH_NAM_" +self._schema_name.upper()+"_"+k+"\t("+str(names[k])+")"
+
+        # name indexes into name strings buffer        
+        for k in tree:
+            rv += " #define TAUSCH_NAM_" +self._schema_name.upper()+"_"+k["pathname"]+k['pathindent']+"("+str(names[k['name']])+")"
             rv += "\n"
+        rv += "\n"
+                  
+        # description indexes into description strings buffer
+        for k in tree:
+            rv += " #define TAUSCH_DSC_" +self._schema_name.upper()+"_"+k["pathname"]+k['pathindent']+"("+str(descs[k['desc']])+")"
+            rv += "\n"
+        rv += "\n"
         
-        # Can not export keys as the keys are not unique
-        #
-        #rv += "\n"
-        # 
-        #for k in tree :
-        #    rv += " #define TAUSCH_TAG_" +self._schema_name.upper()+"_"+k["name"]+"\t("+str(k["item"])+")\n"
+                    
+        # tag id-s
+        for k in tree:        
+            ln = " #define TAUSCH_TAG_" +self._schema_name.upper()+"_"+k["pathname"]+k['pathindent']+"("+str(k["item"])+")"
+            id = k["item"] * 4
+            if k['type'] in ["COLLECTION","VARIADIC"]:
+                id += 3
+            if k['type'] in ["UTF8","BLOB","FLOAT"]:
+                id += 2
+            if k['type'] in ["UINT","SINT","BOOL"]:
+                id += 1
+            else: #FLAG
+                id += 0
+            bts = self.vluint_encode(id)
+            ln += " " * (10-len(str(k["item"]))) + "// "
+            for b in bts:
+                ln += "{:02x}".format(b)
+            rv += ln + "\n"
+        rv += "\n"
 
         rv += "\n#endif // _"+self._schema_name.upper()+"_H_\n"
         return rv
