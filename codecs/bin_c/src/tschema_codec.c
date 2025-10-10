@@ -29,8 +29,8 @@
  *
  */
 
-#include "tauschema_codec.h"
-#include "string.h"
+#include "tschema_codec.h"
+#include <string.h>
 
 /**
  * Runtime formatting of the buffer.
@@ -39,7 +39,7 @@
  *
  * @arg buf : uint8_t* - pointer to the buffer
  */
-void tausch_format_buf( uint8_t *buf )
+void tsch_format_buf( uint8_t *buf )
 {
     buf[0] = 0x07;   // EOF marker END with tag > 0
 }
@@ -47,14 +47,14 @@ void tausch_format_buf( uint8_t *buf )
 /**
  * Run-time initiation of the iterator
  *
- * @arg iter : tausch_iter_t* - pointer to the iterator to initialize
+ * @arg iter : tsch_iter_t* - pointer to the iterator to initialize
  * @arg buf : uint8_t* - pointer to the buffer
  * @arg size : size_t - amount of data in the buffer
- * @return tausch_iter_t* - pointer to the iter
+ * @return tsch_iter_t* - pointer to the iter
  */
-tausch_iter_t* tausch_iter_init( tausch_iter_t *iter, uint8_t *buf, tsch_size_t size )
+tsch_iter_t* tsch_iter_init( tsch_iter_t *iter, uint8_t *buf, tsch_size_t size )
 {
-    tausch_iter_t tm = TAUSCH_ITER_INIT( buf, size );
+    tsch_iter_t tm = TSCH_ITER_INIT( buf, size );
     *iter = tm;
     return iter;
 }
@@ -62,10 +62,10 @@ tausch_iter_t* tausch_iter_init( tausch_iter_t *iter, uint8_t *buf, tsch_size_t 
 /**
  * Reset the iterator to the beginning, keep ref to buffer.
  *
- * @param iter : tausch_iter_t* - the iterator to be reset
- * @return tausch_iter_t*
+ * @param iter : tsch_iter_t* - the iterator to be reset
+ * @return tsch_iter_t*
  */
-tausch_iter_t* tausch_iter_reset( tausch_iter_t *iter )
+tsch_iter_t* tsch_iter_reset( tsch_iter_t *iter )
 {
     iter->idx = 0;
     iter->next = 0;
@@ -80,10 +80,10 @@ tausch_iter_t* tausch_iter_reset( tausch_iter_t *iter )
 /**
  * Return true if the character is EOF (End of File)
  *
- * @arg iter : tausch_iter_t* - pointer to the iterator
+ * @arg iter : tsch_iter_t* - pointer to the iterator
  * @return true if it is byte of EOF
  */
-bool tausch_iter_is_eof( tausch_iter_t *iter )
+bool tsch_iter_is_eof( tsch_iter_t *iter )
 {
     return ( (iter->lc == 3) && (iter->tag > 0) && (iter->tag != TSCH_NOTHING));
 }
@@ -91,10 +91,10 @@ bool tausch_iter_is_eof( tausch_iter_t *iter )
 /**
  * Return true if the characer is EOS (End of Scope) or EOF (End of File)
  *
- * @arg iter : tausch_iter_t* - pointer to the iterator
+ * @arg iter : tsch_iter_t* - pointer to the iterator
  * @return true if it is byte of EOS or EOF
  */
-bool tausch_iter_is_end( tausch_iter_t *iter )
+bool tsch_iter_is_end( tsch_iter_t *iter )
 {
     return (iter->lc == 3);
 }
@@ -102,10 +102,10 @@ bool tausch_iter_is_end( tausch_iter_t *iter )
 /**
  * Format the end of the buffer
  *
- * @param iter : tausch_iter_t - the iterator
- * @return tausch_iter_t
+ * @param iter : tsch_iter_t - the iterator
+ * @return tsch_iter_t
  */
-tausch_iter_t* tausch_iter_format( tausch_iter_t *iter )
+tsch_iter_t* tsch_iter_format( tsch_iter_t *iter )
 {
     iter->buf[iter->next] = 7;
     return iter;
@@ -114,9 +114,9 @@ tausch_iter_t* tausch_iter_format( tausch_iter_t *iter )
 /**
  * Return true if iterator is ok false if it is broken
  *
- * @arg iter : tausch_iter_t* - the iterator to verify
+ * @arg iter : tsch_iter_t* - the iterator to verify
  */
-bool tausch_iter_is_ok( tausch_iter_t *iter )
+bool tsch_iter_is_ok( tsch_iter_t *iter )
 {
     bool notok = false;
     notok |= iter->ebuf == 0;   // there is no buffer pointed
@@ -134,7 +134,7 @@ bool tausch_iter_is_ok( tausch_iter_t *iter )
  *
  * @return true if all the elements of TLV have been parsed
  */
-bool tausch_iter_is_complete( tausch_iter_t *iter )
+bool tsch_iter_is_complete( tsch_iter_t *iter )
 {
     // we do not check if iter is ok here, because that would reduce dimensions
     return iter->val != iter->next;
@@ -143,7 +143,7 @@ bool tausch_iter_is_complete( tausch_iter_t *iter )
 /**
  * @return true if the value is null
  */
-bool tausch_iter_is_null( tausch_iter_t *iter )
+bool tsch_iter_is_null( tsch_iter_t *iter )
 {
     return iter->val == TSCH_NOTHING;
 }
@@ -153,18 +153,18 @@ bool tausch_iter_is_null( tausch_iter_t *iter )
  *
  * @return true if the iterator is clean for write
  */
-bool tausch_iter_is_clean( tausch_iter_t *iter )
+bool tsch_iter_is_clean( tsch_iter_t *iter )
 {
-    if( !tausch_iter_is_ok( iter ) ) return false;
+    if( !tsch_iter_is_ok( iter ) ) return false;
     return (iter->next == iter->idx) && (iter->val == iter->next);
 }
 
 /**
  * @return size of the stuffing when the iter is stuffing, otherwise 0
  */
-tsch_size_t tausch_iter_is_stuffing( tausch_iter_t *iter )
+tsch_size_t tsch_iter_is_stuffing( tsch_iter_t *iter )
 {
-    if( !tausch_iter_is_ok( iter ) ) return 0;
+    if( !tsch_iter_is_ok( iter ) ) return 0;
     if( iter->tag != 0 ) return 0;
     if( (iter->lc & 1) == 1 ) return 0; // it is special collection
     return iter->next - iter->idx;
@@ -173,10 +173,10 @@ tsch_size_t tausch_iter_is_stuffing( tausch_iter_t *iter )
 /**
  * Return if the iterator is at start of scope
  *
- * @param iter : tausch_iter_t*
+ * @param iter : tsch_iter_t*
  * @return bool
  */
-bool tausch_iter_is_scope( tausch_iter_t *iter )
+bool tsch_iter_is_scope( tsch_iter_t *iter )
 {
     return ( (iter->lc & 3) == 1);
 }
@@ -184,18 +184,18 @@ bool tausch_iter_is_scope( tausch_iter_t *iter )
 /**
  * Return amount of free space in buffer
  *
- * @param iter : tausch_iter_t*
+ * @param iter : tsch_iter_t*
  * @return size_t
  */
-tsch_size_t tausch_iter_buff_free( tausch_iter_t *iter )
+tsch_size_t tsch_iter_buff_free( tsch_iter_t *iter )
 {
     if( iter->ebuf == 0 ) return 0;
-    tausch_iter_t ti = *iter;
-    while( (!tausch_iter_is_eof( &ti )) && tausch_iter_is_ok( &ti ) )
+    tsch_iter_t ti = *iter;
+    while( (!tsch_iter_is_eof( &ti )) && tsch_iter_is_ok( &ti ) )
     {
-        (void)tausch_iter_exit_scope( &ti );
+        (void)tsch_iter_exit_scope( &ti );
     }
-    if( tausch_iter_is_ok( &ti ) )
+    if( tsch_iter_is_ok( &ti ) )
     {
         return ti.ebuf - ti.idx - 1;
     }
@@ -210,7 +210,7 @@ tsch_size_t tausch_iter_buff_free( tausch_iter_t *iter )
  * @return the decoded tag value, or TSCH_NOTHING (all bits set) on failure
  *
  */
-tsch_size_t tausch_iter_decode_vluint( tausch_iter_t *iter )
+tsch_size_t tsch_iter_decode_vluint( tsch_iter_t *iter )
 {
     tsch_size_t rv = 0;
     uint8_t x = 0;
@@ -218,7 +218,7 @@ tsch_size_t tausch_iter_decode_vluint( tausch_iter_t *iter )
     if( iter->next != iter->val ) return TSCH_NOTHING;
     do
     {
-        if( !tausch_iter_is_ok( iter ) ) return TSCH_NOTHING;
+        if( !tsch_iter_is_ok( iter ) ) return TSCH_NOTHING;
         if( iter->next >= iter->ebuf )
         {
             iter->ebuf = 0;
@@ -252,14 +252,14 @@ tsch_size_t tausch_iter_decode_vluint( tausch_iter_t *iter )
  * @return true on success
  * @return false on failure
  */
-bool tausch_iter_encode_vluint( tausch_iter_t *iter, tsch_size_t val )
+bool tsch_iter_encode_vluint( tsch_iter_t *iter, tsch_size_t val )
 {
     tsch_size_t x = val;
     uint8_t b = 0;
-    if( tausch_iter_is_complete( iter ) ) return false;   // the iterator is complete already
+    if( tsch_iter_is_complete( iter ) ) return false;   // the iterator is complete already
     do
     {
-        if( !tausch_iter_is_ok( iter ) ) return false;
+        if( !tsch_iter_is_ok( iter ) ) return false;
         b = (x & (~0x7f)) ? 0x80 : 0x00;
         b |= x & 0x7f;
         iter->buf[iter->next++] = b;
@@ -277,7 +277,7 @@ bool tausch_iter_encode_vluint( tausch_iter_t *iter, tsch_size_t val )
  *
  * @return number of bytes it would take
  */
-tsch_size_t tausch_vluint_len( tsch_size_t val )
+tsch_size_t tsch_vluint_len( tsch_size_t val )
 {
     tsch_size_t rv = 0;   // now: rv is number of msbits zeroed
     do
@@ -299,7 +299,7 @@ tsch_size_t tausch_vluint_len( tsch_size_t val )
  *
  * @return true on success, false on failure.
  */
-bool tausch_iter_next( tausch_iter_t *iter )
+bool tsch_iter_next( tsch_iter_t *iter )
 {
     tsch_size_t tag = 0;
     tsch_size_t len = 0;
@@ -312,13 +312,13 @@ bool tausch_iter_next( tausch_iter_t *iter )
         // This loop is used to recurse over all subscopes,
         // while $sco < $this->p_scope
         //
-        if( !tausch_iter_is_ok( iter ) )
+        if( !tsch_iter_is_ok( iter ) )
         {
             // iterator became invalid
             rv = false;
             continue;   // the while cycle handles the exit
         }
-        if( tausch_iter_is_end( iter ) )
+        if( tsch_iter_is_end( iter ) )
         {
             if( sco == iter->scope )
             {
@@ -327,7 +327,7 @@ bool tausch_iter_next( tausch_iter_t *iter )
                 rv = false;
                 continue;   // the while cycle handles the exit
             }
-            else if( tausch_iter_is_eof( iter ) )
+            else if( tsch_iter_is_eof( iter ) )
             {
                 rv = false;
                 continue;   // the while cycle handles the exit
@@ -338,7 +338,7 @@ bool tausch_iter_next( tausch_iter_t *iter )
                 iter->scope -= 1;
             }
         }
-        if( tausch_iter_is_scope( iter ) )
+        if( tsch_iter_is_scope( iter ) )
         {
             // we skip over the scope
             iter->scope += 1;
@@ -348,15 +348,15 @@ bool tausch_iter_next( tausch_iter_t *iter )
         iter->val = iter->next;
 
         // decode tag
-        tag = tausch_iter_decode_vluint( iter );
-        if( !tausch_iter_is_ok( iter ) )
+        tag = tsch_iter_decode_vluint( iter );
+        if( !tsch_iter_is_ok( iter ) )
         {
             return false;   // the iterator became invalid
         }
         iter->lc = tag & 3;
         iter->tag = tag >> 2;
 
-        if( tausch_iter_is_end( iter ) )
+        if( tsch_iter_is_end( iter ) )
         {
             // end of scope
             // we stay at the END marker
@@ -372,8 +372,8 @@ bool tausch_iter_next( tausch_iter_t *iter )
         len = 0;
         if( iter->lc == 2 )
         {
-            len = tausch_iter_decode_vluint( iter );
-            if( !tausch_iter_is_ok( iter ) )
+            len = tsch_iter_decode_vluint( iter );
+            if( !tsch_iter_is_ok( iter ) )
             {
                 return false;   // the iterator became invalid
             }
@@ -409,13 +409,13 @@ bool tausch_iter_next( tausch_iter_t *iter )
  * Enter the iterator into subscope if the iterator is at the beginning of scope.
  * Iterator stays to position and becomes clean.
  *
- * @param iter : tausch_iter_t* - the iterator
+ * @param iter : tsch_iter_t* - the iterator
  * @return bool - true if succeeded false if failed
  */
-bool tausch_iter_enter_scope( tausch_iter_t *iter )
+bool tsch_iter_enter_scope( tsch_iter_t *iter )
 {
-    bool rv = tausch_iter_is_ok( iter );
-    rv = rv && tausch_iter_is_scope( iter );
+    bool rv = tsch_iter_is_ok( iter );
+    rv = rv && tsch_iter_is_scope( iter );
     if( rv )
     {
         iter->idx = iter->next;
@@ -431,21 +431,21 @@ bool tausch_iter_enter_scope( tausch_iter_t *iter )
  * It does advance iterator to the next element but keeps it clean.
  *
  *
- * @param iter : tausch_iter_t* - the iterator
+ * @param iter : tsch_iter_t* - the iterator
  * @return bool - true on success, flase on serious failure
  */
-bool tausch_iter_exit_scope( tausch_iter_t *iter )
+bool tsch_iter_exit_scope( tsch_iter_t *iter )
 {
-    bool rv = tausch_iter_is_ok( iter );
-    while( rv && (!tausch_iter_is_end( iter )) )
+    bool rv = tsch_iter_is_ok( iter );
+    while( rv && (!tsch_iter_is_end( iter )) )
     {
-        rv = tausch_iter_next( iter );
+        rv = tsch_iter_next( iter );
     }
-    if( !tausch_iter_is_ok( iter ) )
+    if( !tsch_iter_is_ok( iter ) )
     {
         rv = false;
     }
-    else if( tausch_iter_is_eof( iter ) )
+    else if( tsch_iter_is_eof( iter ) )
     {
         // stay at eof
         rv = true;
@@ -456,7 +456,7 @@ bool tausch_iter_exit_scope( tausch_iter_t *iter )
         rv = false;
         iter->ebuf = 0;   // the iterator is very broken
     }
-    else if( tausch_iter_is_end( iter ) )
+    else if( tsch_iter_is_end( iter ) )
     {
         iter->idx = iter->next;
         iter->val = iter->next;
@@ -478,22 +478,22 @@ bool tausch_iter_exit_scope( tausch_iter_t *iter )
  * @return true if the iteration was successful
  * @return false if the iteration failed, and iterator is unusable
  */
-bool tausch_iter_go_to_stuffing( tausch_iter_t *iter )
+bool tsch_iter_go_to_stuffing( tsch_iter_t *iter )
 {
-    while( tausch_iter_next( iter ) )
+    while( tsch_iter_next( iter ) )
     {
-        if( tausch_iter_is_stuffing( iter ) )
+        if( tsch_iter_is_stuffing( iter ) )
         {
             // stuffing has ben found
             return true;
         }
     }
 
-    if( !tausch_iter_is_ok( iter ) )
+    if( !tsch_iter_is_ok( iter ) )
     {
         return false;
     }
-    else if( tausch_iter_is_eof( iter ) )
+    else if( tsch_iter_is_eof( iter ) )
     {
         return true;   // EOF
     }
@@ -508,9 +508,9 @@ bool tausch_iter_go_to_stuffing( tausch_iter_t *iter )
  * @return true if the iteration was successful
  * @return false if the iteration failed
  */
-bool tausch_iter_go_to_tag( tausch_iter_t *iter, tsch_size_t tag )
+bool tsch_iter_go_to_tag( tsch_iter_t *iter, tsch_size_t tag )
 {
-    while( tausch_iter_next( iter ) )
+    while( tsch_iter_next( iter ) )
     {
         if( iter->tag == tag )
         {
@@ -530,11 +530,11 @@ bool tausch_iter_go_to_tag( tausch_iter_t *iter, tsch_size_t tag )
  * @param vlen : size_t - the length needed for value
  * @return size_t - number of bytes needed
  */
-tsch_size_t tausch_tlv_size( tsch_size_t tag, tsch_size_t vlen )
+tsch_size_t tsch_tlv_size( tsch_size_t tag, tsch_size_t vlen )
 {
     tsch_size_t rv = vlen;
-    rv += tausch_vluint_len( tag << 2 );
-    rv += vlen > 0 ? tausch_vluint_len( vlen ) : 0;
+    rv += tsch_vluint_len( tag << 2 );
+    rv += vlen > 0 ? tsch_vluint_len( vlen ) : 0;
     return rv;
 }
 
@@ -545,17 +545,17 @@ tsch_size_t tausch_tlv_size( tsch_size_t tag, tsch_size_t vlen )
  * @param memlen : size_t - the memory space available
  * @return size_t amount of value length available, memlen if not possible at all
  */
-tsch_size_t tausch_tlv_vlen( tsch_size_t tag, tsch_size_t memlen )
+tsch_size_t tsch_tlv_vlen( tsch_size_t tag, tsch_size_t memlen )
 {
     tsch_size_t rv = 0;
-    tsch_size_t tl = tausch_vluint_len( tag << 2 );
+    tsch_size_t tl = tsch_vluint_len( tag << 2 );
     if( tl > memlen ) return memlen;
     if( tl == memlen ) return 0;
     tsch_size_t lv = 0;
 
     do
     {
-        lv = tausch_vluint_len( memlen - tl - lv );
+        lv = tsch_vluint_len( memlen - tl - lv );
         rv = memlen - tl - lv;
     }
     while( (memlen - tl - lv) != rv );
@@ -578,21 +578,21 @@ tsch_size_t tausch_tlv_vlen( tsch_size_t tag, tsch_size_t memlen )
  * When value is NULL and length is >0 all value fields are replaced with 0x00
  *
  *
- * @param iter : tausch_iter_t* - the prepared iterator
+ * @param iter : tsch_iter_t* - the prepared iterator
  * @param buf : uint8_t* - pointer to the buffer
  * @param len : size_t - amount of data in the value field
  * @param exact : bool - how to fit into memory,
  * @return size_t - amount of bytes written. 0 on error.
  */
-static tsch_size_t tausch_iter_overwrite( tausch_iter_t *iter, tsch_size_t tag, uint8_t *buf, tsch_size_t len, bool exact )
+static tsch_size_t tsch_iter_overwrite( tsch_iter_t *iter, tsch_size_t tag, uint8_t *buf, tsch_size_t len, bool exact )
 {
-    if( !tausch_iter_is_ok( iter ) ) return 0;
-    if( tausch_iter_is_scope( iter ) ) return 0;
+    if( !tsch_iter_is_ok( iter ) ) return 0;
+    if( tsch_iter_is_scope( iter ) ) return 0;
 
-    tausch_iter_t tm = *iter;   // temporary iterator for rollback
+    tsch_iter_t tm = *iter;   // temporary iterator for rollback
 
-    tsch_size_t tlvlen = tausch_tlv_size( tag, len );
-    if( tausch_iter_is_eof( iter ) )
+    tsch_size_t tlvlen = tsch_tlv_size( tag, len );
+    if( tsch_iter_is_eof( iter ) )
     {
         // iterator is at the eof, allocate enough memory
         if( ( (iter->idx + tlvlen + 1) > iter->ebuf) || ( (iter->idx + tlvlen + 1) < iter->idx) )
@@ -601,9 +601,9 @@ static tsch_size_t tausch_iter_overwrite( tausch_iter_t *iter, tsch_size_t tag, 
             if( (!exact) && ( (iter->ebuf - 1) > iter->idx) )
             {
                 tsch_size_t memlen = iter->ebuf - iter->idx - 1;
-                len = tausch_tlv_vlen( tag, memlen );
+                len = tsch_tlv_vlen( tag, memlen );
                 if( len >= memlen ) return 0;   // was not able to find smaller len
-                tlvlen = tausch_tlv_size( tag, len );
+                tlvlen = tsch_tlv_size( tag, len );
             }
             else
             {
@@ -611,9 +611,9 @@ static tsch_size_t tausch_iter_overwrite( tausch_iter_t *iter, tsch_size_t tag, 
             }
         }
         iter->next = iter->idx + tlvlen;
-        tausch_iter_format( iter );   // write next T7 into message
+        tsch_iter_format( iter );   // write next T7 into message
     }
-    else if( tausch_iter_is_end( iter ) )
+    else if( tsch_iter_is_end( iter ) )
     {
         // if the iterator is at end then we do not overwrite
         return 0;
@@ -628,7 +628,7 @@ static tsch_size_t tausch_iter_overwrite( tausch_iter_t *iter, tsch_size_t tag, 
     if( (!exact) && (tlvlen > memlen) )
     {
         // we need to recalculate the len since not all is fitting in
-        len = tausch_tlv_vlen( tag, memlen );
+        len = tsch_tlv_vlen( tag, memlen );
         if( len == memlen )
         {
             // it is not possible to write even tag
@@ -647,10 +647,10 @@ static tsch_size_t tausch_iter_overwrite( tausch_iter_t *iter, tsch_size_t tag, 
     if( len > 0 ) tag += 2;
 
     bool ok = true;
-    ok = ok && tausch_iter_encode_vluint( iter, tag );
+    ok = ok && tsch_iter_encode_vluint( iter, tag );
     if( len > 0 )
     {
-        ok = ok && tausch_iter_encode_vluint( iter, len );
+        ok = ok && tsch_iter_encode_vluint( iter, len );
         if( !ok )
         {
             iter->ebuf = 0;   // we have messed up the message
@@ -675,27 +675,27 @@ static tsch_size_t tausch_iter_overwrite( tausch_iter_t *iter, tsch_size_t tag, 
         iter->next += memlen - tlvlen;
         iter->lc = 0;
 
-        ok = ok && tausch_iter_erase( iter );
+        ok = ok && tsch_iter_erase( iter );
 
-        tausch_iter_t si = *iter;
-        while( tausch_iter_next(&si) && tausch_iter_is_stuffing(&si) )
+        tsch_iter_t si = *iter;
+        while( tsch_iter_next(&si) && tsch_iter_is_stuffing(&si) )
         {
             // we have turned a part of item to be stuffing, if stuffing follows
             // then collapse the stuffings into one bigger stuffing
             // next returns false on eof
         }
 
-        if( tausch_iter_is_eof(&si) )
+        if( tsch_iter_is_eof(&si) )
         {
             // si idx is on eof, we move the eof to the beginning of iter
-            tausch_format_buf(&iter->buf[iter->idx]);
+            tsch_format_buf(&iter->buf[iter->idx]);
             memlen = iter->idx - tm.idx;
         }
         else if( si.idx > iter->next )
         {
             // si idx is on something else,
             iter->next = si.idx;
-            ok = ok && tausch_iter_erase( iter );
+            ok = ok && tsch_iter_erase( iter );
         }
         else
         {
@@ -716,7 +716,7 @@ static tsch_size_t tausch_iter_overwrite( tausch_iter_t *iter, tsch_size_t tag, 
     iter->val = iter->idx;
     iter->lc = 0;
     iter->vlen = 0;
-    if( ! tausch_iter_next( iter ) )
+    if( ! tsch_iter_next( iter ) )
     {
         // what ? failed ??
         iter->ebuf = 0;
@@ -736,10 +736,10 @@ static tsch_size_t tausch_iter_overwrite( tausch_iter_t *iter, tsch_size_t tag, 
  * @return true if the stuffing was successful.
  * @return false if the stuffing was unsuccessful.
  */
-bool tausch_iter_write_stuffing( tausch_iter_t *iter, tsch_size_t len )
+bool tsch_iter_write_stuffing( tsch_iter_t *iter, tsch_size_t len )
 {
-    if( !tausch_iter_is_ok( iter ) ) return false;
-    if( tausch_iter_is_clean(iter) )
+    if( !tsch_iter_is_ok( iter ) ) return false;
+    if( tsch_iter_is_clean(iter) )
     {
         // writing clean iter is disabled, it must point to at least to eof
         return false;
@@ -748,12 +748,12 @@ bool tausch_iter_write_stuffing( tausch_iter_t *iter, tsch_size_t len )
     {
         return false;
     }
-    if( tausch_iter_is_eof( iter ) )
+    if( tsch_iter_is_eof( iter ) )
     {
-        return tausch_iter_overwrite( iter, 0, NULL, tausch_tlv_vlen(0,len), true ) > 0;
+        return tsch_iter_overwrite( iter, 0, NULL, tsch_tlv_vlen(0,len), true ) > 0;
     }
     len = iter->next - iter->idx;
-    return tausch_iter_overwrite( iter, 0, NULL, tausch_tlv_vlen(0,len), true ) > 0;
+    return tsch_iter_overwrite( iter, 0, NULL, tsch_tlv_vlen(0,len), true ) > 0;
 }
 
 /**
@@ -765,21 +765,21 @@ bool tausch_iter_write_stuffing( tausch_iter_t *iter, tsch_size_t len )
  * @param iter
  * @return
  */
-bool tausch_iter_erase( tausch_iter_t *iter )
+bool tsch_iter_erase( tsch_iter_t *iter )
 {
-    if( !tausch_iter_is_ok( iter ) ) return false;
-    if( !tausch_iter_is_complete( iter ) ) return false;
-    if( tausch_iter_is_end( iter ) ) return false; // end or eof
-    if( tausch_iter_is_scope( iter ) )
+    if( !tsch_iter_is_ok( iter ) ) return false;
+    if( !tsch_iter_is_complete( iter ) ) return false;
+    if( tsch_iter_is_end( iter ) ) return false; // end or eof
+    if( tsch_iter_is_scope( iter ) )
     {
-        tausch_iter_t tm = *iter;
+        tsch_iter_t tm = *iter;
         // advance the temporary iterator at the end of current scope
-        if( ! tausch_iter_exit_scope( &tm ) ) return false;
+        if( ! tsch_iter_exit_scope( &tm ) ) return false;
         // idx is now at the end of eos also next is at the end
         tm.idx = iter->idx;
         *iter = tm;
     }
-    return tausch_iter_write_stuffing( iter, iter->next - iter->idx );
+    return tsch_iter_write_stuffing( iter, iter->next - iter->idx );
 }
 
 /**
@@ -791,15 +791,15 @@ bool tausch_iter_erase( tausch_iter_t *iter )
  * @return false on failure
  * @return true on success
  */
-bool tausch_iter_write_scope( tausch_iter_t *iter, tsch_size_t tag )
+bool tsch_iter_write_scope( tsch_iter_t *iter, tsch_size_t tag )
 {
-    if( !tausch_iter_is_ok( iter ) ) return false;
-    if( tausch_iter_is_complete( iter ) && (! tausch_iter_is_stuffing(iter)) && (!tausch_iter_is_eof(iter)) ) return false;   // scope can only be appended
+    if( !tsch_iter_is_ok( iter ) ) return false;
+    if( tsch_iter_is_complete( iter ) && (! tsch_iter_is_stuffing(iter)) && (!tsch_iter_is_eof(iter)) ) return false;   // scope can only be appended
     if( iter->scope == ~(typeof(iter->scope))0 ) return false;   // no more scopes can be added
 
     // first write it as boolean true
-    bool rv = tausch_iter_write_bool( iter, tag, NULL );
-    if( (!rv) || (! tausch_iter_is_ok(iter)) ) return false;
+    bool rv = tsch_iter_write_bool( iter, tag, NULL );
+    if( (!rv) || (! tsch_iter_is_ok(iter)) ) return false;
     // then add to it the collection flag
     iter->buf[iter->idx] &= ~3;
     iter->buf[iter->idx] += 1;
@@ -817,15 +817,15 @@ bool tausch_iter_write_scope( tausch_iter_t *iter, tsch_size_t tag )
  * @return false on failure
  * @return true on success
  */
-bool tausch_iter_write_end( tausch_iter_t *iter )
+bool tsch_iter_write_end( tsch_iter_t *iter )
 {
-    if( !tausch_iter_is_ok( iter ) ) return false;
-    if( tausch_iter_is_complete( iter ) && (! tausch_iter_is_stuffing(iter)) && (!tausch_iter_is_eof(iter)) ) return false;   // end of scope can only be appended
+    if( !tsch_iter_is_ok( iter ) ) return false;
+    if( tsch_iter_is_complete( iter ) && (! tsch_iter_is_stuffing(iter)) && (!tsch_iter_is_eof(iter)) ) return false;   // end of scope can only be appended
     if( iter->scope == 0 ) return false;   // nothing to close
 
     // first write it as single byte tag 0
-    tsch_size_t rv = tausch_iter_overwrite( iter, 0, NULL, 0, false );
-    if( (rv == 0) || (! tausch_iter_is_ok(iter)) ) return false;
+    tsch_size_t rv = tsch_iter_overwrite( iter, 0, NULL, 0, false );
+    if( (rv == 0) || (! tsch_iter_is_ok(iter)) ) return false;
     // then turn it to eos
     iter->buf[iter->idx] = 3;
     iter->val = TSCH_NOTHING;
@@ -841,12 +841,12 @@ bool tausch_iter_write_end( tausch_iter_t *iter )
  * @return true if the read was successful
  * @return false if the read was unsuccessful
  */
-bool tausch_iter_read_bool( tausch_iter_t *iter, bool *value )
+bool tsch_iter_read_bool( tsch_iter_t *iter, bool *value )
 {
-    if( !tausch_iter_is_ok( iter ) ) return false;
-    if( !tausch_iter_is_complete( iter ) ) return false;
+    if( !tsch_iter_is_ok( iter ) ) return false;
+    if( !tsch_iter_is_complete( iter ) ) return false;
     if( value == NULL ) return false;
-    if( tausch_iter_is_stuffing( iter ) )
+    if( tsch_iter_is_stuffing( iter ) )
     {
         *value = false;
         return true;
@@ -880,9 +880,9 @@ bool tausch_iter_read_bool( tausch_iter_t *iter, bool *value )
  * @return true if the write was successful
  * @return false if the write was unsuccessful
  */
-bool tausch_iter_write_bool( tausch_iter_t *iter, tsch_size_t tag, bool *value )
+bool tsch_iter_write_bool( tsch_iter_t *iter, tsch_size_t tag, bool *value )
 {
-    return tausch_iter_write_typX( iter, tag, (uint8_t*)value, value ? sizeof(bool) : 0 ) > 0;
+    return tsch_iter_write_typX( iter, tag, (uint8_t*)value, value ? sizeof(bool) : 0 ) > 0;
 }
 
 /**
@@ -895,9 +895,9 @@ bool tausch_iter_write_bool( tausch_iter_t *iter, tsch_size_t tag, bool *value )
  * @return 0 on failure
  * @return number of bytes read out
  */
-tsch_size_t tausch_iter_read_typX( tausch_iter_t *iter, uint8_t *value, tsch_size_t len )
+tsch_size_t tsch_iter_read_typX( tsch_iter_t *iter, uint8_t *value, tsch_size_t len )
 {
-    if( !tausch_iter_is_ok( iter ) ) return 0;
+    if( !tsch_iter_is_ok( iter ) ) return 0;
     if( value == NULL ) return 0;
     if( iter->vlen != len ) return 0;
     memcpy( (void*)value, (void*)&iter->buf[iter->val], len );
@@ -916,9 +916,9 @@ tsch_size_t tausch_iter_read_typX( tausch_iter_t *iter, uint8_t *value, tsch_siz
  * @return 0 on failure
  * @return number of bytes read out
  */
-tsch_size_t tausch_iter_read_blob( tausch_iter_t *iter, tausch_blob_t *value )
+tsch_size_t tsch_iter_read_blob( tsch_iter_t *iter, tsch_blob_t *value )
 {
-    if( !tausch_iter_is_ok( iter ) ) return 0;
+    if( !tsch_iter_is_ok( iter ) ) return 0;
     if( value == NULL ) return 0;
     if( iter->vlen > value->len ) return 0;
 
@@ -942,31 +942,31 @@ tsch_size_t tausch_iter_read_blob( tausch_iter_t *iter, tausch_blob_t *value )
  * @return 0 on failure
  * @return number of value bytes written, for null return 1
  */
-tsch_size_t tausch_iter_write_typX( tausch_iter_t *iter, tsch_size_t tag, uint8_t *value, tsch_size_t len )
+tsch_size_t tsch_iter_write_typX( tsch_iter_t *iter, tsch_size_t tag, uint8_t *value, tsch_size_t len )
 {
-    if( !tausch_iter_is_ok( iter ) ) return 0;
-    if( !tausch_iter_is_complete( iter ) ) return 0; // only complete iterator fits
+    if( !tsch_iter_is_ok( iter ) ) return 0;
+    if( !tsch_iter_is_complete( iter ) ) return 0; // only complete iterator fits
 
     if( (value != NULL) && (len>0) )
     {
         // full tlv will be written
-        if( tausch_iter_is_eof( iter ) )
+        if( tsch_iter_is_eof( iter ) )
         {
             // adding to the end of message
-            return (tausch_iter_overwrite( iter, tag, value, len, true ) > 0 ? iter->vlen : 0);
+            return (tsch_iter_overwrite( iter, tag, value, len, true ) > 0 ? iter->vlen : 0);
         }
         else
         {
-            if( tausch_iter_is_stuffing( iter ) )
+            if( tsch_iter_is_stuffing( iter ) )
             {
                 // adding into beginning of stuffing and keeping remaining as stuffing
-                tausch_iter_t tm = *iter;
-                tsch_size_t rv = (tausch_iter_overwrite( iter, tag, value, len, false ) > 0 ? iter->vlen : 0);
+                tsch_iter_t tm = *iter;
+                tsch_size_t rv = (tsch_iter_overwrite( iter, tag, value, len, false ) > 0 ? iter->vlen : 0);
                 if( (rv == 0) || (iter->vlen != len) )
                 {
                     // turn back the area to iter
                     *iter = tm;
-                    tausch_iter_erase( iter );
+                    tsch_iter_erase( iter );
                     return 0;
                 }
                 return rv;
@@ -977,14 +977,14 @@ tsch_size_t tausch_iter_write_typX( tausch_iter_t *iter, tsch_size_t tag, uint8_
             {
                 // it is tag only boolean. value true
                 if( *value ) return true;   // overwriting with same data
-                return tausch_iter_erase( iter );   // turn the item into stuffing
+                return tsch_iter_erase( iter );   // turn the item into stuffing
             }
             // it is existing full tlv item with matching tag, overwrite also len must match
-            return (tausch_iter_overwrite( iter, tag, value, len, true ) > 0 ? iter->vlen : 0);
+            return (tsch_iter_overwrite( iter, tag, value, len, true ) > 0 ? iter->vlen : 0);
         }
     }
     // tag only boolean true value or nulled memory area will be written
-    return ((tausch_iter_overwrite( iter, tag, value, len, false ) > 0) && (iter->vlen == 0) ? 1 : iter->vlen);
+    return ((tsch_iter_overwrite( iter, tag, value, len, false ) > 0) && (iter->vlen == 0) ? 1 : iter->vlen);
 }
 
 /**
@@ -998,31 +998,31 @@ tsch_size_t tausch_iter_write_typX( tausch_iter_t *iter, tsch_size_t tag, uint8_
  * @return 0 on failure
  * @return size written from blob data on success
  */
-tsch_size_t tausch_iter_write_blob( tausch_iter_t *iter, tsch_size_t tag, tausch_blob_t *value )
+tsch_size_t tsch_iter_write_blob( tsch_iter_t *iter, tsch_size_t tag, tsch_blob_t *value )
 {
-    if( !tausch_iter_is_ok( iter ) ) return 0;
-    if( !tausch_iter_is_complete( iter ) ) return 0;   // only complete iterator fits
+    if( !tsch_iter_is_ok( iter ) ) return 0;
+    if( !tsch_iter_is_complete( iter ) ) return 0;   // only complete iterator fits
     if( value == NULL ) return 0;   // the value must be given
     if( value->len == 0 ) return 0;   // the length shall be more than 0
 
     // full tlv will be written
-    if( tausch_iter_is_eof( iter ) )
+    if( tsch_iter_is_eof( iter ) )
     {
         // adding to the end of message
-        return tausch_iter_overwrite( iter, tag, value->buf, value->len, false ) > 0 ? iter->vlen : 0;
+        return tsch_iter_overwrite( iter, tag, value->buf, value->len, false ) > 0 ? iter->vlen : 0;
     }
     else
     {
-        if( tausch_iter_is_stuffing( iter ) )
+        if( tsch_iter_is_stuffing( iter ) )
         {
             // adding into beginning of stuffing and keeping remaining as stuffing
-            tausch_iter_t tm = *iter;
-            tsch_size_t rv = tausch_iter_overwrite( iter, tag, value->buf, value->len, false );
+            tsch_iter_t tm = *iter;
+            tsch_size_t rv = tsch_iter_overwrite( iter, tag, value->buf, value->len, false );
             if( rv == 0 )
             {
                 // turn back the area to iter
                 *iter = tm;
-                tausch_iter_erase( iter );
+                tsch_iter_erase( iter );
                 return 0;
             }
             return iter->vlen;
@@ -1035,7 +1035,7 @@ tsch_size_t tausch_iter_write_blob( tausch_iter_t *iter, tsch_size_t tag, tausch
             return 0;   // does not match the blob criteria !
         }
         // it is existing full tlv item with matching tag, overwrite
-        return (tausch_iter_overwrite( iter, tag, value->buf, value->len, false ) > 0 ? iter->vlen : 0);
+        return (tsch_iter_overwrite( iter, tag, value->buf, value->len, false ) > 0 ? iter->vlen : 0);
     }
 }
 
@@ -1050,24 +1050,24 @@ tsch_size_t tausch_iter_write_blob( tausch_iter_t *iter, tsch_size_t tag, tausch
  * @return 0 on failure
  * @return size written on success
  */
-tsch_size_t tausch_iter_write_utf8( tausch_iter_t *iter, tsch_size_t tag, char *value )
+tsch_size_t tsch_iter_write_utf8( tsch_iter_t *iter, tsch_size_t tag, char *value )
 {
     if( value == NULL ) return 0;
 
-    tausch_blob_t tmp = { .buf = (uint8_t*)value };
+    tsch_blob_t tmp = { .buf = (uint8_t*)value };
     tmp.len = strlen( value );
 
-    return tausch_iter_write_blob( iter, tag, &tmp );
+    return tsch_iter_write_blob( iter, tag, &tmp );
 }
 
 /**
  * Get the length of the TLV value field
  */
-tsch_size_t tausch_iter_vlen( tausch_iter_t *iter )
+tsch_size_t tsch_iter_vlen( tsch_iter_t *iter )
 {
-    if( !tausch_iter_is_ok( iter ) ) return 0;
+    if( !tsch_iter_is_ok( iter ) ) return 0;
     if( iter->val == TSCH_NOTHING ) return 0;
-    if( tausch_iter_is_complete( iter ) )
+    if( tsch_iter_is_complete( iter ) )
     {
         return iter->vlen;
     }
@@ -1077,13 +1077,13 @@ tsch_size_t tausch_iter_vlen( tausch_iter_t *iter )
 /**
  * Produce result blob that references only slice of orig blob.
  *
- * @param result : tausch_blob_t* - the memory field of produced blob reference
- * @param orig : tausch_blob_t* - the memory fileld of original blob reference
+ * @param result : tsch_blob_t* - the memory field of produced blob reference
+ * @param orig : tsch_blob_t* - the memory fileld of original blob reference
  * @param offset : size_t - the offset in the original blob
  * @param len : size_t - the amount of bytes in resulting blob reference
  * @return
  */
-tausch_blob_t* tausch_blob_slice( tausch_blob_t *result, tausch_blob_t *orig, tsch_size_t offset, tsch_size_t len )
+tsch_blob_t* tsch_blob_slice( tsch_blob_t *result, tsch_blob_t *orig, tsch_size_t offset, tsch_size_t len )
 {
     *result = *orig;
     if( ( (offset + len) > offset) && (offset <= result->len) )
