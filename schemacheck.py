@@ -36,6 +36,7 @@ import argparse
 import sys
 from builtins import isinstance
 import os
+from breezy.osutils import dirname
 
 
 class SchemaItem:
@@ -150,8 +151,8 @@ class SchemaFactory:
         #    return
         #
         # --- check if we have pure comment line
-        itm_cmm = ln1.split("#",1)
-        ln = itm_cmm[0].strip()
+        itm_cmm = ln1.split("#",1) # comment part of the line ending
+        ln = itm_cmm[0].strip() # schema definition part of the line beginning
         if len( ln ) == 0 and len(itm_cmm) > 1:
             # pure commentary line, add commentary to the current item if it exists
             if self._cur_item != None:
@@ -174,7 +175,7 @@ class SchemaFactory:
         # split the line by ':'
         nam_typ = ln.split(":")
         if len( nam_typ ) > 2 :
-            raise BaseException( "error: more than one ':'; " + ln )
+            raise BaseException( "error: more than one ':'; '{}'".format(ln) )
         if len( nam_typ ) < 2 :
             # type specification is missing, try to reuse the type
             nam_typ = ln.split("=")
@@ -189,7 +190,7 @@ class SchemaFactory:
         for i in reservednames :
             for j in nam :
                 if i == j :
-                    raise BaseException( "error: reserved name '" +i +"' is used; " +ln )
+                    raise BaseException( "error: reserved name '" +i +"' is used; '{}'".format(ln) )
         # split the line by '='
         typ_num = nam_typ[1].split("=")
         if len(typ_num) > 2 :
@@ -197,21 +198,21 @@ class SchemaFactory:
         typ = typ_num[0].strip().split(".") # typ is list of namespace types
         num = 0 # num is the instance number, 0 means not set
         if len(typ_num) > 1 :
-            num = int( typ_num[1] )
-        scop = self.root
-        for scop in self._cur_scope : pass # scop is current scope
+            num = int( typ_num[1] ) #reading out the instance number as it is set
+        scop = self.root # initiate the scop to root scope
+        for scop in self._cur_scope : pass # take last current scope if exists or stay root
         #
         # --- check for END, closure of the namespace
         if "END" in typ :
             # we have closing scope,
             if len( typ ) > 1 :
-                raise BaseException( "error: name space of types not allowed with END; " + ln )
+                raise BaseException( "error: name space of types not allowed with END; '{}'".format(ln) )
             if len( self._cur_scope ) < 1 :
                 raise BaseException( "error: unmatched END; " + ln )
             if len( nam ) > 1 :
                 raise BaseException( "error: name space not allowed with END; " + ln )
             if len( nam[0] ) > 0 and scop.name != nam[0] :
-                raise BaseException( "error: unmatched end of current scope {}; {}".format( scop.name, ln) )
+                raise BaseException( "error: unmatched end of current scope {}; '{}'".format( scop.name, ln) )
             self._cur_scope.pop()
             return
         #
@@ -219,7 +220,7 @@ class SchemaFactory:
         # find parent type
         nnam = len(nam)
         if len( nam[nnam-1] ) == 0 :
-            raise BaseException( "error: item must have name part; " + ln )
+            raise BaseException( "error: item must have name part; '{}'".format(ln) )
         self._cur_item = SchemaItem()
         if len(itm_cmm) > 1 :
             cmm = itm_cmm[1].rstrip()
@@ -234,10 +235,10 @@ class SchemaFactory:
                     if rootscope :
                         rootscope = False
                         continue
-                    raise BaseException( "error: name space type must have name; " + ln )
+                    raise BaseException( "error: name space type must have name; '{}'".format(ln) )
                 rootscope = False
                 if i not in k.subitems :
-                    raise BaseException( "error: name '{}' not found; {}".format(i,ln) )
+                    raise BaseException( "error: name '{}' not found; '{}'".format(i,ln) )
                 k = k.subitems[i]
             # we have found the parent type
             self._cur_item.derived = k
@@ -246,6 +247,7 @@ class SchemaFactory:
                 typ.clear()
                 for i in nam :
                     typ.append( i )
+
         # place the name 
         self._cur_item.name = nam.pop()
         # place the scope
@@ -253,7 +255,7 @@ class SchemaFactory:
             self._cur_item.name_scope.append(i)
         # check the name uniqueness
         if self._cur_item.name in scop.subitems :
-            raise BaseException( "error: name {} is not unique; {}".format( self._cur_item.name, ln ) )
+            raise BaseException( "error: name {} is not unique; '{}'".format( self._cur_item.name, ln ) )
         #
         # working with instance number
         if num == 0 and self._cur_item.derived != None :
@@ -262,10 +264,10 @@ class SchemaFactory:
         else :
             self._cur_item.item = num
         if self._cur_item.item < 0 :
-            raise BaseException( "error: the instance must be positive number; " + ln )
+            raise BaseException( "error: the instance must be positive number; '{}'".format(ln) )
         for i,v in scop.subitems.items() :
             if v.item > 0 and v.item == self._cur_item.item :
-                raise BaseException( "error: the instance {} is not unique in scope; {}".format( v.item, ln ) )
+                raise BaseException( "error: the instance {} is not unique in scope; '{}'".format( v.item, ln ) )
         # register the  new item into current scope
         scop.subitems[self._cur_item.name] = self._cur_item            
         #
@@ -273,14 +275,15 @@ class SchemaFactory:
         if "COLLECTION" in typ or "VARIADIC" in typ :
             # we have opening scope
             if len( typ ) > 1 :
-                raise BaseException( "error: name space of types not allowed with complex types; " + ln )
+                raise BaseException( "error: name space of types not allowed with complex types; '{}'".format(ln) )
+            # look for type recursion, it is when type points to one of its parents
             self._cur_scope.append( self._cur_item )
             self._cur_item.type = typ[0]
             return
-        if len( typ ) == 0 :
+        if (len( typ ) == 0) or (len( typ ) == 1 and typ[0] == '') :
             # we are using derived type
             if self._cur_item.derived == None :
-                raise BaseException( "error: type must be specified; " + ln )
+                raise BaseException( "error: type must be specified; '{}'".format(ln) )
             self._cur_item.type = self._cur_item.derived.type
             self._cur_item.type_scope = self._cur_item.derived.type_scope
             return
@@ -291,7 +294,7 @@ class SchemaFactory:
                 if i == j :
                     # we have primitive in types
                     if len(typ) > 1 :
-                        raise BaseException( "error: name space of types not allowed with primitives; " + ln )
+                        raise BaseException( "error: name space of types not allowed with primitives; '{}'".format(ln) )
                     primitive = i
         # now, when primitive is used, the scope of types does not exist
         self._cur_item.type = ""
@@ -306,7 +309,7 @@ class SchemaFactory:
                     if rootscope :
                         rootscope = False
                         continue
-                    raise BaseException( "error: name space type must have name; " + ln )
+                    raise BaseException( "error: name space type must have name; '{}'".format(ln) )
                 rootscope = False
                 if i not in k.subitems :
                     raise BaseException( "error: type '{}' not found; {}".format(i,ln) )
@@ -316,13 +319,44 @@ class SchemaFactory:
             self._cur_item.subitems = k.subitems
             self._cur_item.type = k.type
         else :
-            self._cur_item.type = primitive 
+            self._cur_item.type = primitive
+
+        if self._cur_item.subitems != None :
+            for j in self._cur_scope :
+                if self._cur_item.subitems == j.subitems :
+                    raise BaseException( "error: recursion of schema structure is suppressed; '{}'".format(ln) )
                 
         # DONE !!! 
     
     _opened_files : list = None
     
     _schema_name : str = None
+    
+    def preprocessline(self, line : str, dirname : str):
+        includes = line.split("#",1)[0].split("$include")
+        if len( includes ) < 2 :
+            # a line that does not contain $include statement
+            self.add(line)
+        else:
+            for fn in includes :
+                fn = fn.strip()
+                if len(fn) == 0 :
+                    continue
+                if fn[0] != '/' :
+                    fn = dirname + "/" + fn
+                subfactory = SchemaFactory( opened=self._opened_files )
+                subfactory.loadfile(fn)
+                scop = self.root
+                if len( self._cur_scope ) > 0 :
+                    scop = self._cur_scope[ len( self._cur_scope) -1 ]
+                for k, v in subfactory.root.subitems.items():
+                    if k in scop.subitems :
+                        raise BaseException( "error: name '{}' from include is not unique !".format( k ) )
+                    for ik, i in scop.subitems.items() :
+                        _ = ik;
+                        if v.item == i.item and v.item > 0 :
+                            raise BaseException( "error: item '{}' of '{}' from include is not unique !".format(v.item,k) )
+                    scop.subitems[k] = v
     
     def loadfile(self, path : str):
         """
@@ -339,42 +373,41 @@ class SchemaFactory:
         print(" --- {}".format(apath))
         f = open( apath, "r" )
         lnum = 0
-        while True:
-            line = f.readline()
-            if len(line) == 0 :
-                break
-            lnum += 1
-            includes = line.split("#",1)[0].split("$include")
-            try:
-                if len( includes ) < 2 :
-                    # a line that does not contain $include statement
-                    self.add(line)
-                    continue
-                for fn in includes :
-                    fn = fn.strip()
-                    if len(fn) == 0 :
-                        continue
-                    if fn[0] != '/' :
-                        fn = dirname + "/" + fn
-                    subfactory = SchemaFactory( opened=self._opened_files )
-                    subfactory.loadfile(fn)
-                    scop = self.root
-                    if len( self._cur_scope ) > 0 :
-                        scop = self._cur_scope[ len( self._cur_scope) -1 ]
-                    for k, v in subfactory.root.subitems.items():
-                        if k in scop.subitems :
-                            raise BaseException( "error: name '{}' from include is not unique !".format( k ) )
-                        for ik, i in scop.subitems.items() :
-                            _ = ik;
-                            if v.item == i.item and v.item > 0 :
-                                raise BaseException( "error: item '{}' of '{}' from include is not unique !".format(v.item,k) )
-                        scop.subitems[k] = v
-            except:
-                e = sys.exc_info()[1]
-                print( "{}:{} :: {}".format(apath,lnum,e) )
-                sys.exit(1)
+        rv = 1
+        try:
+            while True:
+                line = f.readline()
+                if len(line) == 0 :
+                    break
+                lnum += 1
+                self.preprocessline(line,dirname)
+        except:
+            e = sys.exc_info()[1]
+            print( "{}:{} :: {}".format(apath,lnum,e) )
+            self.__init__(self._opened_files)
+            rv = 0
+                
         self._opened_files.pop()
-            
+        return rv
+    
+    
+    def loadstring(self, schm : str ) -> int:
+        """
+        Load schema starting from string
+        """
+        lines = schm.splitlines('\n');
+        lnum = 0
+        rv = 1
+        try:
+            for line in lines :
+                lnum += 1
+                self.preprocessline(line,os.getcwd())
+        except:
+            e = sys.exc_info()[1]
+            print( "stringarg:{} :: {}".format(lnum,e) )
+            self.__init__(self._opened_files)
+            rv = 0
+        return rv
 
     
     def pydict(self, validate : dict, throw = False, inf = False) -> int:

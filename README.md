@@ -185,20 +185,25 @@ The element is described with following one-liner. Only multi-line item can be t
 <scope.name> : <scope.type> = <instance> # <comment>
 ```
 
-- Order of the elements is not important.
+- Order of the elements is not important from the point of view of schema. 
+For embedded devices with little memory and no dynamic memory management it turns to be crucial 
+to have the elements in known order when multiple elements are required for performing an operation. 
+The element may be missing but missing in order. 
+The schema architect shall keep that in mind and keep the order consistent when modifying the schema.
 
-- All elements are optional.
+- All elements are optional. Requirement for existence is not defined by the schema but is defined
+by the application the schema is used for.
 
 - Named item is defined when the instance number is provided and is bigger than 0. 
 
 - Every item has type alias to its type. 
-  The alias has the same name as is the elements name.
+  The alias has the same name as is the name of element.
   The scope of the alias is the scope of the element.
 
 - If scoped name or scoped type is used, they must have been declared earlier in the schema.
 
 - Element with scoped name inherits all attributes of the referenced alias, except the comment and scope. 
-  The type and instance number can be overriden.
+  The type and instance number can be over written.
   
 - Name must be unique inside scope.
 
@@ -206,28 +211,38 @@ The element is described with following one-liner. Only multi-line item can be t
 
 - Reserved type names shall not be scoped.
 
- 
-### Primitive Types
+- Recursion is not important from the point of view of schema. Schema itself can handle it easily.
+On software, it becomes expensive to have generic solution of recursive data structure.
+Therefore this schema does disable reusing inside any level in sub-scope a type that is also 
+one of the parents for the sub-scope.
+In other words: referencing to itself is reported as an error during schema checking.
+To solve such requirements, implement the pointers or references at the level of application.
+For example, a person has field name and spouse, where spouse is again a person.
+It is possible to describe this in schema but is turning into message with infinite length when
+not handled through referencing, because 
+``me:person("Man",'has a' spouse:person("Woman", spouse:person("Man", spouse:Person(...))))``.
 
+### Primitive Types
 Primitive types are types that map to computer memory model.
 
-**FLAG** Primitive notion of existence of information. May be handled as boolean with value true when it does exist
-and false otherwise.
+**FLAG** Primitive notion of existence of information. May be handled as boolean with value 
+true when it does exis and false otherwise.
 
 **BOOL** Boolean type that maps to binary information [False,True] or [0,1].
 
-**UINT** Unsigned integer with undefined length. Values are encoded in binary least significant byte first.
-Remaining most significant bytes shall be considered 0 (zero).
+**UINT** Unsigned integer with undefined length. Values are encoded in binary least 
+significant byte first Remaining most significant bytes shall be considered 0 (zero).
 
-**SINT** Signed integer with undefined length. Values are encoded in binary least significant byte first.
-The highest bit encoded is handled as sign bit. Remaining most significant bytes have value of all bits 
-set to sign bit value.
+**SINT** Signed integer with undefined length. 
+Values are encoded in binary least significant byte first.
+The highest bit encoded is handled as sign bit. 
+Remaining most significant bytes have value of all bits set to sign bit value.
 
-**FLOAT** IEEE floating point number, The bit lengths may vary: 32 or 64 depending on data length.
+**FLOAT** IEEE floating point number, The bit lengths may vary: 32 or 64 depending on data length..
 
-**UTF8** Human readable string encoded in Unicode UTF-8 binary format.
+**UTF8** Human readable string encoded in Unicode UTF-8 binary format..
 
-**BLOB** Any kind of continuous binary data. The application shall know what it is.
+**BLOB** Any kind of continuous binary data. The application shall know what it is..
 
 
 ### Complex Types
@@ -283,13 +298,16 @@ but the json will look like ``MyEnumeratedItem:{"first_value_option":True}``.
 Variadic array is the most basic form of communication- a sequence of messages in mixed order and over time
 the messages will repeat. The order how they appear may be important for the application.
 Use VARIADIC when you need to define array of items. The root scope is of type VARIADIC. 
-You may think that this wikisheet is VARIADIC array of headings and paragraphs. 
+You may think that this wiki sheet is VARIADIC array of headings and paragraphs.
+Elements under variadic are meant to be handled one by one, therefore the order of elements in
+schema shall not be considered important.
 
 #### COLLECTION
 
 Collection is similar to variadic array, except inside the COLLECTION items may appear only once.
-Well, we can not warrant this to happen. If the element appears more than once, it is not defined which
-value will be permanent.
+If the element appears more than once, it decoder implementation specific which value will be 
+used. Order of schema shall be followed for elements inside COLLECTION of binary message.
+Elements may be missing but are missing in order.
 
 ## License
  

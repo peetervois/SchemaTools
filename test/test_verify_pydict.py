@@ -164,6 +164,49 @@ if __name__ == "__main__":
         'fn':verify_flattree
     }])
 
+    def verify_circular_1( fact : SchemaFactory ) -> bool:
+        stringfactory = SchemaFactory()
+        return not stringfactory.loadstring(
+        """
+        circular : COLLECTION = 1
+            except : circular = 1
+        :END
+        """
+        ) 
+        
+    def verify_circular_2( fact : SchemaFactory ) -> bool:
+        stringfactory = SchemaFactory()
+        return not stringfactory.loadstring(
+        """
+        circular : COLLECTION = 1
+            .circular = 1
+        :END
+        """
+        ) 
+        
+    def verify_circular_3( fact : SchemaFactory ) -> bool:
+        stringfactory = SchemaFactory()
+        return not stringfactory.loadstring(
+        """
+        circular : COLLECTION = 1
+            aga : VARIADIC = 4
+                .circular = 1
+            :END
+        :END
+        """
+        ) 
+        
+    tests.extend([{
+        'dc':"testing circular schema suppression case 1",
+        'fn':verify_circular_1
+    },{
+        'dc':"testing circular schema suppression case 2",
+        'fn':verify_circular_2
+    },{
+        'dc':"testing circular schema suppression case 3",
+        'fn':verify_circular_3
+    }])
+
     
     num_tests = 0
     num_fails = 0
@@ -201,8 +244,7 @@ if __name__ == "__main__":
     print(" --- testing C flat tree ")
     print( partfactory.produce_h_flattree('') )
     print("")
-    print( partfactory.produce_c_flattree('') )
-        
+    print( partfactory.produce_c_flattree('') )   
         
     print()
     print(     "--------------------------------")
