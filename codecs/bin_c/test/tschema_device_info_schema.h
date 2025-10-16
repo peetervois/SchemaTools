@@ -59,12 +59,14 @@
  #define TSCH_DSC_DEVICE_INFO__info_schurl         (345)
  #define TSCH_DSC_DEVICE_INFO__info_schbin         (41)
 
- #define TSCH_TAG_DEVICE_INFO_                     (0)         // 00
- #define TSCH_TAG_DEVICE_INFO__info                (0)         // 03
- #define TSCH_TAG_DEVICE_INFO__info_slice          (20)        // 53
- #define TSCH_TAG_DEVICE_INFO__info_slice_orig     (2)         // 09
- #define TSCH_TAG_DEVICE_INFO__info_slice_size     (3)         // 0d
- #define TSCH_TAG_DEVICE_INFO__info_slice_data     (1)         // 06
+ #define TSCH_TLC(tag,lc) ( ((tag) <<2U ) + ((lc) &3U ) )
+
+ #define TSCH_TLC_DEVICE_INFO_NONE                  TSCH_TLC(  0, 0 ) // 00
+ #define TSCH_TLC_DEVICE_INFO__info_COLL            TSCH_TLC(  0, 3 ) // 03
+ #define TSCH_TLC_DEVICE_INFO__info_slice_COLL      (20)        // 53
+ #define TSCH_TLC_DEVICE_INFO__info_slice_orig_UINT (2)         // 09
+ #define TSCH_TAG_DEVICE_INFO__info_slice_size_UINT (3)         // 0d
+ #define TSCH_TAG_DEVICE_INFO__info_slice_data_BLOB (1)         // 06
  #define TSCH_TAG_DEVICE_INFO__info_schrow         (21)        // 57
  #define TSCH_TAG_DEVICE_INFO__info_schrow_item    (1)         // 05
  #define TSCH_TAG_DEVICE_INFO__info_schrow_idx     (7)         // 1d
@@ -82,5 +84,6 @@
  #define TSCH_TAG_DEVICE_INFO__info_schurl         (7)         // 1f
  #define TSCH_TAG_DEVICE_INFO__info_schbin         (8)         // 23
 
+#define TSCH_MAXTAG_DEVICE_INFO__info (21)
 
 #endif // _DEVICE_INFO_H_
