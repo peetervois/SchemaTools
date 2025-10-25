@@ -8,8 +8,7 @@
 
 #include "tschema_codec.h"
 
-   extern const uint8_t tschema_device_info_flatrows[];
-   extern const tsch_size_t tschema_device_info_flatsize;
+   extern const tsch_blob_t tschema_device_info_flatrows;
 
    extern const tsch_size_t tschema_device_info_maxtag;
 

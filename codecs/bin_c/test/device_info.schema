@@ -5,11 +5,13 @@
 # Some fields are expected in response {exp}.
 # Other fields shall be handled as optionals, then default is used.
 #
+
  
 slice : COLLECTION # generic slice
   #
   # Slice collection is used for transferring a piece of large data.
   #
+  id   : UINT = 4  # {req} {exp} The item tag id from the collection
   orig : UINT = 2  # The origin of the blob from the full data, 
                    #   count as 0 if omitted.
   size : UINT = 3  # {req} {exp} Max number of bytes in requested
@@ -27,41 +29,101 @@ schrow : COLLECTION # Schema row
   # When the client knows about interested items, it may look for info based on
   # following keys
   #    idx - reading all indexes of flat tree
-  #    item - looking for item from root scope, also (sub=0, item)
-  #    sub, item - looking for item from subscope of collection or variadic
   # When slices are omitted in request, they are not responded
+  # When UTF8 and blobs are omitted in request, they are not responded
   #
-  item : UINT = 1   # {req}{exp} Item number in the binary.
   idx  : UINT = 7   # {req}{exp} Index of the row
-  name : slice = 2  # UTF8, Item name in the code and json.
-  desc : slice = 3  # UTF8, Description of the item for engineer to read.
+  item : UINT = 1   # {exp} Item number in the binary.
   type : UINT = 4   # {exp} Type number of the item.
   sub  : UINT = 5   # {exp} Flat tree index to first subitem 
                     #   of this item (COLLECTION and VARIADIC).
   next : UINT = 6   # {exp} Flat tree index to next item at the same scope.
+  name : UTF8 = 2   # Item name in the code and json.
+  desc : UTF8 = 3   # Description of the item for engineer to read.
+  .slice      = 8	# slice request of UTF8 items when stream is not possible.
 schrow : END
+
+
+search  : COLLECTION   # PnP Search command
+  	
+    master  : UINT = 1      # U64, Serial code of the master device broadcasting,
+    						#  when slave does have different number stored, it has to return
+    						#  into un-configured state and store this master's serial.
+    found   : UINT = 2      # U64, Serial of slave to be marked as found
+    						#  This slave is allowed to respond with message. Response is expected.
+    mask    : UINT = 3      # U64, Serial bit-mask of the device searched
+	#
+	# Mask is broadcasted. Value is defined all lowest bits starting from highest set bit.
+	# Un-configured and not-found devices verify whether the mask bits are a match.
+	# On match, they signal ACK. On UART bus it may be 0xFF forming short start bit. 
+	# The sending 0xFF results master to receive something random when many devices respond with 
+	# different response delays.
+	# Master checks if it receives something. Also framing errors are accepted.
+	# On any match, master will keep the bit, if no match then it does reset the bit.
+	# Master does repeat search with next bit set.
+	# On overflow of U64, the serial is known. 
+	# Master sends the found serial code to remove the device from search on current power cycle.
+	# Master repeats the search. 
+	# When all the bits of the mask are 0 then any not found devices will respond with ACK. 
+	# This is how master does know if there are any devices to be found.
+	#
+search : END
+
+
+uart : COLLECTION    # configuring UART or requesting UART configuration info.
+    #
+  	# Bits are always 8. 
+  	# When device gets addressed, it will respond with accepted values.
+  	# When device does not have uart, the collection is not returned at all.
+  	#
+    
+    address : UINT = 1		# address of the device, 0 - un-addressed device
+    baud    : UINT = 2		# baud rate of the device 
+    						#   9600 - default rate, un-addressed devices
+    						#   19200, 38400, 57600, 115200, 230400, 460800, 921600
+    						# device will respond with settings accepted
+    parity  : UINT = 3		# 0 - No parity default and un-addressed, 1 - Odd, 2 -Even
+    serial  : UINT = 4      # Master defines that the device must have this serial to 
+                            #  accept the uart configuration command.
+uart : END 
  
- 
+
 info : COLLECTION = 0  # Description of the device information.
-  .slice  = 20          # common type
-  .schrow = 21          # common type
   #
   # Client asks for the device information and provides its own information.
+  # Some generic device configuration activities are included inside info collection.
   #
   # Server does respond to the request. 
   # Contains only requested items if exist. 
   # When the item does not exist, then the server will not
   # include it in response.
   #
-  msglen  : UINT = 1      # {req} {exp} maximal supported length of message.
-                          #   use 0 if unlimited or streaming is supported.
-                          #   server shall use the most restrictive value from 
-                          #   or from its own capability.
-  name    : slice = 2     # UTF8, Device name.
-  version : slice = 3     # UTF8, Device version.
-  serial  : slice = 4     # UTF8, Device serial code.
-  vendor  : slice = 5     # UTF8, Device vendor information.
-  schtxt  : slice = 6     # UTF8, The schema as text file.
-  schurl  : slice = 7     # UTF8, Link to the schema URL for retrieving it from the internet.
-  schbin  : schrow = 8    # The binary item of schema flat tree.
+  msglen  : UINT = 1      	# maximal supported length of message.
+                          	#   use 0 if unlimited or streaming is supported.
+                          	#   server shall use the most restrictive value in 
+                          	#   request or from its own capability.
+                          	
+  name    : UTF8 = 2     	# Device name.
+  version : UTF8 = 3     	# Device version.
+  serial  : UINT = 4     	# Device serial code.
+  vendor  : UTF8 = 5     	# Device vendor information.
+  schtxt  : UTF8 = 6     	# The schema as text file.
+  schurl  : UTF8 = 7     	# Link to the schema URL for retrieving it from the internet.
+  .slice  = 8          		# slice request of UTF8 items when stream is not possible
+  
+  schbin  : VARIADIC = 9	# list of schema rows in request and response
+  	.schrow = 1    			# The binary schema row item of flat tree.
+  							#  Only rows with index are included in response when index exists.
+  :END
+  
+  .search  = 10 			# PnP Search command from master
+ 
+  .uart    = 11    			# Configuring UART or requesting UART configuration info.
+  
+  bootload : COLLECTION = 12 # Requesting device to enter into bootloader mode
+  	serial : UINT = 1       # the serial that must match, response is expected
+  :END
+
 info : END
+
+

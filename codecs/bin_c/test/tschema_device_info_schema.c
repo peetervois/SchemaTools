@@ -6,7 +6,7 @@
 #include "tschema_check.h"
 
 
-const uint8_t tschema_device_info_flatrows[] = {
+static const uint8_t tschema_device_info[] = {
    14, 153,   1,   0,   0,   0,   6,   0,   0,   0,  15,   8,  12,   0,   1,  20   // ................
 ,  87,   8,  19,  39, 188,   3,   2,  42,   3,   0,  25,  79,   3,  82,   3,   0   // W..'¼..*...O.R..
 ,  32, 141,   7,   1,   1,   7,   0,   0, 204,   6,  21,  54,   8,  46,  95, 201   //  .......Ì..6.._É
@@ -107,6 +107,9 @@ const uint8_t tschema_device_info_flatrows[] = {
 ,  32, 116, 104, 101,  32,  98, 105, 110,  97, 114, 121,  46,   0,   0             //  the binary...
 
 };
-const tsch_size_t tschema_device_info_flatsize = sizeof( tschema_device_info_flatrows ); // 1566
+const tsch_blob_t tschema_device_info_flatrows = {
+		.buf = &tschema_device_info,
+		.len = sizeof( tschema_device_info ), // 1566
+};
 const tsch_size_t tschema_device_info_maxtag = 84;
 

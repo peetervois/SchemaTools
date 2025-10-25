@@ -36,13 +36,14 @@ typedef struct tsch_compound_reader_context_s
      *  state of the reader
      */
     enum {
-        TSCH_READ_STATE_INIT = 0,
-        TSCH_READ_STATE_FAULT,
-        TSCH_READ_STATE_TAG,
-        TSCH_READ_STATE_LENGTH,
-        TSCH_READ_STATE_HANDLE_BEGIN,
-        TSCH_READ_STATE_HANDLING,
-        TSCH_READ_STATE_DONE
+        TSCH_READ_STATE_INIT = 0,       ///< initial state of beginning to read TLV
+        TSCH_READ_STATE_FAULT,          ///< the state has entered into fault from handlers
+        TSCH_READ_STATE_TAG,            ///< reading the tag field
+        TSCH_READ_STATE_LENGTH,         ///< reading the length field
+        TSCH_READ_STATE_HANDLE_BEGIN,   ///< calling the handler of tag first time
+        TSCH_READ_STATE_HANDLING,       ///< calling the handler of tag sequential times
+        TSCH_READ_STATE_DELETE,         ///< FIXME: how to call the reader outside to free its resources?
+        TSCH_READ_STATE_DONE            ///< handling of the compound found EOC
     } state;
 
     /**
@@ -55,17 +56,28 @@ typedef struct tsch_compound_reader_context_s
      */
     uint64_t len;
 
-    /**
-     * context specific field:
-     *
-     * TSCH_READ_STATE_HANDLE_BEGIN
-     * contains number of significant bits stored into length field
-     *
-     * TSCH_READ_STATE_HANDLING
-     * re-purposed for handling the tag value field, like filling string field
-     */
-    tsch_size_t index;
+    union
+    {
+        /**
+         * context specific field:
+         *
+         * TSCH_READ_STATE_HANDLE_BEGIN
+         * contains number of significant bits stored into length field
+         */
+        tsch_size_t number_of_bits;
 
+        /**
+         * TSCH_READ_STATE_HANDLING
+         * re-purposed for handling the tag value field, like filling string field
+         */
+        tsch_size_t index;
+
+        /**
+         * TSCH_READ_STATE_HANDLING
+         * must be set when needed. It is responsibility of handler to free memory resources.
+         */
+        struct tsch_compound_reader_context_s *sub_context;
+    };
 }
 tsch_compound_reader_context_t;
 
@@ -155,14 +167,22 @@ typedef struct
     /**
      *  generated commentaries here about what it is
      */
-    uint16_t msglen;
+    uint32_t msglen;
+    char *name;
+    char *version;
+    char *serial;
+    char *vendor;
+    char *schtxt;
+    char *schurl;
+
+    TSCH_VARI_DEVICE_INFO__info_schbin_t *schbin;
 
     slice_t name;
 }
-TSCH_CONSTR_DEVICE_INFO__info_t;
+TSCH_CONS_DEVICE_INFO__info_t;
 
 
-tsch_handler_rv_t read_TSCH_CONSTR_DEVICE_INFO__info(TSCH_CONSTR_DEVICE_INFO__info_t *datastruct,
+tsch_handler_rv_t read_TSCH_CONSTR_DEVICE_INFO__info(TSCH_CONS_DEVICE_INFO__info_t *datastruct,
         tsch_compound_reader_context_t *ctxt, tsch_buf_t *message)
 {
     TSCH_PARSE_COMPOUND(ctxt, message)
@@ -196,7 +216,8 @@ tsch_handler_rv_t read_TSCH_CONSTR_DEVICE_INFO__info(TSCH_CONSTR_DEVICE_INFO__in
         default:
             TSCH_FLAGS_BUF(required, 24);
             // unknown
-            rv |= TSCH_READ_HANDLER_RV_SKIP;
+            // TODO: skip requires its own context since it needs to decipher full TLV-s again, and count scopes
+            rv += tsch_read_handle_skip( ctxt, &value );
             break;
         }
 
@@ -289,7 +310,7 @@ tsch_size_t tsch_read_compound(tsch_compound_reader_context_t *ctxt, tsch_buf_t 
     }
     else if (TSCH_READ_IS_REPEAT(rv))
     {
-        // TODO: repeat handling
+        // TODO: repeat handling, this makes when handling requires other threads to do something before it can continue
     }
     else
     {
@@ -306,3 +327,89 @@ bool test_simple_tlv(void)
 
     return rv;
 }
+
+/**
+ * ,===============================================.
+ * |  0  |  1  |  2  |  3  |  4  |  5  |  6  |  7  | bit number
+ * |-----------------------------------------------|
+ * | Slave address 1..255, 0 bcst                  | transfer control protocol
+ * | Data area length 0..63 (32)       | tx no     |
+ * |-----------------------------------------------|
+ * | Data [1] .. [32]                              | stream data bytes
+ * | ...                                           |
+ * | Data [32]                                     |
+ * |-----------------------------------------------|
+ * | CRC16 [0]                                     | Error correction
+ * | CRC16 [1]                                     | sum calculated starting from address
+ * `==============================================='
+ * timeout of 1ms for response to start
+ *
+ * rx & tx no
+ * ----------
+ * 0 - stream (re)start
+ * 1,2,3,1,2,3 - cycling stream counter of handled rx and current tx
+ *
+ * master   slave
+ * rx tx    rx tx
+ * 0  0     0  1    normal stream flow
+ * 1  1     1  2
+ * 2  2     2  3
+ * 3  3     3  1
+ * 1  1     1  2
+ * ...
+ * 0  0     0  1    master requests stream reset, on error or on (re)start
+ * 1  1     1  2
+ * ...
+ * x  x     0  0    slave requests stream reset, on error or on (re)start
+ * 0  0     0  1    master responds with stream reset
+ * 1  1     1  2
+ * ...
+ * 2  2     2  3
+ * 3  3             slave rx line error, CRC mismatch, response timeout
+ * 3  3     3  1    master repeats last frame
+ * ...
+ * 2  2     2  3
+ * 3  3     3  1    master rx line error, response rejected CRC mismatch
+ * 3  3     3  1    master repeats last frame, slave repeats its last frame
+ * 1  1     1  2
+ * ...
+ * 2  2     2  3
+ * 3  3     2  3    slave receive buffer full, slave forms new frame before response
+ * 3  3     3  1    master repeats last frame
+ * 1  1     1  2
+ * ...
+ * 2  2     2  3
+ * 3  3     3  1    master gets to know that slave received the frame, discards
+ *                  master receive buffer full, no transmissions
+ * 1  1     1  2
+ *
+ * a == x; b == x+1 ; c == x-1
+ * x1-1 = x3; x1+1 = x2; x2+1 = x3; x3+1 = x1; x0+1 = x1; x0-1 = illegal
+ * aaab - normal transceiver
+ * aa00 - slave requests stream restart
+ * aaca - slave receive buffer full, repeat request
+ * ccca - master did not receive slave's frame, slave repeates last frame
+ *
+ * ab - normal transceiver
+ * a0 - slave requests stream restart
+ * 0b - master requests stream restart
+ * aa - slave receive buffer full, repeat request, but transmits new data
+ * ca - master did not receive slave's frame, slave repeates last frame
+ *
+ * slave: has last tx, and receives
+ * tx+0: normal flow: expects master to respond with slave tx, slave increases tx
+ * tx+0: slave receive buffer full: repeats its last tx number but with new content
+ * tx-1: master did not receive slaves frame: master tx number is slave's tx-1, slave repeats tx and old frame
+ * tx-1: master had no response, and slave receive buffer full: repeats its last tx and old frame, slave already has data
+ * 0   : stream restart: receives 0, or responds with 0 on restart request
+ * tx+1: illegal situation: master sends tx+1 frame => shall request stream restart
+ *
+ * master: has last tx, and receives
+ * tx+1: normal flow, slave sent new frame, master increases its tx number and new frame
+ * tx+0: slave receive buffer full, but stream has new data, master keeps tx number and repeats frame
+ *     : master did not receive frame, keeps tx number and repeats frame
+ * 0   : slave stream restart received, master resets data transfer processes
+ * tx-1: illegal situation: master handles it as stream restart request
+ *
+ */
+
