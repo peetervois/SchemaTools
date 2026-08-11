@@ -1,6 +1,6 @@
 <?php
 
-include_once '../src/tauschema_check.php';
+include_once '../src/tschema_check.php';
 include_once 'test_helpers.php';
 include_once 'device_info_schema.php';
 
@@ -37,7 +37,7 @@ test\bincomp( $iter->message(), "\x05\x22\x04\x64\x00\x00\x00\x0d\x0a\x04\x00\x0
 echo " ## Flaterator tests \n";
 
 echo "   -- Running the method next \n";
-$fl = new tauschema\Flaterator( tauschema_flattree\device_info::$schema, $iter->message() );
+$fl = new tauschema\Flaterator( tschema_flattree\device_info::$schema, $iter->message() );
 $fl->next();
 test\step( $fl->tag_s() == "info" );
 $fl->next();

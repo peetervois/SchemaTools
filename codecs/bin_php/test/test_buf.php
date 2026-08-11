@@ -1,6 +1,6 @@
 <?php
 
-include_once '../src/tauschema_codec.php';
+include_once '../src/tschema_codec.php';
 include_once 'test_helpers.php';
 
 $bufsize = 10;
@@ -103,7 +103,7 @@ echo " ## Testing of singlebyte booleans. \n";
 
 echo "   -- Testing writing of the boolean. \n";
 $iter->copy_from( $iter_ini );
-test\step( $iter->exit_scope(), "tausch_decode_to_eoscope must return true on EOF.");
+test\step( $iter->exit_scope(), "tsch_decode_to_eoscope must return true on EOF.");
 $val_bool = false;
 test\step( $iter->write( 22, NULL, "BOOL" ), "writing bool as tag only failed" );
 test\bincomp( substr( $iter->message(), $iter->idx(), 2), "\x58\x07","must have been writing only one byte");
@@ -181,7 +181,7 @@ $val_u16 = 27;
 test\step( $iter->write(35, $val_u16, "UINT-16"), "writing UINT-16 failed" );
 test\bincomp( substr( $iter->message(), $iter->idx(), 6), "\x8e\x01\x02\x1b\x00\x07", "must have been writing 5 bytes" );
 //echo bin2hex( substr( $iter->message(), $iter->idx(), 6) ) . "\n";
-test\step( $iter->vlen() == 2, "the tausch_iter_vlen result is wrong");
+test\step( $iter->vlen() == 2, "the tsch_iter_vlen result is wrong");
 $val_u16 = 0;
 test\step( $iter->read( $val_u16, "UINT-16" ), "1; reading UINT-16 failed" );
 test\step( $val_u16 == 27, "1; the read out value is wrong, expect 27 but $val_u16" );

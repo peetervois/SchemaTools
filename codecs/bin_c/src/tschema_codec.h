@@ -45,7 +45,7 @@
 #define TSCH_NOTHING (~(tsch_size_t)0)
 
 /**
- * Blob structure that holds the size of memroy available and how many bytes is used in.
+ * Blob structure that tracks the available memory size and the number of bytes used.
  *
  * The Blob is assumed by tschema methods to be fully filled. If your blob is partially
  * filled and you need to keep track of all available memory, then create another temporary

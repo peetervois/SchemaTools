@@ -1,6 +1,6 @@
 <?php
 
-namespace tauschema_flattree;
+namespace tschema_flattree;
 
 class device_info
 {

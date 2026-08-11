@@ -10,7 +10,7 @@ the end of message, clear the TLV elements by overwriting them with "Stuffing" (
 ``` php
 <?php
 
-include_once 'path/to/tauschema_codec.php';
+include_once 'path/to/tschema_codec.php';
 
 function handle( string &$buf )
 {

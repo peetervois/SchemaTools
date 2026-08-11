@@ -4,7 +4,7 @@
  $ schemacheck.py --php codecs/bin_php/test/device_info.schema --out-path=codecs/bin_php/test/
 */
 
-namespace tauschema_flattree;
+namespace tschema_flattree;
 
 class device_info
 {

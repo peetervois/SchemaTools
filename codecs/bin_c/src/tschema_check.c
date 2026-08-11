@@ -29,15 +29,15 @@
  *
  */
 
-#include "tauschema_check.h"
+#include "tschema_check.h"
 #include "string.h"
 #include <stdarg.h>
 
-bool tausch_schema_init( tausch_schema_t *schema, const uint8_t *tlv, tsch_size_t len )
+bool tsch_schema_init( tsch_schema_t *schema, const uint8_t *tlv, tsch_size_t len )
 {
-    tausch_iter_t iter;
+    tsch_iter_t iter;
 
-    (void)tausch_iter_init( &iter, (uint8_t*)tlv, len );
+    (void)tsch_iter_init( &iter, (uint8_t*)tlv, len );
     schema->rows.buf = NULL;
     schema->rows.len = 0;
     schema->names.buf = NULL;
@@ -45,7 +45,7 @@ bool tausch_schema_init( tausch_schema_t *schema, const uint8_t *tlv, tsch_size_
     schema->descriptions.buf = NULL;
     schema->descriptions.len = 0;
 
-    while( tausch_iter_next( &iter ) )
+    while( tsch_iter_next( &iter ) )
     {
         switch( iter.tag )
         {
@@ -53,21 +53,21 @@ bool tausch_schema_init( tausch_schema_t *schema, const uint8_t *tlv, tsch_size_
             {
                 // names
                 schema->names.buf = &iter.buf[iter.val];
-                schema->names.len = tausch_iter_vlen( &iter );
+                schema->names.len = tsch_iter_vlen( &iter );
                 break;
             }
             case 2:
             {
                 // descriptions
                 schema->descriptions.buf = &iter.buf[iter.val];
-                schema->descriptions.len = tausch_iter_vlen( &iter );
+                schema->descriptions.len = tsch_iter_vlen( &iter );
                 break;
             }
             case 3:
             {
                 // rows
                 schema->rows.buf = &iter.buf[iter.val];
-                schema->rows.len = tausch_iter_vlen( &iter );
+                schema->rows.len = tsch_iter_vlen( &iter );
                 break;
             }
             default:
@@ -75,16 +75,16 @@ bool tausch_schema_init( tausch_schema_t *schema, const uint8_t *tlv, tsch_size_
                 break;
         }
     }
-    return tausch_iter_is_ok( &iter );
+    return tsch_iter_is_ok( &iter );
 }
 
-tsch_size_t tausch_schema_name_n( tausch_schema_t *schema, char *name_x )
+tsch_size_t tsch_schema_name_n( tsch_schema_t *schema, char *name_x )
 {
-    // TODO: tausch_schema_name_n is not implemented !
+    // TODO: tsch_schema_name_n is not implemented !
     return 0;
 }
 
-tsch_size_t tausch_schema_str( tausch_blob_t *strings, char *name_x, tsch_size_t name_len, tsch_size_t name_n )
+tsch_size_t tsch_schema_str( tsch_blob_t *strings, char *name_x, tsch_size_t name_len, tsch_size_t name_n )
 {
     tsch_size_t rv = 0;
     name_x[0] = 0;
@@ -97,7 +97,7 @@ tsch_size_t tausch_schema_str( tausch_blob_t *strings, char *name_x, tsch_size_t
     return rv;
 }
 
-bool tausch_flatrow_init( tausch_flatrow_t *row, tausch_schema_t *schema )
+bool tsch_flatrow_init( tsch_flatrow_t *row, tsch_schema_t *schema )
 {
     row->schema = schema;
     row->item = 0;
@@ -109,59 +109,59 @@ bool tausch_flatrow_init( tausch_flatrow_t *row, tausch_schema_t *schema )
     return true;
 }
 
-bool tausch_flatrow_decode( tausch_flatrow_t *row, tsch_size_t idx )
+bool tsch_flatrow_decode( tsch_flatrow_t *row, tsch_size_t idx )
 {
-    tausch_iter_t iter;
+    tsch_iter_t iter;
 
     if( idx >= row->schema->rows.len ) return false;
 
-    tausch_iter_init( &iter, row->schema->rows.buf + idx, row->schema->rows.len - idx );
+    tsch_iter_init( &iter, row->schema->rows.buf + idx, row->schema->rows.len - idx );
 
-    row->item = tausch_iter_decode_vluint( &iter );
+    row->item = tsch_iter_decode_vluint( &iter );
     if( row->item == TSCH_NOTHING ) return false;
 
-    row->name = tausch_iter_decode_vluint( &iter );
+    row->name = tsch_iter_decode_vluint( &iter );
     if( row->item == TSCH_NOTHING ) return false;
 
-    row->ntype = tausch_iter_decode_vluint( &iter );
+    row->ntype = tsch_iter_decode_vluint( &iter );
     if( row->ntype == TSCH_NOTHING ) return false;
 
-    row->sub = tausch_iter_decode_vluint( &iter );
+    row->sub = tsch_iter_decode_vluint( &iter );
     if( row->sub == TSCH_NOTHING ) return false;
 
-    row->next = tausch_iter_decode_vluint( &iter );
+    row->next = tsch_iter_decode_vluint( &iter );
     if( row->next == TSCH_NOTHING ) return false;
 
     if( (row->schema->descriptions.buf != NULL) && (row->schema->descriptions.len > 0) )
     {
-        row->desc = tausch_iter_decode_vluint( &iter );
+        row->desc = tsch_iter_decode_vluint( &iter );
         if( row->desc == TSCH_NOTHING ) return false;
     }
 
     return true;
 }
 
-bool tausch_flater_init( tausch_flater_t *flat, tausch_schema_t *schema, uint8_t *msg, tsch_size_t msg_len )
+bool tsch_flater_init( tsch_flater_t *flat, tsch_schema_t *schema, uint8_t *msg, tsch_size_t msg_len )
 {
     if( (flat == NULL) || (schema == NULL) || (msg == NULL) || (msg_len == 0) ) return false;
-    (void)tausch_iter_init( &flat->iter, msg, msg_len );
-    (void)tausch_flatrow_init( &flat->row, schema );
+    (void)tsch_iter_init( &flat->iter, msg, msg_len );
+    (void)tsch_flatrow_init( &flat->row, schema );
     flat->scope = 0;
     flat->idx = TSCH_NOTHING;
     return true;
 }
 
-tausch_flater_t* tausch_flater_reset( tausch_flater_t *flat )
+tsch_flater_t* tsch_flater_reset( tsch_flater_t *flat )
 {
     flat->idx = TSCH_NOTHING;
     flat->scope = 0;
-    tausch_flatrow_decode(&flat->row, flat->scope);
-    tausch_iter_reset( &flat->iter );
+    tsch_flatrow_decode(&flat->row, flat->scope);
+    tsch_iter_reset( &flat->iter );
     return flat;
 }
 
 #if 0
-static tsch_size_t tausch_nargs( va_list argptr )
+static tsch_size_t tsch_nargs( va_list argptr )
 {
     tsch_size_t rv = 0;
     while( va_arg(argptr, tsch_size_t) > 0 ) rv ++;
@@ -169,7 +169,7 @@ static tsch_size_t tausch_nargs( va_list argptr )
 }
 #endif
 
-static tausch_flater_t* v_tausch_flater_go_to( tausch_flater_t *flat, va_list argptr )
+static tsch_flater_t* v_tausch_flater_go_to( tsch_flater_t *flat, va_list argptr )
 {
     tsch_size_t item;
     while( (item = va_arg( argptr, tsch_size_t )) > 0 )
@@ -179,23 +179,23 @@ static tausch_flater_t* v_tausch_flater_go_to( tausch_flater_t *flat, va_list ar
             // the iterator has been stopping on the scope
             // in this case we advance the scope pointer
             flat->scope = flat->idx;
-            if( (flat->iter.buf != NULL) && (!tausch_iter_enter_scope( &flat->iter )) )
+            if( (flat->iter.buf != NULL) && (!tsch_iter_enter_scope( &flat->iter )) )
             {
                 flat->idx = 0;   // dead end
                 break;
             }
         }
         //start from the beginning of scope
-        tausch_flatrow_decode( &flat->row, flat->scope );
+        tsch_flatrow_decode( &flat->row, flat->scope );
         flat->idx = flat->row.sub;
-        tausch_flatrow_decode( &flat->row, flat->idx );
+        tsch_flatrow_decode( &flat->row, flat->idx );
 
         while( (flat->idx > 0) && (flat->idx != TSCH_NOTHING) )
         {
             if( flat->row.name == item )
             {
                 // the item was found from schema, find it from the binary too
-                if( (flat->iter.buf == NULL) || (tausch_iter_go_to_tag( &flat->iter, flat->row.item )) )
+                if( (flat->iter.buf == NULL) || (tsch_iter_go_to_tag( &flat->iter, flat->row.item )) )
                 {
                     break;
                 }
@@ -205,7 +205,7 @@ static tausch_flater_t* v_tausch_flater_go_to( tausch_flater_t *flat, va_list ar
             {
                 flat->idx = flat->row.next;
             }
-            tausch_flatrow_decode( &flat->row, flat->idx );
+            tsch_flatrow_decode( &flat->row, flat->idx );
         }
     }
 
@@ -214,7 +214,7 @@ static tausch_flater_t* v_tausch_flater_go_to( tausch_flater_t *flat, va_list ar
     return flat;
 }
 
-tausch_flater_t* tausch_flater_go_to_donotuse( tausch_flater_t *flat, ... )
+tsch_flater_t* tsch_flater_go_to_donotuse( tsch_flater_t *flat, ... )
 {
     va_list argptr;
 
@@ -225,12 +225,12 @@ tausch_flater_t* tausch_flater_go_to_donotuse( tausch_flater_t *flat, ... )
     return v_tausch_flater_go_to( flat, argptr );
 }
 
-static bool tausch_flater_go_to_stuffing( tausch_flater_t *flater )
+static bool tsch_flater_go_to_stuffing( tsch_flater_t *flater )
 {
     // special handling on going into stuffing and keeping track on the scope of flat tree.
     // look if there is stuffing in current scope
-    tausch_iter_t it = flater->iter;
-    bool rv = tausch_iter_go_to_stuffing( &it );
+    tsch_iter_t it = flater->iter;
+    bool rv = tsch_iter_go_to_stuffing( &it );
     if( rv )
     {
         // stuffing or EOF has been found in current scope
@@ -244,7 +244,7 @@ static bool tausch_flater_go_to_stuffing( tausch_flater_t *flater )
         {
             flater->idx = TSCH_NOTHING;
         }
-        tausch_flatrow_decode( &flater->row, flater->scope );
+        tsch_flatrow_decode( &flater->row, flater->scope );
     }
     else
     {
@@ -253,7 +253,7 @@ static bool tausch_flater_go_to_stuffing( tausch_flater_t *flater )
     return rv;
 }
 
-tausch_flater_t* tausch_flater_next( tausch_flater_t *flat )
+tsch_flater_t* tsch_flater_next( tsch_flater_t *flat )
 {
     if( flat->iter.buf == NULL )
     {
@@ -261,61 +261,61 @@ tausch_flater_t* tausch_flater_next( tausch_flater_t *flat )
         if( flat->idx == TSCH_NOTHING )
         {
             // we have initiated iterator
-            tausch_flatrow_decode( &flat->row, flat->scope );
+            tsch_flatrow_decode( &flat->row, flat->scope );
             flat->idx = flat->row.sub;
-            tausch_flatrow_decode( &flat->row, flat->idx );
+            tsch_flatrow_decode( &flat->row, flat->idx );
         }
         if( (flat->idx > 0) && (flat->idx != TSCH_NOTHING) )
         {
             flat->idx = flat->row.next;
-            tausch_flatrow_decode( &flat->row, flat->idx );
+            tsch_flatrow_decode( &flat->row, flat->idx );
         }
     }
     // now if we iterate with binary message too, the approach is different
-    else if( !tausch_iter_next( &flat->iter ) )
+    else if( !tsch_iter_next( &flat->iter ) )
     {
         flat->idx = 0;
-        tausch_flatrow_decode( &flat->row, flat->idx );
+        tsch_flatrow_decode( &flat->row, flat->idx );
     }
     else
     {
         // start search from the beginning of the scope of schema
-        tausch_flatrow_decode( &flat->row, flat->scope );
+        tsch_flatrow_decode( &flat->row, flat->scope );
         flat->idx = flat->row.sub;
-        tausch_flatrow_decode( &flat->row, flat->idx );
+        tsch_flatrow_decode( &flat->row, flat->idx );
 
         while( (flat->idx > 0) && (flat->idx != TSCH_NOTHING) && (flat->iter.tag != flat->row.item) )
         {
             flat->idx = flat->row.next;
-            tausch_flatrow_decode( &flat->row, flat->idx );
+            tsch_flatrow_decode( &flat->row, flat->idx );
         }
         // if the schemaitem was not found in the scope, then pidx is 0
     }
     return flat;
 }
 
-tausch_flater_t* tausch_flater_go_eof( tausch_flater_t *flat )
+tsch_flater_t* tsch_flater_go_eof( tsch_flater_t *flat )
 {
-    tausch_flater_reset( flat );
+    tsch_flater_reset( flat );
     if( flat->iter.buf != NULL )
     {
-        if( (!tausch_iter_exit_scope( &flat->iter )) || (!tausch_iter_is_eof( &flat->iter )) )
+        if( (!tsch_iter_exit_scope( &flat->iter )) || (!tsch_iter_is_eof( &flat->iter )) )
         {
-            tausch_flater_reset( flat );
+            tsch_flater_reset( flat );
         }
     }
     return flat;
 }
 
-tausch_flater_t tausch_flater_clone( tausch_flater_t *flat )
+tsch_flater_t tsch_flater_clone( tsch_flater_t *flat )
 {
-    tausch_flater_t rv = *flat;
+    tsch_flater_t rv = *flat;
     if( (rv.idx > 0) && (rv.idx != TSCH_NOTHING) && (rv.row.sub > 0) )//&& (rv.scope != rv.idx) )
     {
         // the iterator has been stopping on the scope
         // in this case we advance the scope pointer
         rv.scope = rv.idx;
-        if( (rv.iter.buf != NULL) && (!tausch_iter_enter_scope( &rv.iter )) )
+        if( (rv.iter.buf != NULL) && (!tsch_iter_enter_scope( &rv.iter )) )
         {
             rv.idx = 0;   // dead end
         }
@@ -323,7 +323,7 @@ tausch_flater_t tausch_flater_clone( tausch_flater_t *flat )
     return rv;
 }
 
-char* tausch_flater_tag_x( tausch_flater_t *flat )
+char* tsch_flater_tag_x( tsch_flater_t *flat )
 {
     uint8_t *buf = flat->row.schema->names.buf;
     if( (flat->idx > 0) && (flat->idx != TSCH_NOTHING) && (buf != NULL) )
@@ -599,7 +599,7 @@ static uint8_t valuelengths[TSCH_UTF8] = {
     100, 4, 8
 };
 
-static bool valconv( tausch_ntype_t totyp, uint8_t *to, uint8_t tolen, tausch_ntype_t fromtyp, uint8_t *from,
+static bool valconv( tsch_ntype_t totyp, uint8_t *to, uint8_t tolen, tsch_ntype_t fromtyp, uint8_t *from,
     uint8_t fromlen )
 {
     if( (fromlen > 8) || (tolen > 8) ) return false;
@@ -724,32 +724,32 @@ static bool valconv( tausch_ntype_t totyp, uint8_t *to, uint8_t tolen, tausch_nt
     }
 }
 
-static tsch_size_t v_tausch_flater_rd_donotuse( tausch_flater_t *flat, tausch_ntype_t typ, uint8_t *buf,
+static tsch_size_t v_tausch_flater_rd_donotuse( tsch_flater_t *flat, tsch_ntype_t typ, uint8_t *buf,
     tsch_size_t len, va_list argptr )
 {
     tsch_size_t rv = 0;
-    tausch_flater_t fl = tausch_flater_clone( flat );
+    tsch_flater_t fl = tsch_flater_clone( flat );
 
     // go to position if indexes are provided
     v_tausch_flater_go_to( &fl, argptr );
 
     if( fl.idx == 0 ) return 0;   // finding the item has failed, nothing to read
 
-    tsch_size_t vlen = tausch_iter_vlen( &fl.iter );   // take the value length from iterator
+    tsch_size_t vlen = tsch_iter_vlen( &fl.iter );   // take the value length from iterator
 
     // now we are in position for reading
     if( ( (fl.row.ntype == TSCH_BLOB) || (fl.row.ntype == TSCH_UTF8)) && (typ == TSCH_BLOB) )
     {
         // using BLOB read method
-        tausch_blob_t tmp = { .buf = buf, .len = len };
-        rv = tausch_iter_read_blob( &fl.iter, &tmp );
+        tsch_blob_t tmp = { .buf = buf, .len = len };
+        rv = tsch_iter_read_blob( &fl.iter, &tmp );
     }
     else if( (fl.row.ntype >= TSCH_UINT) && (fl.row.ntype <= TSCH_FLOAT_64) )
     {
         // read out numbers and make the  type conversion if needed
         uint64_t res = 0;
         if( vlen > 8 ) rv = 0;
-        else if( !tausch_iter_read_typX( &fl.iter, (uint8_t*)&res, vlen ) ) rv = 0;
+        else if( !tsch_iter_read_typX( &fl.iter, (uint8_t*)&res, vlen ) ) rv = 0;
         else if( valconv( typ, buf, len, fl.row.ntype, (uint8_t*)&res, vlen ) )
         {
             rv = len;
@@ -760,7 +760,7 @@ static tsch_size_t v_tausch_flater_rd_donotuse( tausch_flater_t *flat, tausch_nt
         // read out TSCH_BOOL-s, make type conversion if needed
         uint64_t res = 0;
         if( vlen > 8 ) rv = 0;
-        else if( !tausch_iter_read_bool( &fl.iter, (bool*)&res ) ) rv = 0;
+        else if( !tsch_iter_read_bool( &fl.iter, (bool*)&res ) ) rv = 0;
         else if( valconv( typ, buf, len, fl.row.ntype, (uint8_t*)&res, (vlen > 0) ? vlen : 1 ) )
         {
             rv = len;
@@ -774,7 +774,7 @@ static tsch_size_t v_tausch_flater_rd_donotuse( tausch_flater_t *flat, tausch_nt
     return rv;
 }
 
-tsch_size_t tausch_flater_rd_donotuse( tausch_flater_t *flat, tausch_ntype_t typ, uint8_t *buf, tsch_size_t len, ... )
+tsch_size_t tsch_flater_rd_donotuse( tsch_flater_t *flat, tsch_ntype_t typ, uint8_t *buf, tsch_size_t len, ... )
 {
     va_list argptr;
 
@@ -787,7 +787,7 @@ tsch_size_t tausch_flater_rd_donotuse( tausch_flater_t *flat, tausch_ntype_t typ
     return v_tausch_flater_rd_donotuse( flat, typ, buf, len, argptr );
 }
 
-tsch_size_t tausch_flater_rd_blob( tausch_flater_t *flat, tausch_blob_t *blob, ... )
+tsch_size_t tsch_flater_rd_blob( tsch_flater_t *flat, tsch_blob_t *blob, ... )
 {
     va_list argptr;
 
@@ -800,36 +800,36 @@ tsch_size_t tausch_flater_rd_blob( tausch_flater_t *flat, tausch_blob_t *blob, .
     return v_tausch_flater_rd_donotuse( flat, TSCH_BLOB, blob->buf, blob->len, argptr );
 }
 
-tsch_size_t tausch_flater_write_any( tausch_flater_t *flat, tsch_size_t nam, tausch_ntype_t typ, uint8_t *buf,
+tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_ntype_t typ, uint8_t *buf,
     tsch_size_t len )
 {
     if( flat->idx == 0 ) return 0;   // the flaterator is stuck
 
     if( flat->iter.buf == NULL ) return 0;   // no iterator provided
 
-    tausch_flater_t fl = tausch_flater_clone( flat );
+    tsch_flater_t fl = tsch_flater_clone( flat );
 
     // check if we already are at the nam
     if( fl.row.name != nam )
     {
         // we are not on the nam
         // go to position
-        tausch_flater_go_to( &fl, nam );
+        tsch_flater_go_to( &fl, nam );
         if( fl.idx == 0 )
         {
             // finding the item failed
             // go to stuffing then
-            fl = tausch_flater_clone( flat );
-            tausch_flater_go_to_stuffing( &fl );
+            fl = tsch_flater_clone( flat );
+            tsch_flater_go_to_stuffing( &fl );
             fl.iter.buf = NULL;
-            tausch_flater_go_to( &fl, nam );
+            tsch_flater_go_to( &fl, nam );
             fl.iter.buf = flat->iter.buf;
         }
     }
 
     if( flat->idx == 0 ) return 0;   // failed to find location for writing
 
-    if( (!tausch_iter_is_stuffing( &fl.iter )) && (!tausch_iter_is_eof( &fl.iter )) )
+    if( (!tsch_iter_is_stuffing( &fl.iter )) && (!tsch_iter_is_eof( &fl.iter )) )
     {
         if( (fl.row.ntype == TSCH_COLLECTION) || (fl.row.ntype == TSCH_VARIADIC) )
         {
@@ -842,8 +842,8 @@ tsch_size_t tausch_flater_write_any( tausch_flater_t *flat, tsch_size_t nam, tau
     {
         if( (fl.row.ntype == TSCH_BLOB) || (fl.row.ntype == TSCH_UTF8) )
         {
-            tausch_blob_t tmp = { .buf = buf, .len = len };
-            return tausch_iter_write_blob( &fl.iter, fl.row.item, &tmp );
+            tsch_blob_t tmp = { .buf = buf, .len = len };
+            return tsch_iter_write_blob( &fl.iter, fl.row.item, &tmp );
         }
         else
         {
@@ -855,9 +855,9 @@ tsch_size_t tausch_flater_write_any( tausch_flater_t *flat, tsch_size_t nam, tau
         uint8_t result[8] = { 0 };
         tsch_size_t tolen = valuelengths[fl.row.ntype];
 
-        if( (fl.iter.tag != 0) & (!tausch_iter_is_end(&fl.iter)) )
+        if( (fl.iter.tag != 0) & (!tsch_iter_is_end(&fl.iter)) )
         {
-            tolen = tausch_iter_vlen( &fl.iter );
+            tolen = tsch_iter_vlen( &fl.iter );
         }
         else if( tolen > 8 )
         {
@@ -880,7 +880,7 @@ tsch_size_t tausch_flater_write_any( tausch_flater_t *flat, tsch_size_t nam, tau
                 // go through conversion
                 if( (buf != NULL) && (!valconv( TSCH_BOOL, result, 1, typ, buf, len )) ) return 0;   // no conversion
                 else result[0] = (uint8_t)true;
-                if( tausch_iter_write_bool( &fl.iter, fl.row.item, buf ? (bool*)result : (bool*)NULL ) ) return 1;
+                if( tsch_iter_write_bool( &fl.iter, fl.row.item, buf ? (bool*)result : (bool*)NULL ) ) return 1;
                 else return 0;
             }
         }
@@ -893,13 +893,13 @@ tsch_size_t tausch_flater_write_any( tausch_flater_t *flat, tsch_size_t nam, tau
             else if( buf == NULL )
             {
                 // writing cleared field
-                return tausch_iter_write_typX( &fl.iter, fl.row.item, NULL, len );
+                return tsch_iter_write_typX( &fl.iter, fl.row.item, NULL, len );
             }
             else
             {
                 // go through conversion
                 if( !valconv( fl.row.ntype, result, tolen, typ, buf, len ) ) return 0;   // no conversion
-                return tausch_iter_write_typX( &fl.iter, fl.row.item, result, tolen );
+                return tsch_iter_write_typX( &fl.iter, fl.row.item, result, tolen );
             }
         }
         else
@@ -911,40 +911,40 @@ tsch_size_t tausch_flater_write_any( tausch_flater_t *flat, tsch_size_t nam, tau
     return 0;
 }
 
-tsch_size_t tausch_flater_write_blob( tausch_flater_t *flat, tsch_size_t nam, tausch_blob_t *blob )
+tsch_size_t tsch_flater_write_blob( tsch_flater_t *flat, tsch_size_t nam, tsch_blob_t *blob )
 {
-    return tausch_flater_write_any( flat, nam, TSCH_BLOB, blob->buf, blob->len );
+    return tsch_flater_write_any( flat, nam, TSCH_BLOB, blob->buf, blob->len );
 }
 
-tsch_size_t tausch_flater_write_str( tausch_flater_t *flat, tsch_size_t nam, char *str )
+tsch_size_t tsch_flater_write_str( tsch_flater_t *flat, tsch_size_t nam, char *str )
 {
-    return tausch_flater_write_any( flat, nam, TSCH_UTF8, (uint8_t*)str, strnlen( str, flat->iter.ebuf ) );
+    return tsch_flater_write_any( flat, nam, TSCH_UTF8, (uint8_t*)str, strnlen( str, flat->iter.ebuf ) );
 }
 
-bool tausch_flater_write_scope( tausch_flater_t *flat, tsch_size_t nam, tausch_flater_scope_writer_f writer )
+bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_scope_writer_f writer )
 {
     bool rv = true;
 
-    tausch_flater_t fl_ini = tausch_flater_clone( flat );
+    tsch_flater_t fl_ini = tsch_flater_clone( flat );
     // go to stuffing or EOF, also advance the flaterator in its tree
-    if( !tausch_flater_go_to_stuffing( &fl_ini ) ) return false;   // no space for writing
+    if( !tsch_flater_go_to_stuffing( &fl_ini ) ) return false;   // no space for writing
 
-    if( tausch_iter_is_eof( &fl_ini.iter ) )
+    if( tsch_iter_is_eof( &fl_ini.iter ) )
     {
         // extend the iter to the end of buffer?
         fl_ini.iter.next = fl_ini.iter.ebuf - 1;
         if( fl_ini.iter.next <= fl_ini.iter.idx ) return false;   // absolutely no space to write anything
-        tausch_iter_format( &fl_ini.iter );
-        tausch_iter_write_stuffing( &fl_ini.iter, fl_ini.iter.next - fl_ini.iter.idx );
+        tsch_iter_format( &fl_ini.iter );
+        tsch_iter_write_stuffing( &fl_ini.iter, fl_ini.iter.next - fl_ini.iter.idx );
     }
 
     fl_ini.iter.buf = NULL;
-    tausch_flater_go_to( &fl_ini, nam );
+    tsch_flater_go_to( &fl_ini, nam );
     //fl_ini.iter.buf = flat->iter.buf;
     // verify that this is actually a scope tag
     if( fl_ini.row.sub == 0 ) return false;   // not a scope tag
 
-    tausch_flater_t fl = tausch_flater_clone( &fl_ini );
+    tsch_flater_t fl = tsch_flater_clone( &fl_ini );
     fl_ini.iter.buf = flat->iter.buf;
     *flat = fl_ini;
 
@@ -958,47 +958,47 @@ bool tausch_flater_write_scope( tausch_flater_t *flat, tsch_size_t nam, tausch_f
     fl.iter.val = TSCH_NOTHING;
     fl.iter.buf[fl.iter.next] = 7;   // write the EOF into place
     fl.iter.lc = 0;
-    rv = rv && tausch_iter_write_stuffing( &fl.iter, fl.iter.next - fl.iter.idx );
+    rv = rv && tsch_iter_write_stuffing( &fl.iter, fl.iter.next - fl.iter.idx );
 
     // perform the scope writing
-    rv = rv && tausch_iter_write_scope( &fl.iter, fl.row.item );
-    fl = tausch_flater_clone( &fl );   // just enter scope
+    rv = rv && tsch_iter_write_scope( &fl.iter, fl.row.item );
+    fl = tsch_flater_clone( &fl );   // just enter scope
     rv = rv && writer( &fl );   // call the scope contents writing function
-    rv = rv && tausch_iter_go_to_stuffing( &fl.iter );   // advance the iterator to stuffing or fake T7
+    rv = rv && tsch_iter_go_to_stuffing( &fl.iter );   // advance the iterator to stuffing or fake T7
     if( rv ) fl.iter.ebuf ++;   // restore the buffer end
-    rv = rv && tausch_iter_write_end( &fl.iter );   // exit the iterator from the scope
+    rv = rv && tsch_iter_write_end( &fl.iter );   // exit the iterator from the scope
 
     // verify if the scope is collection and repeated tag is inserted into message
     if( rv && (fl_ini.row.ntype == TSCH_COLLECTION) )
     {
-        tausch_iter_t a = fl_ini.iter;
+        tsch_iter_t a = fl_ini.iter;
         a.next = a.idx;
         a.val = a.idx;
         a.lc = 0;
-        tausch_iter_next( &a );
-        tausch_iter_enter_scope( &a );
-        if( !tausch_iter_next( &a ) ) rv = false;
-        tausch_iter_t b = a;
+        tsch_iter_next( &a );
+        tsch_iter_enter_scope( &a );
+        if( !tsch_iter_next( &a ) ) rv = false;
+        tsch_iter_t b = a;
         // fixme, we are using the slowliest x^2 complexity search here
-        while( rv && tausch_iter_next( &a ) )
+        while( rv && tsch_iter_next( &a ) )
         {
             if( b.tag == a.tag ) rv = false;   // this tag is used in more than one place
-            if( tausch_iter_next( &b ) )
+            if( tsch_iter_next( &b ) )
             {
                 a = b;
             }
         }
     }
 
-    if( !rv ) tausch_iter_erase( &fl_ini.iter );   // erase everithing that was written
-    if( tausch_iter_is_complete( &flat->iter ) )
+    if( !rv ) tsch_iter_erase( &fl_ini.iter );   // erase everithing that was written
+    if( tsch_iter_is_complete( &flat->iter ) )
     {
-        tausch_iter_t *iter = &flat->iter;
+        tsch_iter_t *iter = &flat->iter;
         iter->next = iter->idx;
         iter->val = iter->idx;
         iter->lc = 0;
         iter->vlen = 0;
-        if( ! tausch_iter_next( iter ) )
+        if( ! tsch_iter_next( iter ) )
         {
             // what ? failed ??
             iter->ebuf = 0;

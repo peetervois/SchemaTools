@@ -729,7 +729,7 @@ class Iterator
 
         if (! $this->is_complete()) {
             // Note if you want to append it in non space saving way, then
-            // before calling this method, do tausch_write( iter, &tag, &value, 1 )
+            // before calling this method, do tsch_write( iter, &tag, &value, 1 )
             if (is_null($value)) {
                 // Append the element in a space saving way.
                 $tlv = $tag << 2;
