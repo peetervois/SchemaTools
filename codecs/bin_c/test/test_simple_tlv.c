@@ -29,8 +29,22 @@ typedef struct
 }
 tsch_buf_t;
 
+/**
+ * Type for handler return value. It is bit field
+ *
+ * [0:N-3] - unsigned counter of handled bytes from buffer
+ * [N-3:N-1] - special status code: repeat, skip, fault
+ *
+ * the values are addable, add until the result contains special status bits, then handle special.
+ */
+typedef tsch_size_t tsch_handler_rv_t;
 
-typedef struct tsch_compound_reader_context_s
+typedef struct tsch_compound_reader_context_s tsch_compound_reader_context_t;
+typedef void tsch_data_context_t;
+typedef tsch_handler_rv_t (*tsch_read_handler_t)(tsch_compound_reader_context_t *, tsch_data_context_t *, tsch_buf_t *);
+
+
+struct tsch_compound_reader_context_s
 {
     /**
      *  state of the reader
@@ -71,28 +85,37 @@ typedef struct tsch_compound_reader_context_s
          * re-purposed for handling the tag value field, like filling string field
          */
         tsch_size_t index;
+    };
+
+    struct
+    {
+        /**
+         * pointer to data context used by the handler
+         */
+        tsch_data_context_t *data_context;
 
         /**
-         * TSCH_READ_STATE_HANDLING
-         * must be set when needed. It is responsibility of handler to free memory resources.
+         * the compound handler
          */
-        struct tsch_compound_reader_context_s *sub_context;
-    };
-}
-tsch_compound_reader_context_t;
+        tsch_read_handler_t handler;
+
+    }
+    scope_stack[TSCH_MAX_SCOPE_DEPTH];
+
+    /**
+     * The depth of current scope. When 0, then not in scope at all
+     */
+    tsch_size_t scope_stack_depth;
+};
+
+
 
 /**
- * Type for handler return value. It is bit field
- *
- * [0:N-3] - unsigned counter of handled bytes from buffer
- * [N-3:N-1] - special status code: repeat, skip, fault
- *
- * the values are addable, add until the result contains special status bits, then handle special.
+ * Return value mask
  */
-typedef tsch_size_t tsch_handler_rv_t;
-
 #define TSCH_READ_HANDLER_RV_MASK     ((tsch_handler_rv_t)3 << (sizeof(tsch_handler_rv_t)*8-3))
 #define TSCH_READ_HANDLER_RV_ERASE(rv) do { rv &= ~TSCH_READ_HANDLER_RV_MASK; } while(0)
+#define TSCH_READ_IS_MASK(rv) (((rv) & TSCH_READ_HANDLER_RV_MASK) != 0)
 
 /**
  * Handler wants to be recalled because it was unable to complete its operation.
@@ -112,11 +135,9 @@ typedef tsch_size_t tsch_handler_rv_t;
 #define TSCH_READ_HANDLER_RV_FAULT     ((tsch_handler_rv_t)3 << (sizeof(tsch_handler_rv_t)*8-3))
 #define TSCH_READ_IS_FAULT(rv) (((rv) & TSCH_READ_HANDLER_RV_MASK) == TSCH_READ_HANDLER_RV_FAULT)
 
-
-typedef tsch_handler_rv_t (*tsch_read_handler_t)(tsch_buf_t *value);
 tsch_handler_rv_t tsch_read_compound( tsch_compound_reader_context_t *ctxt, tsch_buf_t *message, tsch_read_handler_t handler);
 
-#define TSCH_PARSE_COMPOUND(ctxt,message)\
+#define TSCH_PARSE_COMPOUND(ctxt,message,value)\
 	tsch_handler_rv_t ctxt##_handler(const tsch_buf_t);\
     return tsch_read_compound(ctxt,message,ctxt##_handler);\
     tsch_handler_rv_t ctxt##_handler(const tsch_buf_t value)
@@ -162,7 +183,7 @@ tsch_handler_rv_t tsch_read_handle_utf8(tsch_compound_reader_context_t *ctxt, ts
 
 typedef struct
 {
-    TSCH_FLAGS_BUF(flags,TSCH_MAXTAG_DEVICE_INFO__info);
+    TSCH_FLAGS_BUF(flags,12);
 
     /**
      *  generated commentaries here about what it is
@@ -185,40 +206,26 @@ TSCH_CONS_DEVICE_INFO__info_t;
 tsch_handler_rv_t read_TSCH_CONSTR_DEVICE_INFO__info(TSCH_CONS_DEVICE_INFO__info_t *datastruct,
         tsch_compound_reader_context_t *ctxt, tsch_buf_t *message)
 {
-    TSCH_PARSE_COMPOUND(ctxt, message)
+    TSCH_PARSE_COMPOUND(ctxt, message, value)
     {
         tsch_handler_rv_t rv = 0;
-        TSCH_SET_FLAG(datastruct->flags, ctxt->tag.value);
 
-        switch (ctxt->tag.bf)
+        if (TSCH_READ_IS_DONE(
+                tsch_read_handle_uint(TSCH_FLAG_DEVICE_INFO__info_msglen, &rv, ctxt, &datastruct->msglen,
+                        sizeof(datastruct->msglen), value)))
         {
-        case TSCH_TAG_DEVICE_INFO__info_msglen:
-            // the value->data points to decoded value, value->len is bytes containing significant bits
-            rv += tsch_read_handle_uint(&datastruct->msglen, sizeof(datastruct->msglen), value);
-            if (TSCH_READ_IS_DONE(rv))
-            {
-                // todo: report back our own msg length
-            }
-            break;
-
-        case TSCH_TAG_DEVICE_INFO__info_name:
-            rv += read_TSCH_CONSTR_DEVICE_INFO__info_slice(&datastruct->name, subctxt, message);
-            if (TSCH_READ_IS_DONE(rv))
-            {
-                // do TODO: something special with the slice
-                if (TSCH_ARE_ALL_FLAGS_SET(datastruct->flags, TSCH_TLC_DEVICE_INFO__info_slice_orig_UINT))
-                {
-                    // do something
-                }
-            }
-            break;
-
-        default:
-            TSCH_FLAGS_BUF(required, 24);
-            // unknown
+            // do something with the msglen if needed
+            TSCH_SET_FLAG(datastruct->flags, TSCH_FLAG_DEVICE_INFO__info_schrow_item);
+        }
+        else if (TSCH_READ_IS_REPEAT(rv))
+        {
+            // do something when repeat was needed
+        }
+        else
+        {
+            // unknown tag,
             // TODO: skip requires its own context since it needs to decipher full TLV-s again, and count scopes
-            rv += tsch_read_handle_skip( ctxt, &value );
-            break;
+            rv += tsch_read_handle_skip(ctxt, &value);
         }
 
         return rv;

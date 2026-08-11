@@ -85,4 +85,12 @@
 
 #define TSCH_MAXTAG_DEVICE_INFO__info (21)
 
+#define TSCH_FLAG_DEVICE_INFO__info_schrow         (0)        // 57
+#define TSCH_FLAG_DEVICE_INFO__info_schrow_item    (1)         // 05
+#define TSCH_FLAG_DEVICE_INFO__info_schrow_idx     (2)         // 1d
+#define TSCH_FLAG_DEVICE_INFO__info_schrow_name    (3)         // 0b
+#define TSCH_FLAG_DEVICE_INFO__info_schrow_desc    (4)         // 0f
+#define TSCH_FLAG_DEVICE_INFO__info_schrow_type    (5)         // 11
+#define TSCH_FLAG_DEVICE_INFO__info_schrow_sub     (6)         // 15
+
 #endif // _DEVICE_INFO_H_
