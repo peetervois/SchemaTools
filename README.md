@@ -13,12 +13,14 @@ flexible, small and functional. The aim is to keep it small and simple.
 
 ### simple_tlv branch
 
-Purpose for simple_tlv branch is to simplify the binary parsing.
-It does also remove definite length of integers and aim is to keep all integers 
-compressed in binary.
-There is no stuffing support, i.e. empty space in message since it turns out 
-overwriting of the message becomes very complex in software and is unnecessary.
-Use reading one message and writing another message approach.
+The schema language does not prescribe a TLV layout or any other binary encoding. A
+schema may be used with multiple wire formats. The purpose of the `simple_tlv` branch is
+to implement one particularly lean TLV encoding while keeping those wire-format choices
+out of the schema definition.
+
+The lean codec removes fixed-length integer encodings and compresses integers.
+It uses a read-one-message/write-another-message workflow. 
+Its wire format is specified in [`codecs/README.md`](codecs/README.md).
 
 ## Development Roadmap.
 
@@ -57,15 +59,20 @@ SchemaTools contains set of utils to work with schema:
  
  ``` shell
  $ ./schemacheck.py -h
-usage: schemacheck.py [-h] fname
+usage: schemacheck.py [-h] [--php] [--C {full,no-desc,no-name,off}]
+                      [--out-path OUT_PATH] fname
 
 Validate and process Tauria's schema files.
 
 positional arguments:
   fname       The file name to start the schema parsing from.
 
-optional arguments:
-  -h, --help  show this help message and exit
+options:
+  -h, --help            show this help message and exit
+  --php                 produce a PHP flat tree
+  --C {full,no-desc,no-name,off}
+                        produce a C flat tree; optionally omit descriptions or names
+  --out-path OUT_PATH   directory in which generated files are written
  ```
  
  Currently the **schemacheck.py** does parse the file and build schema tree into memory. 

@@ -1,42 +1,69 @@
-# TauSchema TLV Codec for PHP
+# Tschema lean TLV codec for PHP
 
-TauSchema codec for PHP language does parse, modify and compose TLV binary message. The message is as flexible as JSON.
+The PHP codec reads and writes the lean TLV format described in
+[`../README.md`](../README.md). Lean messages do not contain stuffing records. Do not
+erase, resize or overwrite request elements in place; read the request and construct a
+separate response message.
 
-## Usage
+## Loading the codec
 
-The low level interface does use Iterators to navigate through the binary. It is possible to overwrite values, append values to
-the end of message, clear the TLV elements by overwriting them with "Stuffing" (a special TLV whose tag id is 0).
+The package uses Composer PSR-4 autoloading. From `codecs/bin_php`, generate the autoloader
+and include it from the application:
 
-``` php
+```sh
+composer dump-autoload
+```
+
+```php
 <?php
 
-include_once 'path/to/tschema_codec.php';
+require __DIR__ . '/vendor/autoload.php';
 
-function handle( string &$buf )
-{
-	$iter_ini = new tauschema\Iterator( $buf );
-	$iter = $iter_ini->clone();
-	$error = ! $iter_>is_ok();
-	
-	$error = $error || ! $iter->enter_scope( MY_TAG );
-	$error = $error || ! $iter->go_to_tag( MY_SUBTAG );
-	$error = $error || ! $iter->is_null();
-	$getval = 0;
-	$error = $error || ! $iter->read( $getval, "SINT-32" );
-	$value = 43;
-	$error = $error || ! $iter->write( MY_SUBTAG, $value, "SINT-32" );
-	$error = $error || ! $iter->exit_scope();
-	
-	$iter->copy_from( $iter_ini );   // the easy initialization
-	
-	$error = $error || ! $iter->go_to_tag( MY_ANOTHER_TAG );
-	
-	if( ! $error )
-	{
-		// do the response part...
-	}
+use Tauria\Schematools\Iterator;
+
+$request = receive_message();
+$input = new Iterator($request);
+
+if (!$input->is_ok()) {
+    throw new RuntimeException('Invalid TLV message');
 }
-
-?>
-
 ```
+
+The namespace is `Tauria\Schematools`; there is no standalone `tschema_codec.php` include.
+
+## Lean message processing
+
+Iterate over the input and decode each value using its schema type. Use `UINT` and `SINT`
+for the variable-length integer forms; fixed-width names such as `UINT-32` and `SINT-32`
+are not part of the lean wire format.
+
+Build the response in different storage and append only the fields that should be
+returned. Collections must be opened with TC and closed with TE. A response must never
+depend on stuffing, `erase()`, or an in-place overwrite succeeding.
+
+Conceptually, a handler follows this flow:
+
+```php
+<?php
+
+use Tauria\Schematools\Iterator;
+
+function handle(string $request): string
+{
+    $input = new Iterator($request);
+
+    // 1. Iterate over $input and validate tags and types against the schema.
+    // 2. Create independent output storage sized for the response.
+    // 3. Append accepted values to an output Iterator.
+    // 4. Close every collection and return only the bytes that were written.
+
+    if (!$input->is_ok()) {
+        throw new RuntimeException('Invalid TLV message');
+    }
+
+    return build_response_from($input);
+}
+```
+
+`Iterator` is the raw TLV interface. `Flaterator` combines an iterator with a generated
+flat-tree schema and should be preferred when untrusted messages need schema validation.

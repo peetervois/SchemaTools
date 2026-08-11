@@ -1,166 +1,91 @@
-# TauSchema TLV Codec C
+# Tschema lean TLV codec for C
 
-TauSchema codec for C language does parse, modify and compose TLV binary message. The message is as flexible as JSON.
+The C codec reads and writes the lean TLV format described in
+[`../README.md`](../README.md). The format has no stuffing records and does not support
+resizing or erasing fields in place. Handle a request with separate input and output
+buffers: iterate over the input, validate values against the schema, and append the
+selected response values to the output.
 
-## Usage
+## Interfaces
 
-TLV reading and writing does have two level interface. 
+The codec has two layers:
 
-Level 0 interface does read and write raw TLV without any knowledge of the of the data schema. 
-The develper needs to keep track of the TLV structure, data types e.t.c.
-Although the interface does have powerful functions, we do not describe it here.
-You can read about the interface from the header file "tschema_codec.h".
+- `src/tschema_codec.h` provides raw TLV iteration and writing. Use it when the
+  application already knows every tag and type.
+- `src/tschema_check.h` combines the TLV iterator with a generated flat-tree schema. Use
+  it when incoming tags and types must be checked against a schema.
 
-Level 1 interface does read and write the TLV and keeps track the TLV message against the data schema.
-The functions are more powerful, helping to perform number data type conversions, 
-opening and closing the collections and variadics, verifies that the collection consists of only unique
-tags, e.t.c. The main reason is to protect the application software against data objects that
-are not descirbed by the schema.
+Neither layer changes the wire-format rules. `FLAG` uses TF; `BOOL`, `UINT` and `SINT`
+use TV; byte strings use TL; and collections use TC followed by TE.
 
+## Generate and load a schema
 
-``` C
+Generate the device-information C data from the repository root:
 
+```sh
+./schemacheck.py --C=full codecs/bin_c/test/device_info.schema \
+    --out-path=codecs/bin_c/test/
+```
+
+The generated header declares a `tsch_blob_t` containing the encoded flat tree and emits
+hierarchical names for schema rows. Initialise the schema with the blob fields:
+
+```c
 #include "tschema_check.h"
 #include "tschema_device_info_schema.h"
 
-const char vendor[]= "Tauria Ltd";
-const char serial[]= "abcdefghijk";
-const char device[]= "tauschema-demo-app";
-const uint8_t max_msgsize = 64;
+tsch_schema_t schema;
 
-/**
- * This is server message handler. Client has sent a message
- * and has requested some data, we need to fill in the values.
- */
-void handle( uint8_t *buf, size_t len )
+bool ok = tsch_schema_init(
+    &schema,
+    tschema_device_info_flatrows.buf,
+    tschema_device_info_flatrows.len
+);
+```
+
+Generated names include the full schema path. For example, use
+`TSCH_NAM_DEVICE_INFO__info` and `TSCH_NAM_DEVICE_INFO__info_msglen`, not the obsolete
+flat forms `TSCH_NAM_DEVICE_INFO_info` and `TSCH_NAM_DEVICE_INFO_msglen`.
+
+## Message-processing pattern
+
+Use the caller-provided buffer lengths; `sizeof(buf)` is only the pointer size when `buf`
+is a function parameter.
+
+```c
+bool handle(const uint8_t *request, size_t request_len,
+            uint8_t *response, size_t response_len)
 {
-	// The flat tree schema model is generated into ROM memory.
-	// The tsch_schema_t does track the parts of the file.
-	// Also dynamic loading of the schema is possible.
-	tsch_schema_t devinfo_schema;
-	
-	tsch_schema_init( &devinfo_schema, tschema_device_info_flatrows, tschema_device_info_flatsize );
+    tsch_iter_t input;
+    tsch_iter_t output;
 
-	// The iterator of the flat tree is called flaterator.
-	// At the same time, the flaterator holds an TLV message iterator
-	// for reading and writing the message.
-	tsch_flater_t fl;
-	
-	tsch_flater_init( &fl, &devinfo_schema, buf, sizeof (buf) );
-	
-	tsch_size_t tag_n = 0;
-	while( tsch_flater_tag_n( tsch_flater_next( &fl ) ) != TSCH_NAM_DEVICE_INFO_ )
-	{
-		switch( tsch_flater_tag_n( &fl ) )
-		{
-			case TSCH_NAM_DEVICE_INFO_info:
-			{	
-				tsch_flater_t fc = tsch_flater_clone( &fl );
-				while( tsch_flater_tag_n( tsch_flater_next( &fc ) ) != TSCH_NAM_DEVICE_INFO_ )
-				{
-					// Reduce source code depth with special handler, also it is repeated handler
-					// for data class slice.
-					// slice : COLLECTION
-					//    orig : UINT-32 = 1
-					//    data : BLOB = 2
-					// : END
-					void slice_txt_handler( tsch_flater_t *fc, char *text )
-					{
-							uint16_t idx = 0;
-							uint16_t len = strnlen( text, max_msgsize );
-							tsch_flater_t fcc = tsch_flater_clone( &fc );
-							
-							tsch_flater_read( &fcc, &idx, TSCH_NAM_DEVICE_INFO_orig );
-							if( idx > len ) idx = len;
-							tsch_flater_write( &fcc, TSCH_NAM_DEVICE_INFO_data, (char*)&text[idx] );
-					};
-					//
-					// Here fill in the requested data fields
-					//
-					switch( tsch_flater_tag_n( &fc ) )
-					{
-						case TSCH_NAM_DEVICE_INFO_msglen:
-							tsch_flater_write( &fc, TSCH_NAM_DEVICE_INFO_msglen, &max_msgsize );
-							break;
-						case TSCH_NAM_DEVICE_INFO_vendor:
-							slice_txt_handler( &fc, vendor );
-							break;
-						case TSCH_NAM_DEVICE_INFO_serial:
-							slice_txt_handler( &fc, serial );
-							break;
-						case TSCH_NAM_DEVICE_INFO_name:
-							slice_txt_handler( &fc, device );
-							break;
-						default:
-							// we do not support this field, for avoiding confusion, we will erase it
-							// from the response message. It will be replaced with free memory field
-							// with no particular meaning.
-							tsch_flater_erase( &fc );
-							break;
-					}
-				}
-				break;
-			}
-			default:
-				// we do not support this field, for avoiding confusion, we will erase it
-				// from the response message. It will be replaced with free memory field
-				// with no particular meaning.
-				tsch_flater_erase( &fc );
-				break;
-		}
-	}
+    tsch_iter_init(&input, (uint8_t *)request, request_len);
+    tsch_iter_init(&output, response, response_len);
+
+    /*
+     * Advance input and decode the requested fields.
+     * Append accepted fields to output in schema order.
+     * Open every collection with tsch_iter_write_scope() and close it with
+     * tsch_iter_write_end(). Do not overwrite or erase request elements.
+     */
+
+    return tsch_iter_is_ok(&input) && tsch_iter_is_ok(&output);
 }
 ```
 
-And the client side does first compose the message like this:
+The cast in the example reflects the current iterator signature; the input must still be
+treated as read-only by the handler. Keep input and output storage non-overlapping unless
+the caller has explicitly proved that appending cannot overwrite unread input.
 
-``` C
-#include "tschema_check.h"
-#include "tschema_device_info_schema.h"
+The canonical device-information schema is
+[`test/device_info.schema`](test/device_info.schema). Its UTF8 fields are direct TL
+values, `serial` is a TV `UINT`, slices are requested through `info.slice`, and binary
+schema rows are carried by the `info.schbin` variadic.
 
-void info_request( uint8_t *buf, size_t len )
-{
-	tsch_schema_t devinfo_schema;
-	tsch_schema_init( &devinfo_schema, tschema_device_info_flatrows, tschema_device_info_flatsize );
-
-	tsch_flater_t fl;
-	tsch_flater_init( &fl, &devinfo_schema, buf, sizeof (buf) );
-
-	bool ok = TSCH_FLATER_WRITE_SCOPE( &fl, TSCH_NAM_DEVICE_INFO_info )
-	{
-		ok = ok && (tsch_flater_write( sfl, TSCH_NAM_DEVICE_INFO_msglen, (uint32_t*)NULL ) > 0);
-		if( schema_url_is_partial() )
-		{ 
-			ok = ok && TSCH_FLATER_WRITE_SCOPE( sfl, TSCH_NAM_DEVICE_INFO_schurl )
-			{
-				uint8_t orig = get_missing_schema_url_origin();
-				tsch_blob_t emptyblob = { .buf = NULL, .len = 16 };
-				ok = ok && (tsch_flater_write( sfl, TSCH_NAM_DEVICE_INFO_orig, &orig ) > 0);
-				ok = ok && (tsch_flater_write( sfl, TSCH_NAM_DEVICE_INFO_data, &emptyblob ) > 0);
-				return ok;
-			}
-			TSCH_FLATER_CLOSE_SCOPE;
-		}
-		return ok;
-	}
-	TSCH_FLATER_CLOSE_SCOPE;
-	
-	if( !ok )
-	{
-		// while(1); // debug trap
-	}
-}
-
-
-```
-
-## LICENSE
-
-
+## License
 
 Copyright (C) 2020 by Tauria Ltd tauria@tauria.ee
 
 Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted.
 
 THE SOFTWARE IS PROVIDED “AS IS” AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-
