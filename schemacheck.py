@@ -896,7 +896,7 @@ class SchemaFactory:
         
         rv = "\n/* produced with command:\n $ "+ " ".join(sys.argv) + "\n*/\n\n"
         rv += "#include \"tschema_check.h\"\n\n"
-        rv += "\nconst uint8_t tschema_"+self._schema_name + "_flatrows[] = {\n"
+        rv += "\nstatic const uint8_t tschema_"+self._schema_name + "_flatrows_data[] = {\n"
         
         N = 1
         T = 0
@@ -924,8 +924,10 @@ class SchemaFactory:
         rv += "\n"
         
         rv += "};\n"
-        rv += "const tsch_size_t tschema_"+self._schema_name + "_flatsize = sizeof( "
-        rv += "tschema_"+self._schema_name + "_flatrows ); // "+ str( len(full_tlv) ) +"\n"
+        rv += "const tsch_blob_t tschema_"+self._schema_name + "_flatrows = {\n"
+        rv += "   .buf = (uint8_t *)tschema_"+self._schema_name + "_flatrows_data,\n"
+        rv += "   .len = sizeof( tschema_"+self._schema_name + "_flatrows_data ), // "+ str( len(full_tlv) ) +"\n"
+        rv += "};\n"
         rv += "const tsch_size_t tschema_"+self._schema_name + "_maxtag = "+ str( flattlv['maxtag']*4 ) + ";\n\n"
         return rv
     
@@ -942,8 +944,7 @@ class SchemaFactory:
         rv += "#ifndef _TSCHEMA_"+self._schema_name.upper()+"_H_\n"
         rv += "#define _TSCHEMA_"+self._schema_name.upper()+"_H_\n\n"
         rv += "#include \"tschema_codec.h\"\n\n"
-        rv += "   extern const uint8_t tschema_" + self._schema_name + "_flatrows[];\n"
-        rv += "   extern const tsch_size_t tschema_" + self._schema_name + "_flatsize;\n\n"
+        rv += "   extern const tsch_blob_t tschema_" + self._schema_name + "_flatrows;\n\n"
         rv += "   extern const tsch_size_t tschema_" + self._schema_name + "_maxtag;\n\n"
 
         # name indexes into name strings buffer        
