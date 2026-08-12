@@ -1,3 +1,7 @@
 .project
+.cproject
+.settings
 .pydevproject
 *.pyc
+cmd_line
+

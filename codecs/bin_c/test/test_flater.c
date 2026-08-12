@@ -14,32 +14,31 @@ bool test_flater( void )
         tsch_format_buf( &msg );
         tsch_iter_t iter_ini = TSCH_ITER_INIT(msg);
         tsch_iter_t iter = iter_ini;
+        tsch_iter_t info;
+        tsch_iter_t slice;
         uint32_t u32;
 
         test( !tsch_iter_next( &iter ), LINE( "" ) );
-        test( tsch_iter_write_scope( &iter, 1 ), LINE( "" ) );
-        test( tsch_iter_enter_scope( &iter ), LINE( "" ) );
-        test( !tsch_iter_next( &iter ), LINE( "" ) );
+        test( tsch_iter_write_scope( &iter, 0 ), LINE( "" ) );
+        test( tsch_iter_enter_scope( &info, &iter ), LINE( "" ) );
+        test( !tsch_iter_next( &info ), LINE( "" ) );
         u32 = 100;
-        test( tsch_iter_write( &iter, 8, &u32 ), LINE("") );
-        test( !tsch_iter_next( &iter ), LINE( "" ) );
-        test( tsch_iter_write_scope( &iter, 3 ), LINE( "" ) );
-        test( tsch_iter_enter_scope( &iter ), LINE( "" ) );
-        test( !tsch_iter_next( &iter ), LINE( "" ) );
+        test( tsch_iter_write( &info, 1, &u32 ), LINE("") );
+        test( !tsch_iter_next( &info ), LINE( "" ) );
+        test( tsch_iter_write_scope( &info, 4 ), LINE( "" ) );
+        test( tsch_iter_enter_scope( &slice, &info ), LINE( "" ) );
+        test( !tsch_iter_next( &slice ), LINE( "" ) );
         u32 = 0;
-        test( tsch_iter_write( &iter, 2, &u32 ), LINE("") );
-        test( !tsch_iter_next( &iter ), LINE( "" ) );
-        test( tsch_iter_write( &iter, 1, "thisisablob"), LINE(""));
-        test( !tsch_iter_next( &iter ), LINE( "" ) );
-        test( tsch_iter_write_end( &iter ), LINE( "" ) );
-        test( tsch_iter_exit_scope( &iter ), LINE( "" ) );
-        test( !tsch_iter_next( &iter ), LINE( "" ) );
-        test( tsch_iter_write_end( &iter ), LINE( "" ) );
-        test( tsch_iter_exit_scope( &iter ), LINE( "" ) );
+        test( tsch_iter_write( &slice, 2, &u32 ), LINE("") );
+        test( !tsch_iter_next( &slice ), LINE( "" ) );
+        test( tsch_iter_write( &slice, 1, "thisisablob"), LINE(""));
+        test( !tsch_iter_next( &slice ), LINE( "" ) );
+        test( tsch_iter_write_end( &slice ), LINE( "" ) );
+        test( !tsch_iter_next( &info ), LINE( "" ) );
+        test( tsch_iter_write_end( &info ), LINE( "" ) );
         test( !tsch_iter_next( &iter ), LINE( "" ) );
         HEXCOMP( buf,
-            "05,22,04,64,00,00,00,0d,0a,04,00,00,00,00,06,0b,"
-                "74,68,69,73,69,73,61,62,6c,6f,62,03,03,07",
+            "03,05,64,13,09,00,06,0b,74,68,69,73,69,73,61,62,6c,6f,62,00,00,00",
             LINE("") );
     }
 
@@ -156,7 +155,22 @@ bool test_flater( void )
         STRCOMP( stringblob.buf, "http://www.tauria.ee", LINE("") );
         test( stringblob.buf[20] == 0, LINE(""));
         test( tsch_flater_tag_n( tsch_flater_next( &fl )) == TSCH_NAM_DEVICE_INFO_, LINE(""));
-        test( fl.iter.scope == 0, LINE(""));
+
+        uint8_t before_rollback[sizeof(buf)];
+        memcpy( before_rollback, buf, sizeof(buf) );
+        tsch_iter_t before_end = TSCH_ITER_INIT( msg );
+        while( tsch_iter_next( &before_end ) ) { }
+        tsch_size_t before_used = before_end.idx + 1;
+        tsch_flater_reset( &fl );
+        bool rolled_back = TSCH_FLATER_WRITE_SCOPE( &fl, TSCH_NAM_DEVICE_INFO__info )
+        {
+            uint8_t discarded = 1;
+            (void)tsch_flater_write( sfl, TSCH_NAM_DEVICE_INFO__info_msglen, &discarded );
+            return false;
+        }
+        TSCH_FLATER_CLOSE_SCOPE;
+        test( !rolled_back, LINE("failed scope callback must report rollback") );
+        test( memcmp( before_rollback, buf, before_used ) == 0, LINE("scope rollback must restore the message") );
     }
 
     printf( " flater done \n\n");

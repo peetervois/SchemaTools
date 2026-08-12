@@ -1,323 +1,132 @@
-
-
 #include "testmain.h"
 #include "../src/tschema_codec.h"
 
-
-static uint8_t testbuf_1[100];
-
-
-
 bool test_buf( void )
 {
-    tsch_blob_t testblob_1 = { .buf = testbuf_1, .len = sizeof(testbuf_1) };
-    tsch_iter_t iterini = TSCH_ITER_INIT( testblob_1 );
-    char errorbuf[500];   // temporary error message
+    char errorbuf[500];
+    uint8_t storage[128];
+    tsch_blob_t message = { .buf = storage, .len = sizeof(storage) };
+    tsch_format_buf( &message );
 
-    tsch_format_buf( &testblob_1 );
+    tsch_iter_t root = TSCH_ITER_INIT( message );
+    test( !tsch_iter_next( &root ) && tsch_iter_is_end( &root ), LINE("empty message must end at TE") );
 
-    {
-        tsch_iter_t iter = iterini;
+    test( tsch_iter_write_flag( &root, 1 ), LINE("writing TF failed") );
+    uint32_t u32 = 300;
+    test( tsch_iter_next( &root ) == false && tsch_iter_is_end( &root ), LINE("root must advance to TE") );
+    test( tsch_iter_write( &root, 2, &u32 ) > 0, LINE("writing unsigned TV failed") );
+    int32_t s32 = -65;
+    test( !tsch_iter_next( &root ) && tsch_iter_is_end( &root ), LINE("root must advance to TE") );
+    test( tsch_iter_write( &root, 3, &s32 ) > 0, LINE("writing signed TV failed") );
+    tsch_blob_t blob = { .buf = (uint8_t *)"abc", .len = 3 };
+    test( !tsch_iter_next( &root ) && tsch_iter_is_end( &root ), LINE("root must advance to TE") );
+    test( tsch_iter_write( &root, 4, &blob ) == 3, LINE("writing TLV failed") );
 
-        printf(" --- Testing of writing u32 with 1 byte tag and 1 byte length. \n");
-        uint32_t valu32 = 0x12345678;
-        uint8_t expect[] = { 0x0a, 0x04, 0x78, 0x56, 0x34, 0x12 };
+    test( !tsch_iter_next( &root ) && tsch_iter_is_end( &root ), LINE("root must advance to TE") );
+    test( tsch_iter_write_scope( &root, 5 ), LINE("writing TC failed") );
+    tsch_iter_t child;
+    test( tsch_iter_enter_scope( &child, &root ), LINE("entering TC failed") );
+    test( child.idx == 0 && child.next == 0 && child.val == 0 &&
+        child.blob.buf == root.blob.buf + root.next && child.blob.len == root.blob.len - root.next,
+        LINE("child iterator must use scope-relative storage") );
+    test( !tsch_iter_next( &child ) && tsch_iter_is_end( &child ), LINE("new child must point to TE") );
+    bool boolean = true;
+    test( tsch_iter_write( &child, 1, &boolean ) > 0, LINE("writing BOOL TV failed") );
+    test( !tsch_iter_next( &child ) && tsch_iter_is_end( &child ), LINE("child must end at TE") );
+    test( tsch_iter_write_scope( &child, 2 ), LINE("writing nested TC failed") );
+    tsch_iter_t grandchild;
+    test( tsch_iter_enter_scope( &grandchild, &child ), LINE("entering nested TC failed") );
+    test( !tsch_iter_next( &grandchild ) && tsch_iter_is_end( &grandchild ), LINE("new grandchild must point to TE") );
+    uint8_t u8 = 7;
+    test( tsch_iter_write( &grandchild, 1, &u8 ) > 0, LINE("writing nested TV failed") );
+    test( !tsch_iter_next( &grandchild ) && tsch_iter_write_end( &grandchild ), LINE("grandchild must close at TE") );
+    test( !tsch_iter_next( &child ) && tsch_iter_is_end( &child ), LINE("child next must skip nested TC") );
+    test( tsch_iter_write_end( &child ), LINE("child must close at TE") );
 
-        tsch_size_t rv = 0;
-        test( !tsch_iter_next( &iter ), LINE("going to eof must return false") );
-        rv = tsch_iter_write( &iter, 2, &valu32 );
-        test( rv == 4, LINE(" 4 bytes must have been written ") );
+    tsch_iter_reset( &root );
+    test( tsch_iter_next( &root ) && root.tag == 1 && root.lc == 0, LINE("TF decoding failed") );
+    test( tsch_iter_next( &root ) && root.tag == 2 && root.lc == 1, LINE("UINT TV decoding failed") );
+    u32 = 0;
+    test( tsch_iter_read( &root, &u32 ) == sizeof(u32) && u32 == 300, LINE("UINT TV value failed") );
+    test( tsch_iter_next( &root ) && root.tag == 3 && root.lc == 1, LINE("SINT TV decoding failed") );
+    s32 = 0;
+    test( tsch_iter_read( &root, &s32 ) == sizeof(s32) && s32 == -65, LINE("SINT TV value failed") );
+    test( tsch_iter_next( &root ) && root.tag == 4 && root.lc == 2, LINE("TLV decoding failed") );
+    uint8_t out[4] = { 0 };
+    tsch_blob_t output = { .buf = out, .len = sizeof(out) };
+    test( tsch_iter_read( &root, &output ) == 3 && memcmp( out, "abc", 3 ) == 0, LINE("TLV value failed") );
+    test( tsch_iter_next( &root ) && root.tag == 5 && root.lc == 3, LINE("TC decoding failed") );
 
-        BINCOMP( testbuf_1, expect, LINE("written binary is not right") );
+    tsch_iter_t independent;
+    test( tsch_iter_enter_scope( &independent, &root ), LINE("independent scope init failed") );
+    test( tsch_iter_next( &independent ) && independent.tag == 1, LINE("child BOOL missing") );
+    boolean = false;
+    test( tsch_iter_read( &independent, &boolean ) && boolean, LINE("child BOOL value failed") );
+    test( tsch_iter_next( &independent ) && independent.tag == 2 && independent.lc == 3, LINE("nested TC missing") );
+    test( !tsch_iter_next( &independent ) && tsch_iter_is_end( &independent ), LINE("child iteration must stop at its TE") );
+    tsch_iter_reset( &independent );
+    test( tsch_iter_next( &independent ) && independent.tag == 1,
+        LINE("reset child must return to beginning of its scope") );
+    test( !tsch_iter_next( &root ) && tsch_iter_is_end( &root ), LINE("root next must skip complete TC") );
 
-        valu32 = 0x12345678;
-        uint8_t expect_0[] = { 0b11000110, 0b10001000, 0b00010001, 0x04, 0x78, 0x56, 0x34, 0x12 };
+    uint8_t small_storage[5] = { 0, 9, 8, 7, 6 };
+    uint8_t expected[5];
+    memcpy( expected, small_storage, sizeof(expected) );
+    tsch_blob_t small = { .buf = small_storage, .len = sizeof(small_storage) };
+    tsch_iter_t limited = TSCH_ITER_INIT( small );
+    test( !tsch_iter_next( &limited ) && tsch_iter_is_end( &limited ), LINE("small message TE missing") );
+    tsch_iter_t before = limited;
+    u32 = UINT32_MAX;
+    test( !tsch_iter_write( &limited, 9, &u32 ), LINE("oversized append must fail") );
+    test( memcmp( small_storage, expected, sizeof(expected) ) == 0, LINE("failed append changed buffer") );
+    test( memcmp( &limited, &before, sizeof(before) ) == 0, LINE("failed append changed iterator") );
 
-        printf(" --- Testing of advancing the iterator to write next value\n");
-        test( !tsch_iter_next( &iter ), LINE("going to eof must return false") );
+    uint8_t wide_storage[32] = { 0 };
+    tsch_blob_t wide_blob = { .buf = wide_storage, .len = sizeof(wide_storage) };
+    tsch_iter_t wide = TSCH_ITER_INIT( wide_blob );
+    test( !tsch_iter_next( &wide ) && tsch_iter_is_end( &wide ), LINE("wide message TE missing") );
+    uint64_t u64 = UINT64_MAX;
+    test( tsch_iter_write( &wide, 1, &u64 ) == 10, LINE("UINT64 TV write failed") );
+    test( !tsch_iter_next( &wide ) && tsch_iter_is_end( &wide ), LINE("wide UINT must be followed by TE") );
+    int64_t s64 = INT64_MIN;
+    test( tsch_iter_write( &wide, 2, &s64 ) == 10, LINE("SINT64 TV write failed") );
+    tsch_iter_reset( &wide );
+    u64 = 0;
+    test( tsch_iter_next( &wide ) && tsch_iter_read( &wide, &u64 ) == sizeof(u64) && u64 == UINT64_MAX,
+        LINE("UINT64 TV read failed") );
+    s64 = 0;
+    test( tsch_iter_next( &wide ) && tsch_iter_read( &wide, &s64 ) == sizeof(s64) && s64 == INT64_MIN,
+        LINE("SINT64 TV read failed") );
 
-        printf(" --- Testing of writin 3byte length of tag \n");
-        rv = tsch_iter_write( &iter, 0x11111, &valu32 );
-        test( rv == 4, LINE(" 4 bytes must have been written ") );
-        BINCOMP( testbuf_1 +6, expect_0, LINE("written binary is not right") );
+    uint8_t unterminated_root[] = { 0x05, 0x2a };
+    tsch_blob_t bounded_blob = { .buf = unterminated_root, .len = sizeof(unterminated_root) };
+    tsch_iter_t bounded = TSCH_ITER_INIT( bounded_blob );
+    u8 = 0;
+    test( tsch_iter_next( &bounded ) && tsch_iter_read( &bounded, &u8 ) == 1 && u8 == 42,
+        LINE("bounded root TV failed") );
+    test( !tsch_iter_next( &bounded ) && !tsch_iter_is_ok( &bounded ) && !tsch_iter_is_end( &bounded ),
+        LINE("root blob boundary must be handled by the application") );
 
-        printf(" --- Testing that overwriting is rejected \n");
-        valu32 = 0x87654321;
-        rv = tsch_iter_write( &iter, 0x11111, &valu32 );
-        test( rv == 0, LINE("overwriting must fail") );
-        BINCOMP( testbuf_1 +6, expect_0, LINE("failed overwrite must leave the item unchanged") );
-        test( ! tsch_iter_is_null( &iter ), LINE("is_null must return false when something is not nullified ") );
+    uint8_t truncated_tv[] = { 0x05, 0x80 };
+    tsch_blob_t truncated_tv_blob = { .buf = truncated_tv, .len = sizeof(truncated_tv) };
+    tsch_iter_t malformed = TSCH_ITER_INIT( truncated_tv_blob );
+    test( !tsch_iter_next( &malformed ) && !tsch_iter_is_ok( &malformed ),
+        LINE("unterminated TV must invalidate the iterator") );
 
+    uint8_t truncated_tc[] = { 0x07, 0x05, 0x01 };
+    tsch_blob_t truncated_tc_blob = { .buf = truncated_tc, .len = sizeof(truncated_tc) };
+    malformed = (tsch_iter_t)TSCH_ITER_INIT( truncated_tc_blob );
+    test( tsch_iter_next( &malformed ) && malformed.lc == 3, LINE("truncated TC header must decode") );
+    test( !tsch_iter_next( &malformed ) && !tsch_iter_is_ok( &malformed ),
+        LINE("TC without TE must invalidate the iterator") );
 
-        printf(" --- Testing nullification of the value\n");
-        rv = tsch_iter_write( &iter, 0x11111, (bool*)NULL );
-        test( rv == 0, LINE("resizing an existing item must fail") );
-        BINCOMP( testbuf_1 +6, expect_0, LINE("failed resize must leave the item unchanged") );
-
-        printf(" --- Testing the is_null method \n");
-        test( !tsch_iter_is_null( &iter ), LINE("failed resize must not nullify the item") );
-    }
-
-    {
-        tsch_iter_t iter = iterini;
-
-        printf(" --- Testing of advancing into EOF. \n");
-        test( tsch_iter_exit_scope(&iter), LINE("tsch_decode_to_eoscope must return true on EOF.") );
-        test( tsch_iter_is_complete(&iter), LINE("the iter shall be complete on top of EOF. ") );
-        test( tsch_iter_is_eof( &iter ), LINE("the item shall point to EOF ") );
-        test( tsch_iter_exit_scope(&iter), LINE("tsch_decode_to_eoscope must return true on EOF.") );
-        test( tsch_iter_is_complete(&iter), LINE("the iter shall be complete on top of EOF. ") );
-        test( tsch_iter_is_eof( &iter ), LINE("the item shall point to EOF ") );
-    }
-
-
-    {
-        tsch_iter_t iter;
-        iter.blob.len = 0;
-
-        printf(" --- Testing start over and runtime initiating the iter \n");
-        tsch_iter_init( &iter, testblob_1 );
-        test( tsch_iter_is_ok(&iter), LINE("Initiation of iter went wrong") );
-
-        printf(" --- Testing of decoding to end of buffer \n" );
-        test( ! tsch_iter_go_to_tag(&iter, 333), LINE("the tag 333 was found but we shall not have it. ") );
-
-    }
-
-    {
-        tsch_iter_t iter = iterini;
-
-        printf(" --- Testing writing of the boolean. \n");
-        test( tsch_iter_exit_scope(&iter), LINE("tsch_decode_to_eoscope must return true on EOF.") );
-        bool val = false;
-        test( tsch_iter_write( &iter, 22, (bool*)NULL ), LINE("writing bool failed") );
-        test( (iter.next - iter.idx) == 1, LINE("must have been writing only one byte") );
-        test( tsch_iter_read( &iter, &val ), LINE("reading bool failed") );
-        test( val == true, LINE("the readout is not true") );
-        test( !tsch_iter_write( &iter, 22, &val ), LINE("overwriting tag-only true must fail") );
-        val = false;
-        test( !tsch_iter_write( &iter, 22, &val ), LINE("resizing tag-only true to false must fail") );
-        test( tsch_iter_read( &iter, &val ), LINE("reading bool failed") );
-        test( val == true, LINE("failed overwrite must leave the value unchanged") );
-    }
-
-    {
-        tsch_iter_t iter = iterini;
-        printf(" --- Iterating the buffer one by one at the same scope (root scope). \n");
-        test( tsch_iter_next(&iter), LINE("Iterating must have passed") );
-        test( iter.tag == 2, LINE("incorrect tag was read out") );
-        test( tsch_iter_next(&iter), LINE("Iterating must have passed") );
-        test( iter.tag == 0x11111, LINE("incorrect tag was read out") );
-        test( tsch_iter_next(&iter), LINE("Iterating must have passed") );
-        test( iter.tag == 22, LINE("incorrect tag was read out") );
-        test( ! tsch_iter_next(&iter), LINE("Iterating must have failed") );
-        test( iter.tag == 1, LINE("incorrect tag was read out") );
-        test( ! tsch_iter_next(&iter), LINE("Iterating must have passed") );
-        test( iter.tag == 1, LINE("incorrect tag was read out") );
-        test( tsch_iter_is_eof( &iter ), LINE("iter must point to EOF.") );
-    }
-
-    {
-        tsch_iter_t iter = iterini;
-        printf(" --- Iterating the buffer to the item at the same scope (root scope). \n");
-        test( tsch_iter_go_to_tag(&iter, 2), LINE("Iterating must have passed") );
-        test( iter.tag == 2, LINE("incorrect tag was read out") );
-        iter = iterini;
-        test( tsch_iter_go_to_tag(&iter, 0x11111), LINE("Iterating must have passed") );
-        test( iter.tag == 0x11111, LINE("incorrect tag was read out") );
-        iter = iterini;
-        test( ! tsch_iter_go_to_tag(&iter,33), LINE("Iterating must have failed") );
-        test( iter.tag == 1, LINE("incorrect tag was read out") );
-        test( ! tsch_iter_go_to_tag(&iter,2), LINE("Iterating must have passed") );
-        test( iter.tag == 1, LINE("incorrect tag was read out") );
-        test( tsch_iter_is_eof( &iter ), LINE("iter must point to EOF.") );
-
-    }
-
-    {
-        tsch_iter_t iter = iterini;
-
-        printf(" --- Testing writing of the multibyte boolean. \n");
-        test( tsch_iter_exit_scope(&iter), LINE("tsch_decode_to_eoscope must return true on EOF.") );
-        bool val = false;
-        test( tsch_iter_write( &iter, 22, &val ), LINE("writing bool failed") );
-        test( (iter.next - iter.idx) == 3, LINE("must have been writing 3 bytes") );
-        test( tsch_iter_read( &iter, &val ), LINE("reading bool failed") );
-        test( val == false, LINE("the readout is not false") );
-        val = true;
-        test( !tsch_iter_write( &iter, 22, &val ), LINE("overwriting false with true must fail") );
-        test( tsch_iter_read( &iter, &val ), LINE("reading bool failed") );
-        test( val == false, LINE("failed overwrite must leave the value unchanged") );
-    }
-
-    {
-        tsch_iter_t iter = iterini;
-
-        printf(" --- Testing writing of typX. \n");
-        test( tsch_iter_exit_scope(&iter), LINE("tsch_decode_to_eoscope must return true on EOF.") );
-
-        uint16_t val = 27;
-        test( tsch_iter_write( &iter, 35, &val), LINE("writing UINT-16 failed") );
-        test( (iter.next - iter.idx) == 5, LINE("must have been writing 5 bytes") );
-        test( iter.blob.buf[iter.next] == 7, LINE("EOF must have been pushed.") );
-        test( tsch_iter_vlen( &iter) == 2, LINE("the tsch_iter_vlen result is wrong") );
-        test( tsch_iter_read( &iter, &val ), LINE("reading UINT-16 failed") );
-        test( val == 27, LINE("the read out value is wrong") );
-        val = 28;
-        test( !tsch_iter_write( &iter,36, &val ), LINE("writing over with another tag must fail") );
-        test( tsch_iter_read( &iter, &val ), LINE("reading UINT-16 failed") );
-        test( val == 27, LINE("the read out value is wrong") );
-        uint32_t val32 = 29;
-        test( !tsch_iter_write( &iter,35, &val32 ), LINE("writing over with another value length must fail") );
-        test( tsch_iter_read( &iter, &val ), LINE("reading UINT-32 failed") );
-        test( val == 27, LINE("the read out value is wrong") );
-        uint8_t val8 = 30;
-        test( !tsch_iter_write( &iter,35, &val8 ), LINE("writing over with another value length must fail") );
-        test( tsch_iter_read( &iter, &val ), LINE("reading UINT-16 failed") );
-        test( val == 27, LINE("the read out value is wrong") );
-
-        test( !tsch_iter_next( &iter), LINE("decode next must have return false because of EOF") );
-        test( tsch_iter_write_typX( &iter,40,NULL,9 ) == 9, LINE("writing 9 filled bytes did not succeed quite") );
-
-        uint8_t blob_buf_1[20];
-        tsch_blob_t blob_1 = { .buf = blob_buf_1, .len = sizeof(blob_buf_1) };
-        test( tsch_iter_read( &iter, &blob_1) == 9, LINE("reading 9 filled bytes did not succeed quite") );
-        test( tsch_iter_write( &iter, 40, &blob_1) == 0, LINE("resizing an existing blob must fail") );
-        test( !tsch_iter_next( &iter ), LINE("advancing to eof must return false") );
-        test( tsch_iter_write( &iter, 40, &blob_1) == 20, LINE("writing blob failed") );
-        test( !tsch_iter_next( &iter ), LINE("advancing to eof must return false") );
-        test( tsch_iter_write( &iter, 40, (tsch_blob_t*)NULL ) == 0, LINE("writing null blob must fail, use bool instead") ); // FIXME:
-
-        printf(" --- Testing of writing UTF8 \n" );
-        test( !tsch_iter_next( &iter ), LINE("advancing to eof must return false") );
-        test( tsch_iter_write( &iter, 41, "The utf8 äöüš"), LINE("writing of utf8 failed") );
-        HEXCOMP( &iter.blob.buf[iter.idx],
-            "a6,01,11,54,68,65,20,75,74,66,38,20,c3,a4,c3,b6,c3,bc,c5,a1,07",
-            LINE("different message") );
-        iter = iterini;
-        test( tsch_iter_go_to_tag( &iter, 40), LINE("finding blob first item failed") );
-        HEXCOMP( &iter.blob.buf[iter.idx],
-            "a2,01,09,00,00,00,00,00,00,00,00,00",
-            LINE("different message") );
-        test( tsch_iter_go_to_tag( &iter, 40), LINE("finding blob second item failed") );
-        //printhex( ">", iter.idx, iter.next );
-        HEXCOMP( &iter.blob.buf[iter.idx],
-            "a2,01,14,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00",
-            LINE("different message") );
-        test( tsch_iter_vlen( &iter ) == 20, LINE("the length of the item is wrong") );
-        //printhex( ">", iter.idx, iter.next );
-        test( !tsch_iter_write( &iter, 40, "äöüš second"), "resizing blob with UTF8 must fail" );
-        HEXCOMP( &iter.blob.buf[iter.idx],
-            "a2,01,14,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00",
-            LINE("different message") );
-        test( !tsch_iter_write_typX( &iter, 40, NULL, iter.vlen), LINE("overwriting with zeroes must fail") );
-        //printhex( ">", iter.idx, iter.next );
-        HEXCOMP( &iter.blob.buf[iter.idx],
-            "a2,01,14,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00",
-            LINE("different message") );
-        test( !tsch_iter_write( &iter, 40, NULL), LINE("overwriting with zeroes must fail") );
-        //printhex( ">", iter.idx, iter.next );
-        HEXCOMP( &iter.blob.buf[iter.idx],
-            "a2,01,14,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00",
-            LINE("different message") );
-
-    }
-
-    {
-        tsch_iter_t iter = iterini;
-
-        printf(" --- Testing writing of typX null. \n");
-        test( tsch_iter_exit_scope(&iter), LINE("tsch_decode_to_eoscope must return true on EOF.") );
-        test( tsch_iter_write( &iter, 32, NULL), LINE("writing null failed") );
-        test( (iter.next - iter.idx) == 2, LINE("must have been writing 2 bytes") );
-        test( tsch_iter_is_null( &iter), LINE("iter must be as null") );
-        test( tsch_iter_vlen(&iter) == 0, LINE("iter value len must be 0") );
-        test( ! tsch_iter_next( &iter), LINE("iterating to EOC must fail") );
-        test( tsch_iter_vlen(&iter) == 0, LINE("iter at EOF vlen must be 0") );
-
-    }
-
-    {
-        tsch_iter_t iter = iterini;
-        uint32_t val = 10;
-
-        printf(" --- Testing writing of scoped data. \n");
-        test( tsch_iter_exit_scope(&iter), LINE("tsch_decode_to_eoscope must return true on EOF.") );
-        test( tsch_iter_write_scope(&iter, 100), LINE("writing of scope failed") );
-        test( tsch_iter_enter_scope(&iter), LINE("entering to the scope failed") );
-        test( !tsch_iter_next(&iter), LINE("advancing to eof must return false") );
-        test( tsch_iter_write(&iter, 1, &val), LINE("writing value failed") );
-        test( !tsch_iter_next(&iter), LINE("advancing to eof must return false") );
-        test( tsch_iter_write_end(&iter), LINE("writing end failed") );
-        test( !tsch_iter_next(&iter), LINE("advancing to next must returng false and stay to end") );
-        test( tsch_iter_is_end(&iter), LINE("iter must stay to the end") );
-        test( !tsch_iter_is_eof(&iter), LINE("iter must not be eof but end") );
-        test( iter.blob.buf[iter.next] == 7, LINE("the eof must have been pushed into message") );
-        test( tsch_iter_exit_scope(&iter), LINE("exiting the scope failed") );
-        test( !tsch_iter_next(&iter), LINE("advancing to eof must return false") );
-        test( tsch_iter_is_eof(&iter), LINE("iter must be eof now") );
-        test( tsch_iter_write(&iter, 101, &val), LINE("writing value failed") );
-
-        iter = iterini;
-        test( tsch_iter_go_to_tag( &iter, 100), LINE("finding tag 100 failed") );
-        test( tsch_iter_enter_scope( &iter ), LINE("entering into scope failed") );
-        test( tsch_iter_go_to_tag( &iter, 1), LINE("finding tag 100/1 failed") );
-        test( tsch_iter_exit_scope( &iter ), LINE("finding end failed") );
-        test( iter.blob.buf[iter.idx] != 0x03, LINE("iter must not be at the END tag") );
-        test( tsch_iter_next(&iter), LINE("advancing to next failed") );
-        test( iter.tag == 101, LINE("the tag after the scope must be now") );
-        test( !tsch_iter_next(&iter), LINE("advancing to odf must return false") );
-        test( tsch_iter_write( &iter, 2, "a") > 0, LINE("writing string tag failed") );
-        test( !tsch_iter_next(&iter), LINE("advancing to eof must return false") );
-        test( ! tsch_iter_write_scope(&iter, 3), LINE("FIXME: writing of scope at the end of buffer must fail") );
-
-        iter = iterini;
-        test( tsch_iter_go_to_tag( &iter, 100), LINE("finding tag 100 failed") );
-        test( tsch_iter_enter_scope(&iter), LINE("entering into scope failed") );
-        test( ! tsch_iter_go_to_tag( &iter, 2), LINE("finding tag 100/2 must fail") );
-
-        iter = iterini;
-        test( tsch_iter_go_to_tag( &iter, 100), LINE("finding tag 100 failed") );
-        test( tsch_iter_enter_scope(&iter), LINE("entering into scope failed") );
-        while( tsch_iter_next( &iter ) ) { }
-        test( tsch_iter_is_end( &iter ), LINE("the iterator must stop at the end of scope") );
-        test( tsch_iter_exit_scope(&iter), LINE("decoding to eoscope failed") );
-    }
-
-    {
-        printf(" --- Testing over the edge decoding. \n");
-        uint8_t buf[] = {0b1010,20,0,0,0,};
-        tsch_blob_t blob = { .buf = buf, .len = sizeof(buf) };
-        tsch_iter_t iter = TSCH_ITER_INIT( blob );
-        test( ! tsch_iter_next(&iter), LINE("over the edge decode next failed") );
-
-    }
-
-    {
-        printf(" --- Testing append rollback when the item does not fit. \n");
-        uint8_t buf[6] = { 0x07, 1, 2, 3, 4, 5 };
-        uint8_t expected[6];
-        memcpy( expected, buf, sizeof(buf) );
-        tsch_blob_t blob = { .buf = buf, .len = sizeof(buf) };
-        tsch_iter_t iter = TSCH_ITER_INIT( blob );
-        test( !tsch_iter_next( &iter ), LINE("iterator must stop at end of message") );
-        tsch_iter_t before = iter;
-        uint32_t value = 42;
-        test( !tsch_iter_write( &iter, 2, &value ), LINE("oversized append must fail") );
-        test( memcmp( buf, expected, sizeof(buf) ) == 0, LINE("failed append must not change the buffer") );
-        test( memcmp( &iter, &before, sizeof(iter) ) == 0, LINE("failed append must restore iterator state") );
-    }
-
-    {
-        tsch_iter_t iter = iterini;
-        iterini = iter; // to avoid compiler warning
-
-#if 0 // Testing of linking failure
-        char mem[10];
-        tsch_iter_read( &iter, mem );
-#endif
-
-    }
+    uint8_t tc_at_boundary[] = { 0x07 };
+    tsch_blob_t tc_at_boundary_blob = { .buf = tc_at_boundary, .len = sizeof(tc_at_boundary) };
+    malformed = (tsch_iter_t)TSCH_ITER_INIT( tc_at_boundary_blob );
+    test( tsch_iter_next( &malformed ) && malformed.lc == 3, LINE("TC header at boundary must decode") );
+    tsch_iter_t missing_scope;
+    test( !tsch_iter_enter_scope( &missing_scope, &malformed ),
+        LINE("scope entry must require readable or writable child storage") );
 
     return true;
 }

@@ -42,22 +42,23 @@ typedef enum
     TSCH_NONE = 0,
     TSCH_BOOL = 1,
     TSCH_UINT,
-    TSCH_UINT_8,
-    TSCH_UINT_16,
-    TSCH_UINT_32,
-    TSCH_UINT_64,
+    TSCH_UINT_8, // FIXME: this shall be obsolete, then remove!
+    TSCH_UINT_16,// FIXME: this shall be obsolete, then remove!
+    TSCH_UINT_32,// FIXME: this shall be obsolete, then remove!
+    TSCH_UINT_64,// FIXME: this shall be obsolete, then remove!
     TSCH_SINT,
-    TSCH_SINT_8,
-    TSCH_SINT_16,
-    TSCH_SINT_32,
-    TSCH_SINT_64,
+    TSCH_SINT_8,// FIXME: this shall be obsolete, then remove!
+    TSCH_SINT_16,// FIXME: this shall be obsolete, then remove!
+    TSCH_SINT_32,// FIXME: this shall be obsolete, then remove!
+    TSCH_SINT_64,// FIXME: this shall be obsolete, then remove!
     TSCH_FLOAT,
-    TSCH_FLOAT_32,
-    TSCH_FLOAT_64,
+    TSCH_FLOAT_32,// FIXME: this shall be obsolete, then remove!
+    TSCH_FLOAT_64,// FIXME: this shall be obsolete, then remove!
     TSCH_UTF8,
     TSCH_BLOB,
     TSCH_COLLECTION,
-    TSCH_VARIADIC
+    TSCH_VARIADIC,
+    TSCH_FLAG
 } tsch_ntype_t;
 
 typedef struct tsch_schema_s tsch_schema_t;
@@ -306,7 +307,7 @@ tsch_flater_t* tsch_flater_reset( tsch_flater_t *flat );
 tsch_flater_t* tsch_flater_next( tsch_flater_t *flat );
 
 /**
- * Advance the iterator to the EOF.
+ * Advance the root flaterator to its terminating TE.
  *
  * @param flat : tsch_flater_t* -the flaterator to advance.
  * @return tsch_flater_t* - the same object as argument.

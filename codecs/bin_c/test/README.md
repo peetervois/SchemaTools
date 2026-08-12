@@ -24,6 +24,6 @@ compiles `test_buf.c`, `test_flater.c` and `testmain.c`; `test_simple_tlv.c` is 
 is not yet part of that target.
 
 Lean-format tests should cover all four LC forms, canonical and overflowing
-variable-length integers, zero-length TL values, balanced and truncated collections,
+variable-length integers, zero-length TLV values, balanced and truncated collections,
 the optional root TE, and the rule that responses are appended to separate output
 buffers instead of rewriting the input in place.

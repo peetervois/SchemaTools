@@ -107,7 +107,7 @@ void tsch_format_buf( tsch_blob_t *blob );
 
 typedef struct
 {
-    /// Buffer storage and its capacity.
+    /// Current scope storage and remaining capacity, relative to this scope.
     tsch_blob_t blob;
 
     /// Pointer to start of current iterator.
@@ -116,11 +116,8 @@ typedef struct
     /// Pointer to index position of next item.
     tsch_size_t next;
 
-    /// Pointer to the value field or NULL,
-    /** if val == next, then the iter is incomplete,
-     * if val == next, then the iter is incomplete,
-     * if val == next, then the iter is incomplete,
-     * if val == NULL, then the value is null.
+    /// Index of the value field, or TSCH_NOTHING when the form has no value.
+    /** If val == next, the iterator has not decoded a complete item yet.
      */
     tsch_size_t val;
 
@@ -130,13 +127,7 @@ typedef struct
     /// Length of the value part.
     tsch_size_t vlen;
 
-    /// The scope depth of the structure.
-    uint16_t scope;
-
-    /// The l and c bits of the tag,
-    /**  if lc == 4 then
-     * the iterator points to end of buffer.
-     */
+    /// The two-bit simple-TLV item form: TF=0, TV=1, TLV=2, TC=3.
     uint8_t lc;
 
 } tsch_iter_t;
@@ -164,7 +155,6 @@ tsch_iter_t* tsch_iter_init( tsch_iter_t *iter, tsch_blob_t blob )
 	.val = 0, \
 	.tag = TSCH_NOTHING, \
 	.vlen = 0, \
-	.scope = 0, \
 	.lc = 0 \
 }
 
@@ -188,11 +178,19 @@ tsch_iter_t* tsch_iter_reset( tsch_iter_t *iter )
  * @return number of bytes read out
  */
 #define tsch_iter_read( iter, value ) _Generic((value), \
-	bool*:          tsch_iter_read_bool( (iter), (bool*)(value) ), \
-    char*:          restricted__use_blob_instead(), \
+    bool*:        tsch_iter_read_bool( (iter), (bool*)(value) ), \
+    uint8_t*:     tsch_iter_read_uint( (iter), (uint8_t*)(value), sizeof(*(value)) ), \
+    uint16_t*:    tsch_iter_read_uint( (iter), (uint8_t*)(value), sizeof(*(value)) ), \
+    uint32_t*:    tsch_iter_read_uint( (iter), (uint8_t*)(value), sizeof(*(value)) ), \
+    uint64_t*:    tsch_iter_read_uint( (iter), (uint8_t*)(value), sizeof(*(value)) ), \
+    int8_t*:      tsch_iter_read_sint( (iter), (uint8_t*)(value), sizeof(*(value)) ), \
+    int16_t*:     tsch_iter_read_sint( (iter), (uint8_t*)(value), sizeof(*(value)) ), \
+    int32_t*:     tsch_iter_read_sint( (iter), (uint8_t*)(value), sizeof(*(value)) ), \
+    int64_t*:     tsch_iter_read_sint( (iter), (uint8_t*)(value), sizeof(*(value)) ), \
+    char*:        restricted__use_blob_instead(), \
     tsch_blob_t*: tsch_iter_read_blob( (iter), (tsch_blob_t*)(value) ), \
-    void*:          tsch_iter_vlen( (iter) ), \
-    default:        tsch_iter_read_typX( (iter), (uint8_t*)(value), sizeof((value)[0]) ) \
+    void*:        tsch_iter_vlen( (iter) ), \
+    default:      tsch_iter_read_typX( (iter), (uint8_t*)(value), sizeof((value)[0]) ) \
 )
 
 /**
@@ -206,27 +204,26 @@ tsch_iter_t* tsch_iter_reset( tsch_iter_t *iter )
  * @return number of value bytes written
  */
 #define tsch_iter_write( iter, tag, value ) _Generic((value), \
-	bool*:          tsch_iter_write_bool( (iter), (size_t)(tag), (bool*)(value) ), \
-    char*:          tsch_iter_write_utf8( (iter), (size_t)(tag), (char*)(value) ), \
-	tsch_blob_t*: tsch_iter_write_blob( (iter), (size_t)(tag), (tsch_blob_t*)(value) ), \
-	void*:          tsch_iter_write_typX( (iter), (size_t)(tag), (uint8_t*)NULL, ((iter)->vlen) ), \
-	default:        tsch_iter_write_typX( (iter), (size_t)(tag), (uint8_t*)(value), sizeof((value)[0]) ) \
+    bool*:        tsch_iter_write_bool( (iter), (tsch_size_t)(tag), (bool*)(value) ), \
+    uint8_t*:     tsch_iter_write_uint( (iter), (tsch_size_t)(tag), *(uint8_t*)(value) ), \
+    uint16_t*:    tsch_iter_write_uint( (iter), (tsch_size_t)(tag), *(uint16_t*)(value) ), \
+    uint32_t*:    tsch_iter_write_uint( (iter), (tsch_size_t)(tag), *(uint32_t*)(value) ), \
+    uint64_t*:    tsch_iter_write_uint( (iter), (tsch_size_t)(tag), *(uint64_t*)(value) ), \
+    int8_t*:      tsch_iter_write_sint( (iter), (tsch_size_t)(tag), *(int8_t*)(value) ), \
+    int16_t*:     tsch_iter_write_sint( (iter), (tsch_size_t)(tag), *(int16_t*)(value) ), \
+    int32_t*:     tsch_iter_write_sint( (iter), (tsch_size_t)(tag), *(int32_t*)(value) ), \
+    int64_t*:     tsch_iter_write_sint( (iter), (tsch_size_t)(tag), *(int64_t*)(value) ), \
+    char*:        tsch_iter_write_utf8( (iter), (tsch_size_t)(tag), (char*)(value) ), \
+    tsch_blob_t*: tsch_iter_write_blob( (iter), (tsch_size_t)(tag), (tsch_blob_t*)(value) ), \
+    void*:        tsch_iter_write_flag( (iter), (tsch_size_t)(tag) ), \
+    default:      tsch_iter_write_typX( (iter), (tsch_size_t)(tag), (uint8_t*)(value), sizeof((value)[0]) ) \
 )
 
 /**
- * Return true if the character is EOF (End of File)
+ * Return true if the iterator points at TE.
  *
  * @arg iter : tsch_iter_t* - pointer to the iterator
- * @return true if it is byte of EOF
- */
-bool tsch_iter_is_eof( tsch_iter_t *iter )
-;
-
-/**
- * Return true if the characer is EOS (End of Scope) or EOF (End of File)
- *
- * @arg iter : tsch_iter_t* - pointer to the iterator
- * @return true if it is byte of EOS or EOF
+ * @return true if the iterator points at a decoded TE item
  */
 bool tsch_iter_is_end( tsch_iter_t *iter )
 ;
@@ -245,7 +242,7 @@ tsch_iter_t* tsch_iter_format( tsch_iter_t *iter )
  *
  * @arg iter : tsch_iter_t* - the iterator to verify
  */
-bool tsch_iter_is_ok( tsch_iter_t *iter )
+bool tsch_iter_is_ok( const tsch_iter_t *iter )
 ;
 
 /**
@@ -323,11 +320,12 @@ tsch_size_t tsch_vluint_len( tsch_size_t val )
 
 /**
  * Decodes from binary buffer next TLV item and stores info inside iter element.
- * It stays onto the current scope and jumps over the subscope. Also it stays
- * at the end-of-scope or end-of-message item.
+ * It stays in the current scope and skips complete nested TC items. The local
+ * nesting depth used while skipping is not stored in the iterator.
  *
- * When returning false, then there was end of scope or end of file or the
- * next element does not exist or the iterator becomes invalid.
+ * A child iterator stops at its TE. A root iterator also stops at TE when one is
+ * present; for a root message without TE, the application supplies the message
+ * boundary through blob.len. In either case false is returned at the boundary.
  *
  * @return true on success, false on failure.
  */
@@ -335,24 +333,17 @@ bool tsch_iter_next( tsch_iter_t *iter )
 ;
 
 /**
- * Enter the iterator into subscope if the iterator is at the beginning of scope.
- * Iterator stays to position and becomes clean.
+ * Initialize a new iterator for the contents of the TC item at parent.
+ * The first child position must be inside the blob so that it contains either
+ * the first child item or the automatically supplied TE.
+ * The child blob starts at that position and its indexes start at zero, making
+ * reset return to the beginning of this scope rather than the parent message.
  *
- * @param iter : tsch_iter_t* - the iterator
+ * @param scope : tsch_iter_t* - child iterator storage to initialize
+ * @param parent : tsch_iter_t* - iterator pointing at TC
  * @return bool - true if succeeded false if failed
  */
-bool tsch_iter_enter_scope( tsch_iter_t *iter )
-;
-
-/**
- * Exit the iterator from current scope.
- * It does advance iterator to the next element but keeps it clean.
- *
- *
- * @param iter : tsch_iter_t* - the iterator
- * @return bool - true on success, flase on serious failure
- */
-bool tsch_iter_exit_scope( tsch_iter_t *iter )
+bool tsch_iter_enter_scope( tsch_iter_t *scope, const tsch_iter_t *parent )
 ;
 
 /**
@@ -370,8 +361,6 @@ bool tsch_iter_go_to_tag( tsch_iter_t *iter, tsch_size_t tag )
  * Calculate the amount of memory needed for TLV of primitive in message. In case of error
  * it does return 0.
  *
- * When vlen is 0 then tag only length is returned.
- *
  * @param tag : size_t - the tag id
  * @param vlen : size_t - the length needed for value
  * @return size_t - number of bytes needed
@@ -382,7 +371,7 @@ tsch_size_t tsch_tlv_size( tsch_size_t tag, tsch_size_t vlen )
 /**
  * Open new scope on the binary stream. Scopes are COLLECTION or VARIADIC
  *
- * @arg iter - the iterator where to append the scope
+ * @arg iter - the iterator positioned at the TE where the collection is appended
  * @arg tag - the tag of the scope
  *
  * @return false on failure
@@ -392,9 +381,10 @@ bool tsch_iter_write_scope( tsch_iter_t *iter, tsch_size_t tag )
 ;
 
 /**
- * Close lastly open scope
+ * Close an independently managed scope after it reaches TE by supplying the
+ * automatic TE used by its parent iterator.
  *
- * @arg iter - the iterator where to append the scope
+ * @arg iter - the independently managed scope iterator
  *
  * @return false on failure
  * @return true on success
@@ -412,19 +402,27 @@ bool tsch_iter_read_bool( tsch_iter_t *iter, bool *value )
 ;
 
 /**
- * Write the iterator value field as BOOL.
- * When the value is NULL then the value is considered true and it is stored
- * in the field in shortest possible way (tag only). Otherwise as uint8_t
- * or the entire existing field is filled with value.
+ * Append a BOOL as a TV item.
  *
  * @arg iter - the iterator
- * @arg value - pointer to value field, if NULL then it is considered true
+ * @arg value - pointer to the value; NULL is rejected
  *
  * @return true if the write was successful
  * @return false if the write was unsuccessful
  */
 bool tsch_iter_write_bool( tsch_iter_t *iter, tsch_size_t tag, bool *value )
 ;
+
+/** Append a TF item. */
+bool tsch_iter_write_flag( tsch_iter_t *iter, tsch_size_t tag );
+
+/** Append or read an unsigned TV value. */
+tsch_size_t tsch_iter_write_uint( tsch_iter_t *iter, tsch_size_t tag, uint64_t value );
+tsch_size_t tsch_iter_read_uint( tsch_iter_t *iter, uint8_t *value, tsch_size_t size );
+
+/** Append or read a signed TV value. */
+tsch_size_t tsch_iter_write_sint( tsch_iter_t *iter, tsch_size_t tag, int64_t value );
+tsch_size_t tsch_iter_read_sint( tsch_iter_t *iter, uint8_t *value, tsch_size_t size );
 
 /**
  * Read the iterator value field as any finite value

@@ -16,7 +16,7 @@ The codec has two layers:
   it when incoming tags and types must be checked against a schema.
 
 Neither layer changes the wire-format rules. `FLAG` uses TF; `BOOL`, `UINT` and `SINT`
-use TV; byte strings use TL; and collections use TC followed by TE.
+use TV; byte strings use TLV; and collections use TC followed by TE.
 
 ## Generate and load a schema
 
@@ -75,8 +75,24 @@ bool handle(tsch_blob_t request, tsch_blob_t response)
 Writes are append-only. A write that does not fit leaves the output buffer and iterator
 unchanged. Keep input and output storage non-overlapping.
 
+Each iterator represents exactly one scope. When it points at a TC item, initialise a
+separate child iterator with `tsch_iter_enter_scope(&child, &parent)`. The child stops at
+that collection's TE; the parent remains on the TC and its next step skips the complete
+collection. The child's blob begins at the collection contents, and its indexes begin at
+zero, so resetting it returns to the beginning of that scope. No nesting counter is
+retained in either iterator. `tsch_iter_next()` uses a temporary nesting depth only while
+skipping nested TC items.
+
+While writing, the current automatic TE is the append position. An appended item replaces
+that TE and supplies the next one. After finishing a child, `tsch_iter_write_end()` supplies
+the automatic TE at which its parent can continue appending.
+
+At the root, message framing belongs to the application. A bounded message may end at
+`blob.len`; a TE may also be present when the encoding or transport uses one. Nested
+collections always end with TE.
+
 The canonical device-information schema is
-[`test/device_info.schema`](test/device_info.schema). Its UTF8 fields are direct TL
+[`test/device_info.schema`](test/device_info.schema). Its UTF8 fields are direct TLV
 values, `serial` is a TV `UINT`, slices are requested through `info.slice`, and binary
 schema rows are carried by the `info.schbin` variadic.
 
