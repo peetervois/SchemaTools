@@ -101,17 +101,14 @@ tsch_blob_t* tsch_blob_slice( tsch_blob_t *result, tsch_blob_t *orig, tsch_size_
  * When at the root leve, end of scope is found, it means
  * no more items placed into buffer.
  *
- * @arg buf : uint8_t* - pointer to the buffer
+ * @arg blob : tsch_blob_t* - buffer to format
  */
-void tsch_format_buf( uint8_t *buf );
+void tsch_format_buf( tsch_blob_t *blob );
 
 typedef struct
 {
-    /// Pointer to the buffer start, if sbuf == NULL, then the iter is invalid.
-    uint8_t *buf;
-
-    /// Pointer to the buffer end, if ebuf == NULL, then the iter is invalid.
-    tsch_size_t ebuf;
+    /// Buffer storage and its capacity.
+    tsch_blob_t blob;
 
     /// Pointer to start of current iterator.
     tsch_size_t idx;
@@ -148,23 +145,20 @@ typedef struct
  * Run-time initiation of the iterator
  *
  * @arg iter : tsch_iter_t* - pointer to the iterator to initialize
- * @arg buf : uint8_t* - pointer to the buffer
- * @arg size : size_t - amount of data in the buffer
+ * @arg blob : tsch_blob_t - buffer storage and capacity
  * @return tsch_iter_t* - pointer to the iter
  */
-tsch_iter_t* tsch_iter_init( tsch_iter_t *iter, uint8_t *buf, tsch_size_t size )
+tsch_iter_t* tsch_iter_init( tsch_iter_t *iter, tsch_blob_t blob )
 ;
 
 /**
  * Compile-time initiation of the iterator
  *
- * @arg buf : uint8_t* - pointer to the buffer
- * @arg size : size_t - amount of data in the buffer
+ * @arg value : tsch_blob_t - buffer storage and capacity
  */
-#define TSCH_ITER_INIT( buffer, size ) \
+#define TSCH_ITER_INIT( value ) \
 {\
-	.ebuf = (size), \
-	.buf = (uint8_t*)(buffer),\
+	.blob = (value), \
 	.idx = 0, \
 	.next = 0, \
 	.val = 0, \
@@ -277,12 +271,6 @@ bool tsch_iter_is_clean( tsch_iter_t *iter )
 ;
 
 /**
- * @return size of the stuffing when the iter is stuffing, otherwise 0
- */
-tsch_size_t tsch_iter_is_stuffing( tsch_iter_t *iter )
-;
-
-/**
  * Return if the iterator is at start of scope
  *
  * @param iter : tsch_iter_t*
@@ -335,8 +323,8 @@ tsch_size_t tsch_vluint_len( tsch_size_t val )
 
 /**
  * Decodes from binary buffer next TLV item and stores info inside iter element.
- * It does not skip over stuffing. It stays onto the current scope and jumps
- * over the subscope. Also it stays into end of scope or end of file tag.
+ * It stays onto the current scope and jumps over the subscope. Also it stays
+ * at the end-of-scope or end-of-message item.
  *
  * When returning false, then there was end of scope or end of file or the
  * next element does not exist or the iterator becomes invalid.
@@ -368,16 +356,6 @@ bool tsch_iter_exit_scope( tsch_iter_t *iter )
 ;
 
 /**
- * Advance the iterator to the next stuffing in the scope or next element
- * after end of scope or to the EOF
- *
- * @return true if the iteration was successful
- * @return false if the iteration failed, and iterator is unusable
- */
-bool tsch_iter_go_to_stuffing( tsch_iter_t *iter )
-;
-
-/**
  * Advance the iterator to the next tag in the scope.
  *
  * @arg tag - the tag that is looked for
@@ -399,41 +377,6 @@ bool tsch_iter_go_to_tag( tsch_iter_t *iter, tsch_size_t tag )
  * @return size_t - number of bytes needed
  */
 tsch_size_t tsch_tlv_size( tsch_size_t tag, tsch_size_t vlen )
-;
-
-/**
- * Calculate the amount of value field length avialablte when for TLV the total space is memlen
- *
- * @param tag : size_t - the tag id
- * @param memlen : size_t - the memory space available
- * @return size_t amount of value length available, memlen if not possible at all
- */
-tsch_size_t tsch_tlv_vlen( tsch_size_t tag, tsch_size_t memlen )
-;
-
-/**
- * Turn the element pointed by iterator into stuffing.
- * Arg len does apply only if the iterator points at EOF otherwise the area between idx and next is
- * turned into stuffing.
- *
- * @arg len - the amount of bytes to write.
- *
- * @return true if the stuffing was successful.
- * @return false if the stuffing was unsuccessful.
- */
-bool tsch_iter_write_stuffing( tsch_iter_t *iter, tsch_size_t len )
-;
-
-/**
- * Erase the current item, turn fully into stuffing.
- *
- * Iterator may point to primitive.
- * Iterator may point to scope opening, then the entire scope is turned into stuffung.
- *
- * @param iter
- * @return
- */
-bool tsch_iter_erase( tsch_iter_t *iter )
 ;
 
 /**
@@ -512,10 +455,10 @@ tsch_size_t tsch_iter_read_blob( tsch_iter_t *iter, tsch_blob_t *value )
 ;
 
 /**
- * Write to the location of iterator any finite value. When the iter already
- * contains an element, it does verify it the tags match and the lengths match.
+ * Append any finite value at the end of the message.
  * When value is NULL, and length is 0 a null item will be written.
- * When value is NULL and length is >0 all value field is replaced with 0x00
+ * When value is NULL and length is >0 the appended value is filled with 0x00.
+ * The buffer and iterator remain unchanged when the complete item does not fit.
  *
  * @arg iter - the iterator
  * @arg tag - the tag value
@@ -529,8 +472,8 @@ tsch_size_t tsch_iter_write_typX( tsch_iter_t *iter, tsch_size_t tag, uint8_t *v
 ;
 
 /**
- * Write the blob into the value field.
- * Less data can be written from blob buffer, loog for the iter->vlen, how much was taken
+ * Append the complete blob at the end of the message.
+ * The output and iterator remain unchanged if it does not fit.
  *
  * @arg iter - the iterator
  * @arg tag - the tag value

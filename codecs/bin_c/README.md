@@ -1,10 +1,10 @@
 # Tschema lean TLV codec for C
 
 The C codec reads and writes the lean TLV format described in
-[`../README.md`](../README.md). The format has no stuffing records and does not support
-resizing or erasing fields in place. Handle a request with separate input and output
-buffers: iterate over the input, validate values against the schema, and append the
-selected response values to the output.
+[`../README.md`](../README.md). The format does not support resizing or erasing fields
+in place. Handle a request with separate input and output buffers: iterate over the
+input, validate values against the schema, and append the selected response values to
+the output.
 
 ## Interfaces
 
@@ -38,8 +38,7 @@ tsch_schema_t schema;
 
 bool ok = tsch_schema_init(
     &schema,
-    tschema_device_info_flatrows.buf,
-    tschema_device_info_flatrows.len
+    tschema_device_info_flatrows
 );
 ```
 
@@ -53,14 +52,14 @@ Use the caller-provided buffer lengths; `sizeof(buf)` is only the pointer size w
 is a function parameter.
 
 ```c
-bool handle(const uint8_t *request, size_t request_len,
-            uint8_t *response, size_t response_len)
+bool handle(tsch_blob_t request, tsch_blob_t response)
 {
     tsch_iter_t input;
     tsch_iter_t output;
 
-    tsch_iter_init(&input, (uint8_t *)request, request_len);
-    tsch_iter_init(&output, response, response_len);
+    tsch_iter_init(&input, request);
+    tsch_format_buf(&response);
+    tsch_iter_init(&output, response);
 
     /*
      * Advance input and decode the requested fields.
@@ -73,9 +72,8 @@ bool handle(const uint8_t *request, size_t request_len,
 }
 ```
 
-The cast in the example reflects the current iterator signature; the input must still be
-treated as read-only by the handler. Keep input and output storage non-overlapping unless
-the caller has explicitly proved that appending cannot overwrite unread input.
+Writes are append-only. A write that does not fit leaves the output buffer and iterator
+unchanged. Keep input and output storage non-overlapping.
 
 The canonical device-information schema is
 [`test/device_info.schema`](test/device_info.schema). Its UTF8 fields are direct TL

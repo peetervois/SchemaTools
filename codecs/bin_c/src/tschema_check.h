@@ -113,11 +113,10 @@ struct tsch_schema_s
  * @attention The tlv shall not be freed from memory as long the schema is used.
  *
  * @param schema : tsch_schema_t* - structure to be initiated.
- * @param tlv : uint8_t* - tensely coded TLV of the schema data.
- * @param len : size_t - the amount of bytes in tlv buffer.
+ * @param tlv : tsch_blob_t - densely coded TLV of the schema data.
  * @return : bool - true on success false on failure.
  */
-bool tsch_schema_init( tsch_schema_t *schema, const uint8_t *tlv, tsch_size_t len );
+bool tsch_schema_init( tsch_schema_t *schema, tsch_blob_t tlv );
 
 /**
  * Find the name index from the names array using binary searching algorithm of the strings.
@@ -259,11 +258,10 @@ struct tsch_flaterator_s
  *
  * @param flat : tsch_flater_t* - the flaterator.
  * @param schema : tsch_schema_t* - the schema for verifications and automation.
- * @param msg : uint8_t* - the message buffer.
- * @param msg_len : size_t - the message buffer size.
+ * @param msg : tsch_blob_t - message buffer and its capacity.
  * @return bool - true on success false on failure.
  */
-bool tsch_flater_init( tsch_flater_t *flat, tsch_schema_t *schema, uint8_t *msg, tsch_size_t msg_len );
+bool tsch_flater_init( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg );
 
 /**
  * Reset the flaterator to beginning
@@ -422,14 +420,13 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
 )
 
 /**
- * Write the value based of current item into message. It does not change current flaterator
- * and does create a copy of it before the flaterator will be advanced to the field.
+ * Append a schema-described value to the message. The supplied flaterator is used
+ * as the schema location and remains unchanged.
  *
  * It does know if BLOB or UTF-8 is written and will call relevant methods.
  *
- * It will try to advance into the position specified by name index at or after the current location.
- * It will enter into scope, when the iterator is at scope before function call.
- * If the item, a stuffing or EOF is not found it will fail with writing.
+ * The name is resolved in the current schema scope and the value is appended at the
+ * end of the corresponding message scope. If the name or end is not found, writing fails.
  *
  * @param flat : tsch_flater_t* - the flaterator to use basis for the writing.
  * @param name : size_t - index of tlv item's name field for location change before write.
@@ -471,10 +468,10 @@ typedef bool (*tsch_flater_scope_writer_f)( tsch_flater_t *flat );
 /**
  * Write the scope (COLLECTION or VARIADIC) that has name index nam according to flat tree.
  * Writing of the scope body is handled by the writer callback function. Once the writer does return true
- * scope will be closed, otherwise the newly written items will be erased.
+ * scope will be closed; otherwise the output is rolled back to its previous end.
  *
  * When the COLLECTION is written, then at the end it will verify that all the element names are unique.
- * In case of duplicate element is written, the written scope will be erased and false will be returned.
+ * If a duplicate element is written, the output is rolled back and false is returned.
  *
  * @param flat : tsch_flater_t* - the flaterator into position where to write.
  * @param nam : size_t - the name of the item in flat tree.

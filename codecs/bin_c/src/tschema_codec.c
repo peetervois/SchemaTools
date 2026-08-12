@@ -37,24 +37,26 @@
  * When at the root leve, end of scope is found, it means
  * no more items placed into buffer.
  *
- * @arg buf : uint8_t* - pointer to the buffer
+ * @arg blob : tsch_blob_t* - buffer to format
  */
-void tsch_format_buf( uint8_t *buf )
+void tsch_format_buf( tsch_blob_t *blob )
 {
-    buf[0] = 0x07;   // EOF marker END with tag > 0
+    if( (blob != NULL) && (blob->buf != NULL) && (blob->len > 0) )
+    {
+        blob->buf[0] = 0x07;   // EOF marker END with tag > 0
+    }
 }
 
 /**
  * Run-time initiation of the iterator
  *
  * @arg iter : tsch_iter_t* - pointer to the iterator to initialize
- * @arg buf : uint8_t* - pointer to the buffer
- * @arg size : size_t - amount of data in the buffer
+ * @arg blob : tsch_blob_t - buffer storage and capacity
  * @return tsch_iter_t* - pointer to the iter
  */
-tsch_iter_t* tsch_iter_init( tsch_iter_t *iter, uint8_t *buf, tsch_size_t size )
+tsch_iter_t* tsch_iter_init( tsch_iter_t *iter, tsch_blob_t blob )
 {
-    tsch_iter_t tm = TSCH_ITER_INIT( buf, size );
+    tsch_iter_t tm = TSCH_ITER_INIT( blob );
     *iter = tm;
     return iter;
 }
@@ -107,7 +109,7 @@ bool tsch_iter_is_end( tsch_iter_t *iter )
  */
 tsch_iter_t* tsch_iter_format( tsch_iter_t *iter )
 {
-    iter->buf[iter->next] = 7;
+    iter->blob.buf[iter->next] = 7;
     return iter;
 }
 
@@ -119,13 +121,13 @@ tsch_iter_t* tsch_iter_format( tsch_iter_t *iter )
 bool tsch_iter_is_ok( tsch_iter_t *iter )
 {
     bool notok = false;
-    notok |= iter->ebuf == 0;   // there is no buffer pointed
+    notok |= iter->blob.len == 0;   // there is no buffer pointed
     notok |= iter->idx == TSCH_NOTHING;   // idx is pointing to nothing
-    notok |= iter->idx >= iter->ebuf;   // index is out of buffer or end of buffer
+    notok |= iter->idx >= iter->blob.len;   // index is out of buffer or end of buffer
     notok |= iter->next == TSCH_NOTHING;   // next is pointing to nothing
-    notok |= iter->next > iter->ebuf;   // next is pointing out of buffer
+    notok |= iter->next > iter->blob.len;   // next is pointing out of buffer
     notok |= (iter->next == iter->idx) && (iter->val != iter->next);   // iter->val has incorrect value
-    notok |= iter->buf == NULL;   // there is no buffer pointed
+    notok |= iter->blob.buf == NULL;   // there is no buffer pointed
     return !notok;
 }
 
@@ -160,17 +162,6 @@ bool tsch_iter_is_clean( tsch_iter_t *iter )
 }
 
 /**
- * @return size of the stuffing when the iter is stuffing, otherwise 0
- */
-tsch_size_t tsch_iter_is_stuffing( tsch_iter_t *iter )
-{
-    if( !tsch_iter_is_ok( iter ) ) return 0;
-    if( iter->tag != 0 ) return 0;
-    if( (iter->lc & 1) == 1 ) return 0; // it is special collection
-    return iter->next - iter->idx;
-}
-
-/**
  * Return if the iterator is at start of scope
  *
  * @param iter : tsch_iter_t*
@@ -189,7 +180,7 @@ bool tsch_iter_is_scope( tsch_iter_t *iter )
  */
 tsch_size_t tsch_iter_buff_free( tsch_iter_t *iter )
 {
-    if( iter->ebuf == 0 ) return 0;
+    if( iter->blob.len == 0 ) return 0;
     tsch_iter_t ti = *iter;
     while( (!tsch_iter_is_eof( &ti )) && tsch_iter_is_ok( &ti ) )
     {
@@ -197,7 +188,7 @@ tsch_size_t tsch_iter_buff_free( tsch_iter_t *iter )
     }
     if( tsch_iter_is_ok( &ti ) )
     {
-        return ti.ebuf - ti.idx - 1;
+        return ti.blob.len - ti.idx - 1;
     }
     return 0;
 }
@@ -219,12 +210,12 @@ tsch_size_t tsch_iter_decode_vluint( tsch_iter_t *iter )
     do
     {
         if( !tsch_iter_is_ok( iter ) ) return TSCH_NOTHING;
-        if( iter->next >= iter->ebuf )
+        if( iter->next >= iter->blob.len )
         {
-            iter->ebuf = 0;
+            iter->blob.len = 0;
             return TSCH_NOTHING;
         }
-        x = iter->buf[iter->next];
+        x = iter->blob.buf[iter->next];
         if( (s + 1) < (sizeof(tsch_size_t) * 8) )
         {
             // we do not support bigger numbers for vluint
@@ -262,7 +253,7 @@ bool tsch_iter_encode_vluint( tsch_iter_t *iter, tsch_size_t val )
         if( !tsch_iter_is_ok( iter ) ) return false;
         b = (x & (~0x7f)) ? 0x80 : 0x00;
         b |= x & 0x7f;
-        iter->buf[iter->next++] = b;
+        iter->blob.buf[iter->next++] = b;
         x >>= 7;
     }
     while( x );
@@ -291,8 +282,8 @@ tsch_size_t tsch_vluint_len( tsch_size_t val )
 
 /**
  * Decodes from binary buffer next TLV item and stores info inside iter element.
- * It does not skip over stuffing. It stays onto the current scope and jumps
- * over the subscope. Also it stays into end of scope or end of file tag.
+ * It stays onto the current scope and jumps over the subscope. Also it stays
+ * at the end-of-scope or end-of-message item.
  *
  * When returning false, then there was end of scope or end of file or the
  * next element does not exist or the iterator becomes invalid.
@@ -384,11 +375,11 @@ bool tsch_iter_next( tsch_iter_t *iter )
         if( len > 0 )
         {
             if( ( (iter->next + len) <= iter->next) ||
-                ( (iter->next + len) > iter->ebuf) )
+                ( (iter->next + len) > iter->blob.len) )
             {
                 // the buffer overflow is happening
                 iter->val = TSCH_NOTHING;
-                iter->ebuf = 0;
+                iter->blob.len = 0;
                 return false;   // the iterator became invalid
             }
             iter->val = iter->next;
@@ -454,7 +445,7 @@ bool tsch_iter_exit_scope( tsch_iter_t *iter )
     {
         // eos at scope 0 is disabled
         rv = false;
-        iter->ebuf = 0;   // the iterator is very broken
+        iter->blob.len = 0;   // the iterator is very broken
     }
     else if( tsch_iter_is_end( iter ) )
     {
@@ -469,35 +460,6 @@ bool tsch_iter_exit_scope( tsch_iter_t *iter )
         rv = false;
     }
     return rv;
-}
-
-/**
- * Advance the iterator to the next stuffing in the scope or next element
- * after end of scope or to the EOF
- *
- * @return true if the iteration was successful
- * @return false if the iteration failed, and iterator is unusable
- */
-bool tsch_iter_go_to_stuffing( tsch_iter_t *iter )
-{
-    while( tsch_iter_next( iter ) )
-    {
-        if( tsch_iter_is_stuffing( iter ) )
-        {
-            // stuffing has ben found
-            return true;
-        }
-    }
-
-    if( !tsch_iter_is_ok( iter ) )
-    {
-        return false;
-    }
-    else if( tsch_iter_is_eof( iter ) )
-    {
-        return true;   // EOF
-    }
-    return false;   // EOS
 }
 
 /**
@@ -539,247 +501,71 @@ tsch_size_t tsch_tlv_size( tsch_size_t tag, tsch_size_t vlen )
 }
 
 /**
- * Calculate the amount of value field length avialablte when for TLV the total space is memlen
+ * Append a TLV item at the end of the message.
  *
- * @param tag : size_t - the tag id
- * @param memlen : size_t - the memory space available
- * @return size_t amount of value length available, memlen if not possible at all
- */
-tsch_size_t tsch_tlv_vlen( tsch_size_t tag, tsch_size_t memlen )
-{
-    tsch_size_t rv = 0;
-    tsch_size_t tl = tsch_vluint_len( tag << 2 );
-    if( tl > memlen ) return memlen;
-    if( tl == memlen ) return 0;
-    tsch_size_t lv = 0;
-
-    do
-    {
-        lv = tsch_vluint_len( memlen - tl - lv );
-        rv = memlen - tl - lv;
-    }
-    while( (memlen - tl - lv) != rv );
-
-    return rv;
-}
-
-/**
- * Overwrite the iterator memspace between idx and next, including tag, len and value.
- * It does not take much care of what is in the message already written.
- *
- * When exact is false then the remainder of space is padded with stuffing. When exact
- * is true then the iterator memspace shall be exactly aligned to fit the entire TLV.
- * In case of exact is false, then also less than len may be written. You need to verify
- * if the iter->vlen is with right amount after writing.
- *
- * When iterator is pointing at eof, it will allocate enough memory for the tlv if possible.
- *
- * When value is NULL, and length is 0 a null item will be written. It is same as single byte boolean.
- * When value is NULL and length is >0 all value fields are replaced with 0x00
- *
+ * When value is NULL and length is zero, a tag-only item is written. When value is
+ * NULL and length is nonzero, the value bytes are filled with zeroes.
  *
  * @param iter : tsch_iter_t* - the prepared iterator
- * @param buf : uint8_t* - pointer to the buffer
+ * @param buf : uint8_t* - pointer to the value buffer
  * @param len : size_t - amount of data in the value field
- * @param exact : bool - how to fit into memory,
- * @return size_t - amount of bytes written. 0 on error.
+ * @return size_t - encoded item size, or 0 on error
  */
-static tsch_size_t tsch_iter_overwrite( tsch_iter_t *iter, tsch_size_t tag, uint8_t *buf, tsch_size_t len, bool exact )
+static tsch_size_t tsch_iter_append( tsch_iter_t *iter, tsch_size_t tag, uint8_t *buf, tsch_size_t len )
 {
     if( !tsch_iter_is_ok( iter ) ) return 0;
-    if( tsch_iter_is_scope( iter ) ) return 0;
+    if( !tsch_iter_is_eof( iter ) ) return 0;
 
-    tsch_iter_t tm = *iter;   // temporary iterator for rollback
-
+    tsch_iter_t tm = *iter;
+    uint8_t end = iter->blob.buf[iter->idx];
     tsch_size_t tlvlen = tsch_tlv_size( tag, len );
-    if( tsch_iter_is_eof( iter ) )
+
+    if( ( (iter->idx + tlvlen + 1) > iter->blob.len) ||
+        ( (iter->idx + tlvlen + 1) < iter->idx) )
     {
-        // iterator is at the eof, allocate enough memory
-        if( ( (iter->idx + tlvlen + 1) > iter->ebuf) || ( (iter->idx + tlvlen + 1) < iter->idx) )
-        {
-            // buffer overflow would happen
-            if( (!exact) && ( (iter->ebuf - 1) > iter->idx) )
-            {
-                tsch_size_t memlen = iter->ebuf - iter->idx - 1;
-                len = tsch_tlv_vlen( tag, memlen );
-                if( len >= memlen ) return 0;   // was not able to find smaller len
-                tlvlen = tsch_tlv_size( tag, len );
-            }
-            else
-            {
-                return 0;   // no exact writing possible
-            }
-        }
-        iter->next = iter->idx + tlvlen;
-        tsch_iter_format( iter );   // write next T7 into message
-    }
-    else if( tsch_iter_is_end( iter ) )
-    {
-        // if the iterator is at end then we do not overwrite
         return 0;
     }
-    tsch_size_t memlen = iter->next - iter->idx;   // now, find the available memory based on iterator
-    if( exact && (tlvlen != memlen) )
-    {
-        *iter = tm;   // we can rollback here
-        return 0;   // the input data does not match exactly
-    }
-
-    if( (!exact) && (tlvlen > memlen) )
-    {
-        // we need to recalculate the len since not all is fitting in
-        len = tsch_tlv_vlen( tag, memlen );
-        if( len == memlen )
-        {
-            // it is not possible to write even tag
-            *iter = tm;
-            return 0;
-        }
-        tlvlen = memlen;
-    }
+    iter->next = iter->idx + tlvlen;
+    tsch_iter_format( iter );
 
     iter->next = iter->idx;
     iter->val = iter->idx;
-
-    // encode TLV
 
     tag <<= 2;
     if( len > 0 ) tag += 2;
 
-    bool ok = true;
-    ok = ok && tsch_iter_encode_vluint( iter, tag );
+    bool ok = tsch_iter_encode_vluint( iter, tag );
     if( len > 0 )
     {
         ok = ok && tsch_iter_encode_vluint( iter, len );
-        if( !ok )
+        if( ok )
         {
-            iter->ebuf = 0;   // we have messed up the message
-            return 0;
-        }
-        if( buf == NULL )
-        {
-            memset( &iter->buf[iter->next], 0x00, len );
-        }
-        else
-        {
-            memcpy( &iter->buf[iter->next], buf, len );
-        }
-        iter->next += len;
-    }
-
-    // fill remainder with stuffing
-    if( ok && (tlvlen < memlen) )
-    {
-        iter->idx = iter->next;
-        iter->val = TSCH_NOTHING;
-        iter->next += memlen - tlvlen;
-        iter->lc = 0;
-
-        ok = ok && tsch_iter_erase( iter );
-
-        tsch_iter_t si = *iter;
-        while( tsch_iter_next(&si) && tsch_iter_is_stuffing(&si) )
-        {
-            // we have turned a part of item to be stuffing, if stuffing follows
-            // then collapse the stuffings into one bigger stuffing
-            // next returns false on eof
-        }
-
-        if( tsch_iter_is_eof(&si) )
-        {
-            // si idx is on eof, we move the eof to the beginning of iter
-            tsch_format_buf(&iter->buf[iter->idx]);
-            memlen = iter->idx - tm.idx;
-        }
-        else if( si.idx > iter->next )
-        {
-            // si idx is on something else,
-            iter->next = si.idx;
-            ok = ok && tsch_iter_erase( iter );
-        }
-        else
-        {
-            // it is the only stuffing
+            if( buf == NULL ) memset( &iter->blob.buf[iter->next], 0x00, len );
+            else memcpy( &iter->blob.buf[iter->next], buf, len );
+            iter->next += len;
         }
     }
-
     if( !ok )
     {
-        iter->ebuf = 0;   // we have messed up the message
-        return 0;
-    }
-
-
-    // advance iter to the first written element
-    *iter = tm;
-    iter->next = iter->idx;
-    iter->val = iter->idx;
-    iter->lc = 0;
-    iter->vlen = 0;
-    if( ! tsch_iter_next( iter ) )
-    {
-        // what ? failed ??
-        iter->ebuf = 0;
-        return 0;
-    }
-
-    return memlen;
-}
-
-/**
- * Turn the element pointed by iterator into stuffing.
- * Arg len does apply only if the iterator points at EOF otherwise the area between idx and next is
- * turned into stuffing.
- *
- * @arg len - the amount of bytes to write.
- *
- * @return true if the stuffing was successful.
- * @return false if the stuffing was unsuccessful.
- */
-bool tsch_iter_write_stuffing( tsch_iter_t *iter, tsch_size_t len )
-{
-    if( !tsch_iter_is_ok( iter ) ) return false;
-    if( tsch_iter_is_clean(iter) )
-    {
-        // writing clean iter is disabled, it must point to at least to eof
-        return false;
-    }
-    if( len == 0 )
-    {
-        return false;
-    }
-    if( tsch_iter_is_eof( iter ) )
-    {
-        return tsch_iter_overwrite( iter, 0, NULL, tsch_tlv_vlen(0,len), true ) > 0;
-    }
-    len = iter->next - iter->idx;
-    return tsch_iter_overwrite( iter, 0, NULL, tsch_tlv_vlen(0,len), true ) > 0;
-}
-
-/**
- * Erase the current item, turn fully into stuffing.
- *
- * Iterator may point to primitive.
- * Iterator may point to scope opening, then the entire scope is turned into stuffung.
- *
- * @param iter
- * @return
- */
-bool tsch_iter_erase( tsch_iter_t *iter )
-{
-    if( !tsch_iter_is_ok( iter ) ) return false;
-    if( !tsch_iter_is_complete( iter ) ) return false;
-    if( tsch_iter_is_end( iter ) ) return false; // end or eof
-    if( tsch_iter_is_scope( iter ) )
-    {
-        tsch_iter_t tm = *iter;
-        // advance the temporary iterator at the end of current scope
-        if( ! tsch_iter_exit_scope( &tm ) ) return false;
-        // idx is now at the end of eos also next is at the end
-        tm.idx = iter->idx;
+        iter->blob.buf[tm.idx] = end;
         *iter = tm;
+        return 0;
     }
-    return tsch_iter_write_stuffing( iter, iter->next - iter->idx );
+
+    tsch_iter_t written = tm;
+    written.next = written.idx;
+    written.val = written.idx;
+    written.lc = 0;
+    written.vlen = 0;
+    if( !tsch_iter_next( &written ) )
+    {
+        tm.blob.buf[tm.idx] = end;
+        *iter = tm;
+        return 0;
+    }
+
+    *iter = written;
+    return tlvlen;
 }
 
 /**
@@ -794,15 +580,15 @@ bool tsch_iter_erase( tsch_iter_t *iter )
 bool tsch_iter_write_scope( tsch_iter_t *iter, tsch_size_t tag )
 {
     if( !tsch_iter_is_ok( iter ) ) return false;
-    if( tsch_iter_is_complete( iter ) && (! tsch_iter_is_stuffing(iter)) && (!tsch_iter_is_eof(iter)) ) return false;   // scope can only be appended
+    if( tsch_iter_is_complete( iter ) && (!tsch_iter_is_eof(iter)) ) return false;   // scope can only be appended
     if( iter->scope == ~(typeof(iter->scope))0 ) return false;   // no more scopes can be added
 
     // first write it as boolean true
     bool rv = tsch_iter_write_bool( iter, tag, NULL );
     if( (!rv) || (! tsch_iter_is_ok(iter)) ) return false;
     // then add to it the collection flag
-    iter->buf[iter->idx] &= ~3;
-    iter->buf[iter->idx] += 1;
+    iter->blob.buf[iter->idx] &= ~3;
+    iter->blob.buf[iter->idx] += 1;
     iter->lc = 1;
     iter->val = TSCH_NOTHING;
     //iter->scope += 1;
@@ -820,14 +606,14 @@ bool tsch_iter_write_scope( tsch_iter_t *iter, tsch_size_t tag )
 bool tsch_iter_write_end( tsch_iter_t *iter )
 {
     if( !tsch_iter_is_ok( iter ) ) return false;
-    if( tsch_iter_is_complete( iter ) && (! tsch_iter_is_stuffing(iter)) && (!tsch_iter_is_eof(iter)) ) return false;   // end of scope can only be appended
+    if( tsch_iter_is_complete( iter ) && (!tsch_iter_is_eof(iter)) ) return false;   // end of scope can only be appended
     if( iter->scope == 0 ) return false;   // nothing to close
 
     // first write it as single byte tag 0
-    tsch_size_t rv = tsch_iter_overwrite( iter, 0, NULL, 0, false );
+    tsch_size_t rv = tsch_iter_append( iter, 0, NULL, 0 );
     if( (rv == 0) || (! tsch_iter_is_ok(iter)) ) return false;
     // then turn it to eos
-    iter->buf[iter->idx] = 3;
+    iter->blob.buf[iter->idx] = 3;
     iter->val = TSCH_NOTHING;
     iter->lc = 3;
     //iter->scope -= 1;
@@ -846,11 +632,6 @@ bool tsch_iter_read_bool( tsch_iter_t *iter, bool *value )
     if( !tsch_iter_is_ok( iter ) ) return false;
     if( !tsch_iter_is_complete( iter ) ) return false;
     if( value == NULL ) return false;
-    if( tsch_iter_is_stuffing( iter ) )
-    {
-        *value = false;
-        return true;
-    }
     if( iter->vlen == 0 )
     {
         *value = true;
@@ -858,7 +639,7 @@ bool tsch_iter_read_bool( tsch_iter_t *iter, bool *value )
     }
     else for( int i = 0; i < iter->vlen; i++ )
     {
-        if( iter->buf[iter->val+i] != 0 )
+        if( iter->blob.buf[iter->val+i] != 0 )
         {
             *value = true;
             return true;
@@ -900,7 +681,7 @@ tsch_size_t tsch_iter_read_typX( tsch_iter_t *iter, uint8_t *value, tsch_size_t 
     if( !tsch_iter_is_ok( iter ) ) return 0;
     if( value == NULL ) return 0;
     if( iter->vlen != len ) return 0;
-    memcpy( (void*)value, (void*)&iter->buf[iter->val], len );
+    memcpy( (void*)value, (void*)&iter->blob.buf[iter->val], len );
     return len;
 }
 
@@ -922,17 +703,17 @@ tsch_size_t tsch_iter_read_blob( tsch_iter_t *iter, tsch_blob_t *value )
     if( value == NULL ) return 0;
     if( iter->vlen > value->len ) return 0;
 
-    memcpy( (void*)value->buf, (void*)&iter->buf[iter->val], iter->vlen );
+    memcpy( (void*)value->buf, (void*)&iter->blob.buf[iter->val], iter->vlen );
     memset( value->buf + iter->vlen, 0, value->len - iter->vlen );
     return iter->vlen;
 }
 
 
 /**
- * Write to the location of iterator any finite value. When the iter already
- * contains an element, it does verify it the tags match and the lengths match.
+ * Append any finite value at the end of the message.
  * When value is NULL, and length is 0 a null item will be written.
- * When value is NULL and length is >0 all value field is replaced with 0x00
+ * When value is NULL and length is >0 the appended value is filled with 0x00.
+ * The buffer and iterator remain unchanged when the complete item does not fit.
  *
  * @arg iter - the iterator
  * @arg tag - the tag value
@@ -947,49 +728,14 @@ tsch_size_t tsch_iter_write_typX( tsch_iter_t *iter, tsch_size_t tag, uint8_t *v
     if( !tsch_iter_is_ok( iter ) ) return 0;
     if( !tsch_iter_is_complete( iter ) ) return 0; // only complete iterator fits
 
-    if( (value != NULL) && (len>0) )
-    {
-        // full tlv will be written
-        if( tsch_iter_is_eof( iter ) )
-        {
-            // adding to the end of message
-            return (tsch_iter_overwrite( iter, tag, value, len, true ) > 0 ? iter->vlen : 0);
-        }
-        else
-        {
-            if( tsch_iter_is_stuffing( iter ) )
-            {
-                // adding into beginning of stuffing and keeping remaining as stuffing
-                tsch_iter_t tm = *iter;
-                tsch_size_t rv = (tsch_iter_overwrite( iter, tag, value, len, false ) > 0 ? iter->vlen : 0);
-                if( (rv == 0) || (iter->vlen != len) )
-                {
-                    // turn back the area to iter
-                    *iter = tm;
-                    tsch_iter_erase( iter );
-                    return 0;
-                }
-                return rv;
-            }
-            // else we overwrite existing item
-            if( iter->tag != tag ) return false;   // the tag must match
-            if( iter->lc == 0 )
-            {
-                // it is tag only boolean. value true
-                if( *value ) return true;   // overwriting with same data
-                return tsch_iter_erase( iter );   // turn the item into stuffing
-            }
-            // it is existing full tlv item with matching tag, overwrite also len must match
-            return (tsch_iter_overwrite( iter, tag, value, len, true ) > 0 ? iter->vlen : 0);
-        }
-    }
-    // tag only boolean true value or nulled memory area will be written
-    return ((tsch_iter_overwrite( iter, tag, value, len, false ) > 0) && (iter->vlen == 0) ? 1 : iter->vlen);
+    if( !tsch_iter_is_eof( iter ) ) return 0;
+    if( tsch_iter_append( iter, tag, value, len ) == 0 ) return 0;
+    return iter->vlen == 0 ? 1 : iter->vlen;
 }
 
 /**
  * Write the blob into the value field.
- * Less data can be written from blob buffer, look for the iter->vlen, how much was taken
+ * The complete blob is appended.
  *
  * @arg iter - the iterator
  * @arg tag - the tag value
@@ -1005,38 +751,8 @@ tsch_size_t tsch_iter_write_blob( tsch_iter_t *iter, tsch_size_t tag, tsch_blob_
     if( value == NULL ) return 0;   // the value must be given
     if( value->len == 0 ) return 0;   // the length shall be more than 0
 
-    // full tlv will be written
-    if( tsch_iter_is_eof( iter ) )
-    {
-        // adding to the end of message
-        return tsch_iter_overwrite( iter, tag, value->buf, value->len, false ) > 0 ? iter->vlen : 0;
-    }
-    else
-    {
-        if( tsch_iter_is_stuffing( iter ) )
-        {
-            // adding into beginning of stuffing and keeping remaining as stuffing
-            tsch_iter_t tm = *iter;
-            tsch_size_t rv = tsch_iter_overwrite( iter, tag, value->buf, value->len, false );
-            if( rv == 0 )
-            {
-                // turn back the area to iter
-                *iter = tm;
-                tsch_iter_erase( iter );
-                return 0;
-            }
-            return iter->vlen;
-        }
-        // else we overwrite existing item
-        if( iter->tag != tag ) return 0;   // the tag must match
-        if( iter->lc == 0 )
-        {
-            // it is tag only boolean. value true
-            return 0;   // does not match the blob criteria !
-        }
-        // it is existing full tlv item with matching tag, overwrite
-        return (tsch_iter_overwrite( iter, tag, value->buf, value->len, false ) > 0 ? iter->vlen : 0);
-    }
+    if( !tsch_iter_is_eof( iter ) ) return 0;
+    return tsch_iter_append( iter, tag, value->buf, value->len ) > 0 ? iter->vlen : 0;
 }
 
 /**
@@ -1099,4 +815,3 @@ tsch_blob_t* tsch_blob_slice( tsch_blob_t *result, tsch_blob_t *orig, tsch_size_
     }
     return result;
 }
-

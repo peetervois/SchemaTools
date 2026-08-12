@@ -25,5 +25,5 @@ is not yet part of that target.
 
 Lean-format tests should cover all four LC forms, canonical and overflowing
 variable-length integers, zero-length TL values, balanced and truncated collections,
-the optional root TE, and the rule that responses are written separately without
-stuffing or in-place erasure.
+the optional root TE, and the rule that responses are appended to separate output
+buffers instead of rewriting the input in place.

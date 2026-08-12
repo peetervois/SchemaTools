@@ -108,8 +108,7 @@ static const uint8_t tschema_device_info[] = {
 
 };
 const tsch_blob_t tschema_device_info_flatrows = {
-		.buf = &tschema_device_info,
+		.buf = (uint8_t *)tschema_device_info,
 		.len = sizeof( tschema_device_info ), // 1566
 };
 const tsch_size_t tschema_device_info_maxtag = 84;
-

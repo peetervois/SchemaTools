@@ -33,11 +33,11 @@
 #include "string.h"
 #include <stdarg.h>
 
-bool tsch_schema_init( tsch_schema_t *schema, const uint8_t *tlv, tsch_size_t len )
+bool tsch_schema_init( tsch_schema_t *schema, tsch_blob_t tlv )
 {
     tsch_iter_t iter;
 
-    (void)tsch_iter_init( &iter, (uint8_t*)tlv, len );
+    (void)tsch_iter_init( &iter, tlv );
     schema->rows.buf = NULL;
     schema->rows.len = 0;
     schema->names.buf = NULL;
@@ -52,21 +52,21 @@ bool tsch_schema_init( tsch_schema_t *schema, const uint8_t *tlv, tsch_size_t le
             case 1:
             {
                 // names
-                schema->names.buf = &iter.buf[iter.val];
+                schema->names.buf = &iter.blob.buf[iter.val];
                 schema->names.len = tsch_iter_vlen( &iter );
                 break;
             }
             case 2:
             {
                 // descriptions
-                schema->descriptions.buf = &iter.buf[iter.val];
+                schema->descriptions.buf = &iter.blob.buf[iter.val];
                 schema->descriptions.len = tsch_iter_vlen( &iter );
                 break;
             }
             case 3:
             {
                 // rows
-                schema->rows.buf = &iter.buf[iter.val];
+                schema->rows.buf = &iter.blob.buf[iter.val];
                 schema->rows.len = tsch_iter_vlen( &iter );
                 break;
             }
@@ -115,7 +115,11 @@ bool tsch_flatrow_decode( tsch_flatrow_t *row, tsch_size_t idx )
 
     if( idx >= row->schema->rows.len ) return false;
 
-    tsch_iter_init( &iter, row->schema->rows.buf + idx, row->schema->rows.len - idx );
+    tsch_blob_t rows = {
+        .buf = row->schema->rows.buf + idx,
+        .len = row->schema->rows.len - idx
+    };
+    tsch_iter_init( &iter, rows );
 
     row->item = tsch_iter_decode_vluint( &iter );
     if( row->item == TSCH_NOTHING ) return false;
@@ -141,10 +145,10 @@ bool tsch_flatrow_decode( tsch_flatrow_t *row, tsch_size_t idx )
     return true;
 }
 
-bool tsch_flater_init( tsch_flater_t *flat, tsch_schema_t *schema, uint8_t *msg, tsch_size_t msg_len )
+bool tsch_flater_init( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg )
 {
-    if( (flat == NULL) || (schema == NULL) || (msg == NULL) || (msg_len == 0) ) return false;
-    (void)tsch_iter_init( &flat->iter, msg, msg_len );
+    if( (flat == NULL) || (schema == NULL) || (msg.buf == NULL) || (msg.len == 0) ) return false;
+    (void)tsch_iter_init( &flat->iter, msg );
     (void)tsch_flatrow_init( &flat->row, schema );
     flat->scope = 0;
     flat->idx = TSCH_NOTHING;
@@ -179,7 +183,7 @@ static tsch_flater_t* v_tausch_flater_go_to( tsch_flater_t *flat, va_list argptr
             // the iterator has been stopping on the scope
             // in this case we advance the scope pointer
             flat->scope = flat->idx;
-            if( (flat->iter.buf != NULL) && (!tsch_iter_enter_scope( &flat->iter )) )
+            if( (flat->iter.blob.buf != NULL) && (!tsch_iter_enter_scope( &flat->iter )) )
             {
                 flat->idx = 0;   // dead end
                 break;
@@ -195,7 +199,7 @@ static tsch_flater_t* v_tausch_flater_go_to( tsch_flater_t *flat, va_list argptr
             if( flat->row.name == item )
             {
                 // the item was found from schema, find it from the binary too
-                if( (flat->iter.buf == NULL) || (tsch_iter_go_to_tag( &flat->iter, flat->row.item )) )
+                if( (flat->iter.blob.buf == NULL) || (tsch_iter_go_to_tag( &flat->iter, flat->row.item )) )
                 {
                     break;
                 }
@@ -225,37 +229,30 @@ tsch_flater_t* tsch_flater_go_to_donotuse( tsch_flater_t *flat, ... )
     return v_tausch_flater_go_to( flat, argptr );
 }
 
-static bool tsch_flater_go_to_stuffing( tsch_flater_t *flater )
+static bool tsch_flater_go_to_end( tsch_flater_t *flater )
 {
-    // special handling on going into stuffing and keeping track on the scope of flat tree.
-    // look if there is stuffing in current scope
     tsch_iter_t it = flater->iter;
-    bool rv = tsch_iter_go_to_stuffing( &it );
-    if( rv )
+    while( tsch_iter_next( &it ) )
     {
-        // stuffing or EOF has been found in current scope
-        flater->iter = it;
-        // set also the flat tree index to the start of scope
-        if( flater->scope > 0 )
-        {
-            flater->idx = flater->scope;
-        }
-        else
-        {
-            flater->idx = TSCH_NOTHING;
-        }
-        tsch_flatrow_decode( &flater->row, flater->scope );
+    }
+    if( !tsch_iter_is_ok( &it ) || !tsch_iter_is_end( &it ) ) return false;
+
+    flater->iter = it;
+    if( flater->scope > 0 )
+    {
+        flater->idx = flater->scope;
     }
     else
     {
-        // end of scope has been found instead
+        flater->idx = TSCH_NOTHING;
     }
-    return rv;
+    tsch_flatrow_decode( &flater->row, flater->scope );
+    return true;
 }
 
 tsch_flater_t* tsch_flater_next( tsch_flater_t *flat )
 {
-    if( flat->iter.buf == NULL )
+    if( flat->iter.blob.buf == NULL )
     {
         // we do not have binary iterator, only flat tree iteration
         if( flat->idx == TSCH_NOTHING )
@@ -297,7 +294,7 @@ tsch_flater_t* tsch_flater_next( tsch_flater_t *flat )
 tsch_flater_t* tsch_flater_go_eof( tsch_flater_t *flat )
 {
     tsch_flater_reset( flat );
-    if( flat->iter.buf != NULL )
+    if( flat->iter.blob.buf != NULL )
     {
         if( (!tsch_iter_exit_scope( &flat->iter )) || (!tsch_iter_is_eof( &flat->iter )) )
         {
@@ -315,7 +312,7 @@ tsch_flater_t tsch_flater_clone( tsch_flater_t *flat )
         // the iterator has been stopping on the scope
         // in this case we advance the scope pointer
         rv.scope = rv.idx;
-        if( (rv.iter.buf != NULL) && (!tsch_iter_enter_scope( &rv.iter )) )
+        if( (rv.iter.blob.buf != NULL) && (!tsch_iter_enter_scope( &rv.iter )) )
         {
             rv.idx = 0;   // dead end
         }
@@ -780,7 +777,7 @@ tsch_size_t tsch_flater_rd_donotuse( tsch_flater_t *flat, tsch_ntype_t typ, uint
 
     if( flat->idx == 0 ) return 0;   // the flaterator is stuck
 
-    if( flat->iter.buf == NULL ) return 0;   // no iterator provided
+    if( flat->iter.blob.buf == NULL ) return 0;   // no iterator provided
 
     va_start( argptr, len );
 
@@ -793,7 +790,7 @@ tsch_size_t tsch_flater_rd_blob( tsch_flater_t *flat, tsch_blob_t *blob, ... )
 
     if( flat->idx == 0 ) return 0;   // the flaterator is stuck
 
-    if( flat->iter.buf == NULL ) return 0;   // no iterator provided
+    if( flat->iter.blob.buf == NULL ) return 0;   // no iterator provided
 
     va_start( argptr, blob );
 
@@ -805,37 +802,17 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
 {
     if( flat->idx == 0 ) return 0;   // the flaterator is stuck
 
-    if( flat->iter.buf == NULL ) return 0;   // no iterator provided
+    if( flat->iter.blob.buf == NULL ) return 0;   // no iterator provided
 
     tsch_flater_t fl = tsch_flater_clone( flat );
+    if( !tsch_flater_go_to_end( &fl ) || !tsch_iter_is_eof( &fl.iter ) ) return 0;
 
-    // check if we already are at the nam
-    if( fl.row.name != nam )
-    {
-        // we are not on the nam
-        // go to position
-        tsch_flater_go_to( &fl, nam );
-        if( fl.idx == 0 )
-        {
-            // finding the item failed
-            // go to stuffing then
-            fl = tsch_flater_clone( flat );
-            tsch_flater_go_to_stuffing( &fl );
-            fl.iter.buf = NULL;
-            tsch_flater_go_to( &fl, nam );
-            fl.iter.buf = flat->iter.buf;
-        }
-    }
+    tsch_blob_t message = fl.iter.blob;
+    fl.iter.blob.buf = NULL;
+    tsch_flater_go_to( &fl, nam );
+    fl.iter.blob = message;
 
-    if( flat->idx == 0 ) return 0;   // failed to find location for writing
-
-    if( (!tsch_iter_is_stuffing( &fl.iter )) && (!tsch_iter_is_eof( &fl.iter )) )
-    {
-        if( (fl.row.ntype == TSCH_COLLECTION) || (fl.row.ntype == TSCH_VARIADIC) )
-        {
-            return 0;   // not right place to add scope
-        }
-    }
+    if( fl.idx == 0 ) return 0;   // failed to find location for writing
 
     //analyze the method we need to handle
     if( (typ == TSCH_BLOB) || (typ == TSCH_UTF8) )
@@ -865,7 +842,7 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
         }
         else
         {
-            // length in place
+            // schema-defined length
         }
 
         if( tolen == 0 )
@@ -918,55 +895,29 @@ tsch_size_t tsch_flater_write_blob( tsch_flater_t *flat, tsch_size_t nam, tsch_b
 
 tsch_size_t tsch_flater_write_str( tsch_flater_t *flat, tsch_size_t nam, char *str )
 {
-    return tsch_flater_write_any( flat, nam, TSCH_UTF8, (uint8_t*)str, strnlen( str, flat->iter.ebuf ) );
+    return tsch_flater_write_any( flat, nam, TSCH_UTF8, (uint8_t*)str, strnlen( str, flat->iter.blob.len ) );
 }
 
 bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_scope_writer_f writer )
 {
-    bool rv = true;
+    if( (flat == NULL) || (writer == NULL) || (flat->iter.blob.buf == NULL) ) return false;
 
+    tsch_flater_t original = *flat;
     tsch_flater_t fl_ini = tsch_flater_clone( flat );
-    // go to stuffing or EOF, also advance the flaterator in its tree
-    if( !tsch_flater_go_to_stuffing( &fl_ini ) ) return false;   // no space for writing
+    if( !tsch_flater_go_to_end( &fl_ini ) || !tsch_iter_is_eof( &fl_ini.iter ) ) return false;
+    tsch_size_t append_idx = fl_ini.iter.idx;
+    tsch_blob_t message = fl_ini.iter.blob;
 
-    if( tsch_iter_is_eof( &fl_ini.iter ) )
-    {
-        // extend the iter to the end of buffer?
-        fl_ini.iter.next = fl_ini.iter.ebuf - 1;
-        if( fl_ini.iter.next <= fl_ini.iter.idx ) return false;   // absolutely no space to write anything
-        tsch_iter_format( &fl_ini.iter );
-        tsch_iter_write_stuffing( &fl_ini.iter, fl_ini.iter.next - fl_ini.iter.idx );
-    }
-
-    fl_ini.iter.buf = NULL;
+    fl_ini.iter.blob.buf = NULL;
     tsch_flater_go_to( &fl_ini, nam );
-    //fl_ini.iter.buf = flat->iter.buf;
-    // verify that this is actually a scope tag
-    if( fl_ini.row.sub == 0 ) return false;   // not a scope tag
+    fl_ini.iter.blob = message;
+    if( (fl_ini.idx == 0) || (fl_ini.row.sub == 0) ) return false;
 
+    bool rv = tsch_iter_write_scope( &fl_ini.iter, fl_ini.row.item );
     tsch_flater_t fl = tsch_flater_clone( &fl_ini );
-    fl_ini.iter.buf = flat->iter.buf;
-    *flat = fl_ini;
-
-    // change the buffer space to hold also EOS
-    fl.iter.buf = &flat->iter.buf[fl.iter.idx];
-    fl.iter.next -= fl.iter.idx;
-    fl.iter.idx = 0;
-    fl.iter.ebuf = fl.iter.next - 1;
-    fl.iter.next -= 2;
-    if( fl.iter.next <= fl.iter.idx ) return false;   // absolutely no space to write anything
-    fl.iter.val = TSCH_NOTHING;
-    fl.iter.buf[fl.iter.next] = 7;   // write the EOF into place
-    fl.iter.lc = 0;
-    rv = rv && tsch_iter_write_stuffing( &fl.iter, fl.iter.next - fl.iter.idx );
-
-    // perform the scope writing
-    rv = rv && tsch_iter_write_scope( &fl.iter, fl.row.item );
-    fl = tsch_flater_clone( &fl );   // just enter scope
-    rv = rv && writer( &fl );   // call the scope contents writing function
-    rv = rv && tsch_iter_go_to_stuffing( &fl.iter );   // advance the iterator to stuffing or fake T7
-    if( rv ) fl.iter.ebuf ++;   // restore the buffer end
-    rv = rv && tsch_iter_write_end( &fl.iter );   // exit the iterator from the scope
+    rv = rv && writer( &fl );
+    rv = rv && tsch_flater_go_to_end( &fl ) && tsch_iter_is_eof( &fl.iter );
+    rv = rv && tsch_iter_write_end( &fl.iter );
 
     // verify if the scope is collection and repeated tag is inserted into message
     if( rv && (fl_ini.row.ntype == TSCH_COLLECTION) )
@@ -990,22 +941,17 @@ bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_
         }
     }
 
-    if( !rv ) tsch_iter_erase( &fl_ini.iter );   // erase everithing that was written
-    if( tsch_iter_is_complete( &flat->iter ) )
+    if( !rv )
     {
-        tsch_iter_t *iter = &flat->iter;
-        iter->next = iter->idx;
-        iter->val = iter->idx;
-        iter->lc = 0;
-        iter->vlen = 0;
-        if( ! tsch_iter_next( iter ) )
-        {
-            // what ? failed ??
-            iter->ebuf = 0;
-            return 0;
-        }
+        tsch_blob_t rollback = {
+            .buf = message.buf + append_idx,
+            .len = message.len - append_idx
+        };
+        tsch_format_buf( &rollback );
+        *flat = original;
+        return false;
     }
 
-    return rv;
+    *flat = fl_ini;
+    return true;
 }
-
