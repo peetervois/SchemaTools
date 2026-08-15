@@ -316,7 +316,7 @@
         <td class="linebranch">
         </td>
         <td class="linecount coveredLine show_coveredLine">1</td>
-        <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="n">test</span><span class="p">(</span><span class="w"> </span><span class="n">tsch_iter_write_scope</span><span class="p">(</span><span class="w"> </span><span class="o">&amp;</span><span class="n">info</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="w"> </span><span class="p">),</span><span class="w"> </span><span class="n">LINE</span><span class="p">(</span><span class="w"> </span><span class="s">&quot;&quot;</span><span class="w"> </span><span class="p">)</span><span class="w"> </span><span class="p">);</span></td>
+        <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="n">test</span><span class="p">(</span><span class="w"> </span><span class="n">tsch_iter_write_scope</span><span class="p">(</span><span class="w"> </span><span class="o">&amp;</span><span class="n">info</span><span class="p">,</span><span class="w"> </span><span class="mi">8</span><span class="w"> </span><span class="p">),</span><span class="w"> </span><span class="n">LINE</span><span class="p">(</span><span class="w"> </span><span class="s">&quot;&quot;</span><span class="w"> </span><span class="p">)</span><span class="w"> </span><span class="p">);</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l27" href="#l27">27</a></td>
@@ -418,7 +418,7 @@
         <td class="linebranch">
         </td>
         <td class="linecount"></td>
-        <td class="src "><span class="w">            </span><span class="s">&quot;03,05,64,13,09,00,06,0b,74,68,69,73,69,73,61,62,6c,6f,62,00,00,00&quot;</span><span class="p">,</span></td>
+        <td class="src "><span class="w">            </span><span class="s">&quot;03,05,64,23,09,00,06,0b,74,68,69,73,69,73,61,62,6c,6f,62,00,00,00&quot;</span><span class="p">,</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l39" href="#l39">39</a></td>
@@ -530,7 +530,7 @@
         <td class="linebranch">
         </td>
         <td class="linecount coveredLine show_coveredLine">1</td>
-        <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="n">test</span><span class="p">(</span><span class="w"> </span><span class="n">tsch_schema_name_n</span><span class="p">(</span><span class="w"> </span><span class="o">&amp;</span><span class="n">devinfo_schema</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;schrow&quot;</span><span class="w"> </span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_schrow</span><span class="p">,</span><span class="w"> </span><span class="n">LINE</span><span class="p">(</span><span class="w"> </span><span class="s">&quot;&quot;</span><span class="w"> </span><span class="p">)</span><span class="w"> </span><span class="p">);</span></td>
+        <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="n">test</span><span class="p">(</span><span class="w"> </span><span class="n">tsch_schema_name_n</span><span class="p">(</span><span class="w"> </span><span class="o">&amp;</span><span class="n">devinfo_schema</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;schrow&quot;</span><span class="w"> </span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_schbin_schrow</span><span class="p">,</span><span class="w"> </span><span class="n">LINE</span><span class="p">(</span><span class="w"> </span><span class="s">&quot;&quot;</span><span class="w"> </span><span class="p">)</span><span class="w"> </span><span class="p">);</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l55" href="#l55">55</a></td>
@@ -594,12 +594,12 @@
           <details class="linebranchDetails">
             <summary class="linebranchSummary">2/2</summary>
             <div class="linebranchContents">
-              <div class="takenBranch">&check; Branch 74 &rightarrow; 66 taken 21 times.</div>
+              <div class="takenBranch">&check; Branch 74 &rightarrow; 66 taken 31 times.</div>
               <div class="takenBranch">&check; Branch 74 &rightarrow; 75 taken 1 time.</div>
             </div>
           </details>
         </td>
-        <td class="linecount coveredLine show_coveredLine">22</td>
+        <td class="linecount coveredLine show_coveredLine">32</td>
         <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="k">while</span><span class="p">(</span><span class="w"> </span><span class="n">name_offset</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">devinfo_schema</span><span class="p">.</span><span class="n">names</span><span class="p">.</span><span class="n">len</span><span class="w"> </span><span class="p">)</span></td>
       </tr>
       <tr class="source-line">
@@ -613,28 +613,28 @@
         <td class="lineno"><a id="l65" href="#l65">65</a></td>
         <td class="linebranch">
         </td>
-        <td class="linecount coveredLine show_coveredLine">21</td>
+        <td class="linecount coveredLine show_coveredLine">31</td>
         <td class="src  coveredLine show_coveredLine"><span class="w">            </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="kt">char</span><span class="o">*</span><span class="p">)</span><span class="o">&amp;</span><span class="n">devinfo_schema</span><span class="p">.</span><span class="n">names</span><span class="p">.</span><span class="n">buf</span><span class="p">[</span><span class="n">name_offset</span><span class="p">];</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l66" href="#l66">66</a></td>
         <td class="linebranch">
         </td>
-        <td class="linecount coveredLine show_coveredLine">21</td>
+        <td class="linecount coveredLine show_coveredLine">31</td>
         <td class="src  coveredLine show_coveredLine"><span class="w">            </span><span class="n">tsch_size_t</span><span class="w"> </span><span class="n">available</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">devinfo_schema</span><span class="p">.</span><span class="n">names</span><span class="p">.</span><span class="n">len</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">name_offset</span><span class="p">;</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l67" href="#l67">67</a></td>
         <td class="linebranch">
         </td>
-        <td class="linecount coveredLine show_coveredLine">21</td>
+        <td class="linecount coveredLine show_coveredLine">31</td>
         <td class="src  coveredLine show_coveredLine"><span class="w">            </span><span class="n">tsch_size_t</span><span class="w"> </span><span class="n">name_len</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">strnlen</span><span class="p">(</span><span class="w"> </span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">available</span><span class="w"> </span><span class="p">);</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l68" href="#l68">68</a></td>
         <td class="linebranch">
         </td>
-        <td class="linecount coveredLine show_coveredLine">21</td>
+        <td class="linecount coveredLine show_coveredLine">31</td>
         <td class="src  coveredLine show_coveredLine"><span class="w">            </span><span class="n">test</span><span class="p">(</span><span class="w"> </span><span class="n">name_len</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">available</span><span class="p">,</span><span class="w"> </span><span class="n">LINE</span><span class="p">(</span><span class="w"> </span><span class="s">&quot;generated name is not terminated&quot;</span><span class="w"> </span><span class="p">)</span><span class="w"> </span><span class="p">);</span></td>
       </tr>
       <tr class="source-line">
@@ -644,11 +644,11 @@
             <summary class="linebranchSummary">1/2</summary>
             <div class="linebranchContents">
               <div class="notTakenBranch">&cross; Branch 67 &rightarrow; 68 not taken.</div>
-              <div class="takenBranch">&check; Branch 67 &rightarrow; 69 taken 21 times.</div>
+              <div class="takenBranch">&check; Branch 67 &rightarrow; 69 taken 31 times.</div>
             </div>
           </details>
         </td>
-        <td class="linecount partialCoveredLine show_partialCoveredLine">21</td>
+        <td class="linecount partialCoveredLine show_partialCoveredLine">31</td>
         <td class="src  partialCoveredLine show_partialCoveredLine"><span class="w">            </span><span class="k">if</span><span class="p">(</span><span class="w"> </span><span class="n">name_len</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">available</span><span class="w"> </span><span class="p">)</span><span class="w"> </span><span class="k">break</span><span class="p">;</span></td>
       </tr>
       <tr class="source-line">
@@ -657,33 +657,33 @@
           <details class="linebranchDetails">
             <summary class="linebranchSummary">2/2</summary>
             <div class="linebranchContents">
-              <div class="takenBranch">&check; Branch 69 &rightarrow; 70 taken 20 times.</div>
+              <div class="takenBranch">&check; Branch 69 &rightarrow; 70 taken 30 times.</div>
               <div class="takenBranch">&check; Branch 69 &rightarrow; 71 taken 1 time.</div>
             </div>
           </details>
         </td>
-        <td class="linecount coveredLine show_coveredLine">21</td>
+        <td class="linecount coveredLine show_coveredLine">31</td>
         <td class="src  coveredLine show_coveredLine"><span class="w">            </span><span class="k">if</span><span class="p">(</span><span class="w"> </span><span class="n">previous_name</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="nb">NULL</span><span class="w"> </span><span class="p">)</span><span class="w"> </span><span class="n">test</span><span class="p">(</span><span class="w"> </span><span class="n">strcmp</span><span class="p">(</span><span class="w"> </span><span class="n">previous_name</span><span class="p">,</span><span class="w"> </span><span class="n">name</span><span class="w"> </span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">LINE</span><span class="p">(</span><span class="w"> </span><span class="s">&quot;generated names are not sorted&quot;</span><span class="w"> </span><span class="p">)</span><span class="w"> </span><span class="p">);</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l71" href="#l71">71</a></td>
         <td class="linebranch">
         </td>
-        <td class="linecount coveredLine show_coveredLine">21</td>
+        <td class="linecount coveredLine show_coveredLine">31</td>
         <td class="src  coveredLine show_coveredLine"><span class="w">            </span><span class="n">test</span><span class="p">(</span><span class="w"> </span><span class="n">tsch_schema_name_n</span><span class="p">(</span><span class="w"> </span><span class="o">&amp;</span><span class="n">devinfo_schema</span><span class="p">,</span><span class="w"> </span><span class="n">name</span><span class="w"> </span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">name_offset</span><span class="p">,</span><span class="w"> </span><span class="n">LINE</span><span class="p">(</span><span class="w"> </span><span class="s">&quot;generated name was not found&quot;</span><span class="w"> </span><span class="p">)</span><span class="w"> </span><span class="p">);</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l72" href="#l72">72</a></td>
         <td class="linebranch">
         </td>
-        <td class="linecount coveredLine show_coveredLine">21</td>
+        <td class="linecount coveredLine show_coveredLine">31</td>
         <td class="src  coveredLine show_coveredLine"><span class="w">            </span><span class="n">previous_name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">name</span><span class="p">;</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l73" href="#l73">73</a></td>
         <td class="linebranch">
         </td>
-        <td class="linecount coveredLine show_coveredLine">21</td>
+        <td class="linecount coveredLine show_coveredLine">31</td>
         <td class="src  coveredLine show_coveredLine"><span class="w">            </span><span class="n">name_offset</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="n">name_len</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span></td>
       </tr>
       <tr class="source-line">
@@ -1948,7 +1948,7 @@
         <td class="linebranch">
         </td>
         <td class="linecount coveredLine show_coveredLine">1</td>
-        <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="n">test</span><span class="p">(</span><span class="w"> </span><span class="n">tsch_flater_tag_n</span><span class="p">(</span><span class="o">&amp;</span><span class="n">fc</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_serial</span><span class="p">,</span><span class="w"> </span><span class="n">LINE</span><span class="p">(</span><span class="w"> </span><span class="s">&quot;&quot;</span><span class="w"> </span><span class="p">)</span><span class="w"> </span><span class="p">);</span></td>
+        <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="n">test</span><span class="p">(</span><span class="w"> </span><span class="n">tsch_flater_tag_n</span><span class="p">(</span><span class="o">&amp;</span><span class="n">fc</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice</span><span class="p">,</span><span class="w"> </span><span class="n">LINE</span><span class="p">(</span><span class="w"> </span><span class="s">&quot;&quot;</span><span class="w"> </span><span class="p">)</span><span class="w"> </span><span class="p">);</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l252" href="#l252">252</a></td>
@@ -2067,7 +2067,7 @@
         <td class="linebranch">
         </td>
         <td class="linecount coveredLine show_coveredLine">1</td>
-        <td class="src  coveredLine show_coveredLine"><span class="w">            </span><span class="n">tsch_flater_tag_n</span><span class="p">(</span><span class="n">tsch_flater_go_to</span><span class="p">(</span><span class="o">&amp;</span><span class="n">found</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">fc</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_serial</span><span class="p">))</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_serial</span><span class="p">,</span></td>
+        <td class="src  coveredLine show_coveredLine"><span class="w">            </span><span class="n">tsch_flater_tag_n</span><span class="p">(</span><span class="n">tsch_flater_go_to</span><span class="p">(</span><span class="o">&amp;</span><span class="n">found</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">fc</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice</span><span class="p">))</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice</span><span class="p">,</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l269" href="#l269">269</a></td>
@@ -2137,7 +2137,7 @@
         <td class="linebranch">
         </td>
         <td class="linecount coveredLine show_coveredLine">1</td>
-        <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_serial</span><span class="p">,</span><span class="w"> </span><span class="n">LINE</span><span class="p">(</span><span class="w"> </span><span class="s">&quot;&quot;</span><span class="w"> </span><span class="p">)</span><span class="w"> </span><span class="p">);</span></td>
+        <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice</span><span class="p">,</span><span class="w"> </span><span class="n">LINE</span><span class="p">(</span><span class="w"> </span><span class="s">&quot;&quot;</span><span class="w"> </span><span class="p">)</span><span class="w"> </span><span class="p">);</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l279" href="#l279">279</a></td>
@@ -2158,7 +2158,7 @@
         <td class="linebranch">
         </td>
         <td class="linecount"></td>
-        <td class="src "><span class="w">                </span><span class="n">TSCH_NAM_DEVICE_INFO__info_serial</span><span class="p">,</span></td>
+        <td class="src "><span class="w">                </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice</span><span class="p">,</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l282" href="#l282">282</a></td>
@@ -2298,7 +2298,7 @@
         <td class="linebranch">
         </td>
         <td class="linecount coveredLine show_coveredLine">1</td>
-        <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="n">tsch_flater_go_to</span><span class="p">(</span><span class="w"> </span><span class="o">&amp;</span><span class="n">serial_flat</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">fc</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_serial</span><span class="w"> </span><span class="p">);</span></td>
+        <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="n">tsch_flater_go_to</span><span class="p">(</span><span class="w"> </span><span class="o">&amp;</span><span class="n">serial_flat</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">fc</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice</span><span class="w"> </span><span class="p">);</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l302" href="#l302">302</a></td>
@@ -2361,7 +2361,7 @@
         <td class="linebranch">
         </td>
         <td class="linecount coveredLine show_coveredLine">1</td>
-        <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="n">test</span><span class="p">(</span><span class="w"> </span><span class="n">tsch_flater_read</span><span class="p">(</span><span class="w"> </span><span class="o">&amp;</span><span class="n">fl</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">u8</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_serial</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice_orig</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span></td>
+        <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="n">test</span><span class="p">(</span><span class="w"> </span><span class="n">tsch_flater_read</span><span class="p">(</span><span class="w"> </span><span class="o">&amp;</span><span class="n">fl</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">u8</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice_orig</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l311" href="#l311">311</a></td>
@@ -2403,7 +2403,7 @@
         <td class="linebranch">
         </td>
         <td class="linecount coveredLine show_coveredLine">1</td>
-        <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="n">test</span><span class="p">(</span><span class="w"> </span><span class="n">tsch_flater_read</span><span class="p">(</span><span class="w"> </span><span class="o">&amp;</span><span class="n">fl</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">stringblob</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_serial</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice_data</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">11</span><span class="p">,</span></td>
+        <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="n">test</span><span class="p">(</span><span class="w"> </span><span class="n">tsch_flater_read</span><span class="p">(</span><span class="w"> </span><span class="o">&amp;</span><span class="n">fl</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">stringblob</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice_data</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">11</span><span class="p">,</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l317" href="#l317">317</a></td>
@@ -3872,7 +3872,7 @@
           </details>
         </td>
         <td class="linecount partialCoveredLine show_partialCoveredLine">2</td>
-        <td class="src  partialCoveredLine show_partialCoveredLine"><span class="w">            </span><span class="n">ok</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ok</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">TSCH_FLATER_WRITE_SCOPE</span><span class="p">(</span><span class="w"> </span><span class="n">sfl</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_schurl</span><span class="w"> </span><span class="p">)</span></td>
+        <td class="src  partialCoveredLine show_partialCoveredLine"><span class="w">            </span><span class="n">ok</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ok</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">TSCH_FLATER_WRITE_SCOPE</span><span class="p">(</span><span class="w"> </span><span class="n">sfl</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice</span><span class="w"> </span><span class="p">)</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l501" href="#l501">501</a></td>
@@ -4009,7 +4009,7 @@
         <td class="linebranch">
         </td>
         <td class="linecount coveredLine show_coveredLine">1</td>
-        <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="n">test</span><span class="p">(</span><span class="w"> </span><span class="n">tsch_flater_read</span><span class="p">(</span><span class="o">&amp;</span><span class="n">fl</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">u8</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_schurl</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice_orig</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">LINE</span><span class="p">(</span><span class="s">&quot;&quot;</span><span class="p">));</span></td>
+        <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="n">test</span><span class="p">(</span><span class="w"> </span><span class="n">tsch_flater_read</span><span class="p">(</span><span class="o">&amp;</span><span class="n">fl</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">u8</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice_orig</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">LINE</span><span class="p">(</span><span class="s">&quot;&quot;</span><span class="p">));</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l516" href="#l516">516</a></td>
@@ -4030,7 +4030,7 @@
         <td class="linebranch">
         </td>
         <td class="linecount coveredLine show_coveredLine">1</td>
-        <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="n">test</span><span class="p">(</span><span class="w"> </span><span class="n">tsch_flater_read</span><span class="p">(</span><span class="o">&amp;</span><span class="n">fl</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">stringblob</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_schurl</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice_data</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">20</span><span class="p">,</span><span class="w"> </span><span class="n">LINE</span><span class="p">(</span><span class="s">&quot;&quot;</span><span class="p">));</span></td>
+        <td class="src  coveredLine show_coveredLine"><span class="w">        </span><span class="n">test</span><span class="p">(</span><span class="w"> </span><span class="n">tsch_flater_read</span><span class="p">(</span><span class="o">&amp;</span><span class="n">fl</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">stringblob</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice</span><span class="p">,</span><span class="w"> </span><span class="n">TSCH_NAM_DEVICE_INFO__info_slice_data</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">20</span><span class="p">,</span><span class="w"> </span><span class="n">LINE</span><span class="p">(</span><span class="s">&quot;&quot;</span><span class="p">));</span></td>
       </tr>
       <tr class="source-line">
         <td class="lineno"><a id="l519" href="#l519">519</a></td>
@@ -4405,7 +4405,7 @@
         <hr class="block-separator"/>
         <footer class="text-center">
           Created using <a href="http://gcovr.com/en/8.6">GCOVR (Version 8.6)</a>
-          at 2026-08-13 19:43:03
+          at 2026-08-13 20:13:10
         </footer>
       </div>
     </div>

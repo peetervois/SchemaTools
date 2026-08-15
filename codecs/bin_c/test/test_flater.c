@@ -23,7 +23,7 @@ bool test_flater( void )
         u32 = 100;
         test( tsch_iter_write( &info, 1, &u32 ), LINE("") );
         test( tsch_iter_is_end( &info ), LINE( "" ) );
-        test( tsch_iter_write_scope( &info, 4 ), LINE( "" ) );
+        test( tsch_iter_write_scope( &info, 8 ), LINE( "" ) );
         test( tsch_iter_enter_scope( &slice, &info ), LINE( "" ) );
         u32 = 0;
         test( tsch_iter_write( &slice, 2, &u32 ), LINE("") );
@@ -35,7 +35,7 @@ bool test_flater( void )
         test( tsch_iter_write_end( &info, &iter ), LINE( "" ) );
         test( !tsch_iter_is_ok( &info ) && tsch_iter_is_end( &iter ), LINE( "" ) );
         HEXCOMP( buf,
-            "03,05,64,13,09,00,06,0b,74,68,69,73,69,73,61,62,6c,6f,62,00,00,00",
+            "03,05,64,23,09,00,06,0b,74,68,69,73,69,73,61,62,6c,6f,62,00,00,00",
             LINE("") );
     }
 
@@ -51,7 +51,7 @@ bool test_flater( void )
         printf( "   -- Testing schema name binary search \n" );
         test( tsch_schema_name_n( &devinfo_schema, "data" ) == TSCH_NAM_DEVICE_INFO__info_slice_data, LINE( "" ) );
         test( tsch_schema_name_n( &devinfo_schema, "info" ) == TSCH_NAM_DEVICE_INFO__info, LINE( "" ) );
-        test( tsch_schema_name_n( &devinfo_schema, "schrow" ) == TSCH_NAM_DEVICE_INFO__info_schrow, LINE( "" ) );
+        test( tsch_schema_name_n( &devinfo_schema, "schrow" ) == TSCH_NAM_DEVICE_INFO__info_schbin_schrow, LINE( "" ) );
         test( tsch_schema_name_n( &devinfo_schema, "version" ) == TSCH_NAM_DEVICE_INFO__info_version, LINE( "" ) );
         test( tsch_schema_name_n( &devinfo_schema, "missing" ) == 0, LINE( "" ) );
         test( tsch_schema_name_n( &devinfo_schema, "sch" ) == 0, LINE( "" ) );
@@ -248,7 +248,7 @@ bool test_flater( void )
         test( tsch_flater_tag_n(&fc) == TSCH_NAM_DEVICE_INFO__info_msglen, LINE( "" ) );
         test( tsch_flater_tag_n(&fl) == TSCH_NAM_DEVICE_INFO__info, LINE( "" ) );
         tsch_flater_next( &fc );
-        test( tsch_flater_tag_n(&fc) == TSCH_NAM_DEVICE_INFO__info_serial, LINE( "" ) );
+        test( tsch_flater_tag_n(&fc) == TSCH_NAM_DEVICE_INFO__info_slice, LINE( "" ) );
         tsch_flater_next( &fc );
         test( tsch_flater_tag_n(&fc) == TSCH_NAM_DEVICE_INFO_, LINE( "" ) );
         tsch_flater_next( &fc );
@@ -265,7 +265,7 @@ bool test_flater( void )
         tsch_flater_t initial_fc = fc;
         tsch_flater_t found;
         test(
-            tsch_flater_tag_n(tsch_flater_go_to(&found, &fc, TSCH_NAM_DEVICE_INFO__info_serial)) == TSCH_NAM_DEVICE_INFO__info_serial,
+            tsch_flater_tag_n(tsch_flater_go_to(&found, &fc, TSCH_NAM_DEVICE_INFO__info_slice)) == TSCH_NAM_DEVICE_INFO__info_slice,
             LINE( "" ) );
         test( memcmp( &fc, &initial_fc, sizeof(fc) ) == 0, LINE( "initial position must remain unchanged" ) );
         test( tsch_flater_tag_n(tsch_flater_go_to(&found, &fc, TSCH_NAM_DEVICE_INFO__info_msglen)) ==
@@ -275,10 +275,10 @@ bool test_flater( void )
         test( tsch_flater_enter_scope( &fc, &fl ), LINE( "" ) );
         test( tsch_flater_tag_n(
             tsch_flater_next( tsch_flater_go_to( &found, &fc, TSCH_NAM_DEVICE_INFO__info_msglen))
-        ) == TSCH_NAM_DEVICE_INFO__info_serial, LINE( "" ) );
+        ) == TSCH_NAM_DEVICE_INFO__info_slice, LINE( "" ) );
         test(
             tsch_flater_tag_n( tsch_flater_go_to( &found, &fc,
-                TSCH_NAM_DEVICE_INFO__info_serial,
+                TSCH_NAM_DEVICE_INFO__info_slice,
                 TSCH_NAM_DEVICE_INFO__info_slice_data)) == TSCH_NAM_DEVICE_INFO__info_slice_data,
             LINE( "" ) );
 
@@ -298,7 +298,7 @@ bool test_flater( void )
         test( tsch_flater_read( &fc, &u32, TSCH_NAM_DEVICE_INFO__info_msglen ) == 4, LINE( "" ) );
         test( u32 == 100, LINE( "" ) );
         tsch_flater_t serial_flat;
-        tsch_flater_go_to( &serial_flat, &fc, TSCH_NAM_DEVICE_INFO__info_serial );
+        tsch_flater_go_to( &serial_flat, &fc, TSCH_NAM_DEVICE_INFO__info_slice );
         test( tsch_flater_read( &serial_flat, &u32, TSCH_NAM_DEVICE_INFO__info_slice_orig) == 4, LINE( "" ) );
         test( u32 == 0, LINE( "" ) );
         stringblob.buf[0] = 0;
@@ -307,13 +307,13 @@ bool test_flater( void )
 
         printf( "   -- Testing read with scoped name index argument \n" );
         uint8_t u8 = 4;
-        test( tsch_flater_read( &fl, &u8, TSCH_NAM_DEVICE_INFO__info_serial, TSCH_NAM_DEVICE_INFO__info_slice_orig) == 1,
+        test( tsch_flater_read( &fl, &u8, TSCH_NAM_DEVICE_INFO__info_slice, TSCH_NAM_DEVICE_INFO__info_slice_orig) == 1,
             LINE( "" ) );
         test( u8 == 0, LINE( "" ) );
         test( tsch_flater_read( &fl, &u8, TSCH_NAM_DEVICE_INFO__info_msglen ) == 1, LINE( "" ) );
         test( u8 == 100, LINE( "" ) );
         stringblob.buf[0] = 0;
-        test( tsch_flater_read( &fl, &stringblob, TSCH_NAM_DEVICE_INFO__info_serial, TSCH_NAM_DEVICE_INFO__info_slice_data) == 11,
+        test( tsch_flater_read( &fl, &stringblob, TSCH_NAM_DEVICE_INFO__info_slice, TSCH_NAM_DEVICE_INFO__info_slice_data) == 11,
             LINE( "" ) );
         STRCOMP( stringblob.buf, "thisisablob", LINE("") );
 
@@ -497,7 +497,7 @@ bool test_flater( void )
         {
             uint8_t mslen = 140;
             ok = ok && (tsch_flater_write( sfl, TSCH_NAM_DEVICE_INFO__info_msglen, &mslen ) > 0);
-            ok = ok && TSCH_FLATER_WRITE_SCOPE( sfl, TSCH_NAM_DEVICE_INFO__info_schurl )
+            ok = ok && TSCH_FLATER_WRITE_SCOPE( sfl, TSCH_NAM_DEVICE_INFO__info_slice )
             {
                 uint8_t orig = 10;
                 ok = ok && (tsch_flater_write( sfl, TSCH_NAM_DEVICE_INFO__info_slice_orig, &orig ) > 0);
@@ -512,10 +512,10 @@ bool test_flater( void )
         test( tsch_flater_tag_n(&fl) == TSCH_NAM_DEVICE_INFO__info, LINE( "" ) );
         test( tsch_flater_read(&fl, &u8, TSCH_NAM_DEVICE_INFO__info_msglen) == 1, LINE(""));
         test( u8 == 140, LINE(""));
-        test( tsch_flater_read(&fl, &u8, TSCH_NAM_DEVICE_INFO__info_schurl, TSCH_NAM_DEVICE_INFO__info_slice_orig) == 1, LINE(""));
+        test( tsch_flater_read(&fl, &u8, TSCH_NAM_DEVICE_INFO__info_slice, TSCH_NAM_DEVICE_INFO__info_slice_orig) == 1, LINE(""));
         test( u8 == 10, LINE(""));
         memset( stringblob.buf, 2, stringblob.len );
-        test( tsch_flater_read(&fl, &stringblob, TSCH_NAM_DEVICE_INFO__info_schurl, TSCH_NAM_DEVICE_INFO__info_slice_data) == 20, LINE(""));
+        test( tsch_flater_read(&fl, &stringblob, TSCH_NAM_DEVICE_INFO__info_slice, TSCH_NAM_DEVICE_INFO__info_slice_data) == 20, LINE(""));
         STRCOMP( stringblob.buf, "http://www.tauria.ee", LINE("") );
         test( stringblob.buf[20] == 0, LINE(""));
         test( tsch_flater_tag_n( tsch_flater_next( &fl )) == TSCH_NAM_DEVICE_INFO_, LINE(""));
