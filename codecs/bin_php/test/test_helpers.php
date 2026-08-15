@@ -39,6 +39,26 @@ function bincomp(string $b1, string $b2, string $message = "binaries do not matc
     step(true, $message ." on line " . $dbg[0]["line"], false );
 }
 
+/** Convert a visually inspectable hexadecimal string into binary bytes. */
+function blob_from_hex(string $hex): string
+{
+    $hex = preg_replace('/\s+/', '', $hex);
+    if (($hex === null) || ((strlen($hex) % 2) !== 0) || ! ctype_xdigit($hex)) {
+        throw new \InvalidArgumentException('Hexadecimal input must contain complete byte pairs');
+    }
+    $blob = hex2bin($hex);
+    if ($blob === false) {
+        throw new \InvalidArgumentException('Invalid hexadecimal input');
+    }
+    return $blob;
+}
+
+/** Convert binary bytes into a lowercase hexadecimal string for visual inspection. */
+function hex_from_blob(string $blob): string
+{
+    return bin2hex($blob);
+}
+
 function summary()
 {
     global $count_tests, $count_errors;

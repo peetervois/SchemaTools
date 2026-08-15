@@ -18,6 +18,9 @@ $data = array(
 );
 
 $message = encode_message($schema, $data, 128);
+$expected = test\blob_from_hex('03 058c01 0a06646576696365 23 0900 0603616263 00 27 07 1d01 0a04696e666f 00 00 00 00');
+test\step($message === $expected, 'encoded message matches manually written binary blob');
+test\step(test\hex_from_blob($expected) === '03058c010a0664657669636523090006036162630027071d010a04696e666f00000000', 'binary blob hexadecimal representation');
 $decoded = decode_message($schema, $message);
 test\step($decoded === $data, 'complete message encode/decode round trip');
 test\step(substr($message, -1) === "\0", 'encoded message ends with root TE');
