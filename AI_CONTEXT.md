@@ -187,6 +187,20 @@ low-footprint C behavior and keeping the generated/handwritten documentation ali
   `codecs/bin_php` when generated autoload metadata is needed.
 - Remaining PHP work should be driven by newly introduced FIXME/TODO comments and by
   parity gaps found while comparing the PHP and C simple-TLV test cases.
+- Added `codecs/bin_php/src/decoder.php` with `decode_message($schema, $message)` and
+  `codecs/bin_php/src/encoder.php` with complementary `encode_message($schema, $data,
+  $capacity)`. Both recursively use flaterators; the encoder keeps collection TE
+  markers while appending sibling scopes and returns output trimmed through root TE.
+- Complete-message conversion maps collections to associative arrays, variadics to
+  ordered arrays, flags to names/booleans, and primitive schema values to PHP native
+  values. `test_codec_conversion.php` covers nested collection/variadic round trips and
+  compares the encoded bytes with a manually written binary blob.
+- `test_helpers.php` now provides `blob_from_hex()` and `hex_from_blob()`. Hex input may
+  contain whitespace between complete TLV items, but the visual test notation keeps
+  each TF/TV/TLV item and blob payload contiguous with no spaces inside an item.
+- PHP conversion tests currently pass 4/4, alongside 46/46 raw iterator and 12/12
+  flaterator tests. The converter helpers are under `codecs/bin_php/src/`, not the
+  package root.
 
 ## Handoff-file instruction
 
