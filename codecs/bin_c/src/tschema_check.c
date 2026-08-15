@@ -299,24 +299,29 @@ tsch_flater_t* tsch_flater_next( tsch_flater_t *flat )
         }
     }
     // now if we iterate with binary message too, the approach is different
-    else if( !tsch_iter_next( &flat->iter ) )
-    {
-        flat->idx = 0;
-        tsch_flatrow_decode( &flat->row, flat->idx );
-    }
     else
     {
-        // start search from the beginning of the scope of schema
-        tsch_flatrow_decode( &flat->row, flat->scope );
-        flat->idx = flat->row.sub;
-        tsch_flatrow_decode( &flat->row, flat->idx );
-
-        while( (flat->idx > 0) && (flat->idx != TSCH_NOTHING) && (flat->iter.tag != flat->row.item) )
+        do
         {
-            flat->idx = flat->row.next;
+            if( !tsch_iter_next( &flat->iter ) )
+            {
+                flat->idx = 0;
+                tsch_flatrow_decode( &flat->row, flat->idx );
+                break;
+            }
+
+            // start search from the beginning of the scope of schema
+            tsch_flatrow_decode( &flat->row, flat->scope );
+            flat->idx = flat->row.sub;
             tsch_flatrow_decode( &flat->row, flat->idx );
+
+            while( (flat->idx > 0) && (flat->idx != TSCH_NOTHING) && (flat->iter.tag != flat->row.item) )
+            {
+                flat->idx = flat->row.next;
+                tsch_flatrow_decode( &flat->row, flat->idx );
+            }
         }
-        // if the schemaitem was not found in the scope, then pidx is 0
+        while( TSCH_FLATER_PERMISSIVE && flat->idx == 0 );
     }
     return flat;
 }

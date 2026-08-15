@@ -35,6 +35,21 @@
 #include "tschema_codec.h"
 
 /**
+ * Schema matching mode for the flaterator.
+ *
+ * The deployed default skips well-formed message items that are not present in
+ * the schema. Define this as 0 at compile time to stop iteration on an unknown
+ * item for application and protocol validation builds.
+ */
+#ifndef TSCH_FLATER_PERMISSIVE
+#define TSCH_FLATER_PERMISSIVE 1
+#endif
+
+#if TSCH_FLATER_PERMISSIVE != 0 && TSCH_FLATER_PERMISSIVE != 1
+#error "TSCH_FLATER_PERMISSIVE must be 0 or 1"
+#endif
+
+/**
  * Enumeration of the TLV primitives
  */
 typedef enum
@@ -288,8 +303,13 @@ tsch_flater_t* tsch_flater_reset( tsch_flater_t *flat );
     tsch_flater_go_to_donotuse( (flat), ##__VA_ARGS__, 0 ); })
 
 /**
- * Advance the iterator to next element on message. Stays to the same scope
- * and jubps over subscopes.
+ * Advance the iterator to the next schema-described message element. It stays
+ * in the same scope and jumps over subscopes.
+ *
+ * With TSCH_FLATER_PERMISSIVE set to 1, well-formed items absent from the
+ * current schema scope are skipped. With it set to 0, iteration stops on the
+ * first unknown item with flat->idx set to 0 while the low-level iterator
+ * remains positioned on that item.
  *
  * @param flat : tsch_flater_t* -the flaterator to advance.
  * @return tsch_flater_t* - the same object as argument.

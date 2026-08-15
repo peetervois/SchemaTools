@@ -83,6 +83,24 @@ bool test_flater( void )
         };
         test( tsch_schema_name_n( &malformed_schema, "b" ) == 0, LINE( "" ) );
 
+        printf( "   -- Testing unknown schema items \n" );
+        uint8_t unknown_items[] = {
+            0xfc, 0x01, 0xf9, 0x01, 0x07, 0xf6, 0x01, 0x01, 0xaa,
+            0xf3, 0x01, 0x04, 0x00,
+            0x03, 0x05, 0x01, 0x00, 0x00
+        };
+        tsch_blob_t unknown_message = { .buf = unknown_items, .len = sizeof(unknown_items) };
+        tsch_flater_t unknown_flat;
+        test( tsch_flater_init( &unknown_flat, &devinfo_schema, unknown_message ), LINE( "" ) );
+        tsch_flater_next( &unknown_flat );
+#if TSCH_FLATER_PERMISSIVE
+        test( unknown_flat.idx != 0 && tsch_flater_tag_n( &unknown_flat ) == TSCH_NAM_DEVICE_INFO__info, LINE( "" ) );
+        test( unknown_flat.iter.tag == 0 && unknown_flat.iter.lc == 3, LINE( "" ) );
+#else
+        test( unknown_flat.idx == 0, LINE( "strict mode must stop on an unknown item" ) );
+        test( unknown_flat.iter.tag == 63 && unknown_flat.iter.lc == 0, LINE( "strict mode stopped at the wrong item" ) );
+#endif
+
         tsch_flater_init( &fl, &devinfo_schema, msg );
 
         tsch_flater_next( &fl );
