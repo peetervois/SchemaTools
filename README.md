@@ -31,7 +31,7 @@ SchemaTools contains set of utils to work with schema:
 [!] Flat tree compiler,
 [!] Flat tree export for C,
 [!] Flat tree export for PHP,
-[ ] Flat tree export for javascript
+[!] Flat tree export for javascript
 
 [!] Python dict validator in Python3
 [ ] Binary codec for Python3
@@ -44,8 +44,8 @@ SchemaTools contains set of utils to work with schema:
 [ ] Binary <-> object converter for PHP
 [!] Binary validator for PHP
 
-[ ] Binary codec for javascript
-[ ] Binary <-> JSON for javascript
+[!] Binary codec for javascript
+[!] Binary <-> JSON for javascript
 [ ] JSON validator in javascript
 ```
  
@@ -59,7 +59,8 @@ SchemaTools contains set of utils to work with schema:
  
  ``` shell
  $ ./schemacheck.py -h
-usage: schemacheck.py [-h] [--php] [--C {full,no-desc,no-name,off}]
+usage: schemacheck.py [-h] [--php] [--json] [--json-no-desc]
+                      [--C {full,no-desc,no-name,off}]
                       [--out-path OUT_PATH] fname
 
 Validate and process Tauria's schema files.
@@ -70,10 +71,17 @@ positional arguments:
 options:
   -h, --help            show this help message and exit
   --php                 produce a PHP flat tree
+  --json                produce a JSON flat tree
+  --json-no-desc        omit descriptions from JSON output
   --C {full,no-desc,no-name,off}
                         produce a C flat tree; optionally omit descriptions or names
   --out-path OUT_PATH   directory in which generated files are written
- ```
+```
+
+The `--json` output is named `tschema_<schema-name>_schema.json` and uses the same
+flat-tree row fields as generated PHP schemas. It is intended for language-neutral
+codecs such as the JavaScript codec. Descriptions are included by default and can be
+omitted with `--json-no-desc`.
  
  Currently the **schemacheck.py** does parse the file and build schema tree into memory. 
  At the same time it does check the consistency of the schema against the basic principles of the schema.

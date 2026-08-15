@@ -202,10 +202,10 @@ low-footprint C behavior and keeping the generated/handwritten documentation ali
   flaterator tests. The converter helpers are under `codecs/bin_php/src/`, not the
   package root.
 
-## JavaScript codec task status
+## JavaScript codec status
 
-- The implementation specification is recorded in `codecs/bin_js/AI_TASK.md`; no
-  clarification questions remain before implementation.
+- The implementation specification is recorded in `codecs/bin_js/AI_TASK.md`; its
+  clarification questions are settled.
 - JavaScript sources belong in `codecs/bin_js/src/`, tests in `codecs/bin_js/test/`,
   and tests run under Node.js. The same source must also work when included directly
   in a browser with a global `window.TschCodec` API; CommonJS `require`/`module.exports`
@@ -224,8 +224,16 @@ low-footprint C behavior and keeping the generated/handwritten documentation ali
   conversions return `null`, invalid blob bytes are rejected, and missing root TE is
   accepted only when the input ends at the message boundary. Non-canonical VLUINTs are
   accepted.
-- Remaining JS work: implement the schema JSON export, codec sources, README, sample
-  schemas/JSON, and the Node/browser-compatible test runner described in `AI_TASK.md`.
+- Implemented `schemacheck.py --json` and `--json-no-desc`, producing
+  `tschema_<schema>_schema.json` with PHP-compatible flat-tree rows.
+- Implemented `codecs/bin_js/src/codec.js` with strict simple-TLV decode/encode,
+  exact safe-number checks, collection/variadic mapping, unknown-item warnings,
+  root-TE boundary handling, and CommonJS plus direct-browser exports.
+- Added `codecs/bin_js/test/test_codec.js`, generated device-info JSON, and
+  `codecs/bin_js/test/run_tests.sh`; the JavaScript test run passes 8 checks.
+- Added `codecs/bin_js/README.md` documenting schema generation, JSON mappings, API,
+  browser use, and validation behavior. Remaining JS work is broader parity testing
+  against C/PHP edge cases and review of the generated JSON layout.
 
 ## Handoff-file instruction
 

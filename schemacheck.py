@@ -33,6 +33,7 @@
 
 import posixpath
 import argparse
+import json
 import sys
 from builtins import isinstance
 import os
@@ -665,6 +666,23 @@ class SchemaFactory:
         rv += "\n  );\n}\n"
         
         return rv
+
+    def produce_json_flattree(self, descriptions : bool = True) -> str:
+        """Produce the flat-tree schema as JSON for language-neutral codecs."""
+        tree = self.generate_flat_tree()
+        rows = []
+        for row in tree:
+            item = {
+                "item": row["item"],
+                "name": row["name"],
+                "type": row["type"],
+                "sub": row["sub"],
+                "next": row["next"]
+            }
+            if descriptions:
+                item["desc"] = row["desc"]
+            rows.append(item)
+        return json.dumps(rows, ensure_ascii=False, indent=2) + "\n"
     
     def vluint_len(self, val : int) -> int:
         """
@@ -988,6 +1006,8 @@ class SchemaFactory:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='Validate and process Tauria\'s schema files.')
     parser.add_argument('--php', action="store_true", help="Wether to print out PHP flat tree.")
+    parser.add_argument('--json', action="store_true", help="Produce a JSON flat tree.")
+    parser.add_argument('--json-no-desc', action="store_true", help="Omit descriptions from JSON output.")
     parser.add_argument('--C', choices=['full','no-desc','no-name','off'], default='off', 
                         help="Wether to print out C flat tree."
                         + " Option 'full' does produce full flat tree data."
@@ -1004,7 +1024,7 @@ if __name__ == "__main__":
     
     if args.out_path:
         cwd = os.getcwd()
-        od = cwd +"/"+ args.out_path
+        od = args.out_path if os.path.isabs(args.out_path) else cwd + "/" + args.out_path
         print(" Outputing files to "+ od )
     
     if args.php :
@@ -1024,6 +1044,20 @@ if __name__ == "__main__":
                 f.write(info)
                 f.close()
                 print( "wrote "+ phpfile )
+    elif args.json :
+        print("/*\n  messages while parsing the schema:\n")
+        factory.loadfile( args.fname[0] )
+        output = factory.produce_json_flattree(not args.json_no_desc)
+        print("*/")
+        if not args.out_path:
+            print(output)
+        else:
+            odir = os.path.abspath(args.out_path)
+            os.makedirs(odir, exist_ok=True)
+            jsonfile = os.path.join(odir, "tschema_" + factory._schema_name + "_schema.json")
+            with open(jsonfile, 'w', encoding='utf-8') as f:
+                f.write(output)
+            print("wrote " + jsonfile)
     elif args.C != 'off' :
         print("/*\n  messages while parsing the schema:\n")
         factory.loadfile( args.fname[0] )
