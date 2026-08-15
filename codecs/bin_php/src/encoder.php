@@ -1,20 +1,9 @@
 <?php
 
-require_once __DIR__ . '/src/Iterator.php';
-require_once __DIR__ . '/src/Flaterator.php';
+require_once __DIR__ . '/Iterator.php';
+require_once __DIR__ . '/Flaterator.php';
 
-/**
- * Encode a PHP message structure using a generated flat schema.
- *
- * The root accepts either the ordered list returned by decode_message() or an
- * associative collection of named root items. Collections use associative arrays;
- * variadics use ordered arrays containing flag names or one-entry named arrays.
- *
- * @param array $schema generated flat-tree schema
- * @param array $data PHP message structure
- * @param int $capacity output buffer capacity in bytes
- * @return string binary simple-TLV message
- */
+/** Encode a PHP message structure using a generated flat schema. */
 function encode_message(array &$schema, array $data, int $capacity = 4096): string
 {
     if ($capacity <= 0) {
@@ -105,20 +94,25 @@ function encode_message_named(\Tauria\Schematools\Iterator $iter, \Tauria\Schema
     }
 }
 
-/**
- * Keep a closed child TE when the parent still has more items to append. The current
- * Iterator API leaves the cursor on TE; move its write cursor just beyond that marker.
- */
+/** Keep a closed child TE when the parent still has more items to append. */
 function encoder_continue_after_end(\Tauria\Schematools\Iterator $iter): void
 {
-    $properties = array('p_idx', 'p_val', 'p_tag', 'p_lc', 'p_vlen', 'p_writable');
     $reflection = new \ReflectionClass(\Tauria\Schematools\Iterator::class);
     $next = $reflection->getProperty('p_next');
     $next->setAccessible(true);
     $position = $next->getValue($iter);
-    foreach ($properties as $name) {
+    foreach (array('p_idx', 'p_val') as $name) {
         $property = $reflection->getProperty($name);
         $property->setAccessible(true);
-        $property->setValue($iter, $name === 'p_tag' ? 0 : (($name === 'p_lc' || $name === 'p_vlen') ? 0 : (($name === 'p_writable') ? true : $position)));
+        $property->setValue($iter, $position);
     }
+    foreach (array('p_tag', 'p_lc', 'p_vlen') as $name) {
+        $property = $reflection->getProperty($name);
+        $property->setAccessible(true);
+        $property->setValue($iter, 0);
+    }
+    $writable = $reflection->getProperty('p_writable');
+    $writable->setAccessible(true);
+    $writable->setValue($iter, true);
 }
+

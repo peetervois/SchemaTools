@@ -1,7 +1,7 @@
 <?php
 
-require_once __DIR__ . '/../encoder.php';
-require_once __DIR__ . '/../decoder.php';
+require_once __DIR__ . '/../src/encoder.php';
+require_once __DIR__ . '/../src/decoder.php';
 require_once __DIR__ . '/tschema_device_info_schema.php';
 require_once __DIR__ . '/test_helpers.php';
 

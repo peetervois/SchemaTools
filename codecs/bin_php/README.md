@@ -128,13 +128,13 @@ the binary TLV representation.
 
 ## Complete message conversion
 
-The standalone `decoder.php` and `encoder.php` helpers convert a complete message using
+The standalone `src/decoder.php` and `src/encoder.php` helpers convert a complete message using
 the generated schema and cloned flaterators. They recursively visit nested scopes while
 keeping the raw TLV iterator internal:
 
 ```php
-require_once __DIR__ . '/decoder.php';
-require_once __DIR__ . '/encoder.php';
+require_once __DIR__ . '/src/decoder.php';
+require_once __DIR__ . '/src/encoder.php';
 
 $data = decode_message($schema, $message);
 $message = encode_message($schema, $data, 4096);

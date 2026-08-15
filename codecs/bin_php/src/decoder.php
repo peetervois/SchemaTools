@@ -1,19 +1,9 @@
 <?php
 
-require_once __DIR__ . '/src/Iterator.php';
-require_once __DIR__ . '/src/Flaterator.php';
+require_once __DIR__ . '/Iterator.php';
+require_once __DIR__ . '/Flaterator.php';
 
-/**
- * Decode a complete simple-TLV message into PHP values described by a flat schema.
- *
- * The anonymous root message is returned as an ordered PHP list. Collection members
- * are associative entries; variadic members are ordered entries, with primitive
- * values wrapped as one-entry associative arrays and flags represented by names.
- *
- * @param array $schema generated flat-tree schema
- * @param string $message binary simple-TLV message
- * @return array
- */
+/** Decode a complete simple-TLV message into PHP values described by a flat schema. */
 function decode_message(array &$schema, string &$message): array
 {
     $flat = new \Tauria\Schematools\Flaterator($schema, $message);
@@ -57,3 +47,4 @@ function decode_message_item(\Tauria\Schematools\Flaterator $flat, array $row)
     }
     return $value;
 }
+
