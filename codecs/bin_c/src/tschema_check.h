@@ -137,13 +137,18 @@ tsch_size_t tsch_schema_name_n( tsch_schema_t *schema, char *name_x );
 
 /**
  * Copy a string starting from index name_n in the strings blob to memory field
- * pointed by name_s with name_n available free space. In any case the retrieved with 0 ending.
+ * pointed by name_x with name_len available bytes. The destination is always
+ * zero-terminated when name_x is non-null and name_len is nonzero.
  *
  * The name_n shall point to the correct index, i.e. to the beginning of the string, but
  * if it is not then the remainder of the string will be copied and total remainder available
  * is placed in return value.
  *
- * @param strings : tsch_blob_t* - pointer to the blob containing array of strings.
+ * The source string must be zero-terminated within the blob. An unterminated
+ * source, invalid offset, or invalid argument is rejected without reading past
+ * the blob boundary.
+ *
+ * @param strings : const tsch_blob_t* - pointer to the blob containing array of strings.
  * @param name_x : char* - pointer to memory where to store the name string.
  * @param name_len : size_t - amount of memory available for the name string.
  * @param name_n : size_t - the index in name.
@@ -152,7 +157,7 @@ tsch_size_t tsch_schema_name_n( tsch_schema_t *schema, char *name_x );
  * @see TSCH_SCHEMA_STR_NAME
  * @see TSCH_SCHEMA_STR_DESC
  */
-tsch_size_t tsch_schema_str( tsch_blob_t *strings, char *name_x, tsch_size_t name_len, tsch_size_t name_n );
+tsch_size_t tsch_schema_str( const tsch_blob_t *strings, char *name_x, tsch_size_t name_len, tsch_size_t name_n );
 
 /**
  * Copy a name string to memory array nam_x that does have name index nam_n fromt schema sch.

@@ -83,6 +83,42 @@ bool test_flater( void )
         };
         test( tsch_schema_name_n( &malformed_schema, "b" ) == 0, LINE( "" ) );
 
+        printf( "   -- Testing bounded schema string copy \n" );
+        uint8_t schema_strings_data[] = { 'a', 'l', 'p', 'h', 'a', 0, 'x' };
+        tsch_blob_t schema_strings = {
+            .buf = schema_strings_data,
+            .len = sizeof(schema_strings_data)
+        };
+        char copied_name[8];
+        test( tsch_schema_str( &schema_strings, copied_name, sizeof(copied_name), 0 ) == 5, LINE( "" ) );
+        test( strcmp( copied_name, "alpha" ) == 0, LINE( "" ) );
+
+        struct {
+            char name[4];
+            uint8_t guard;
+        } short_copy = { .guard = 0xa5 };
+        test( tsch_schema_str( &schema_strings, short_copy.name, sizeof(short_copy.name), 0 ) == 5, LINE( "" ) );
+        test( strcmp( short_copy.name, "alp" ) == 0, LINE( "" ) );
+        test( short_copy.guard == 0xa5, LINE( "schema string copy exceeded destination" ) );
+        test( schema_strings_data[3] == 'h', LINE( "schema string storage was modified" ) );
+
+        copied_name[0] = 'x';
+        test( tsch_schema_str( &schema_strings, copied_name, sizeof(copied_name), schema_strings.len ) == 0,
+            LINE( "invalid schema string offset must fail" ) );
+        test( copied_name[0] == 0, LINE( "failed schema string copy must clear destination" ) );
+        copied_name[0] = 'x';
+        test( tsch_schema_str( &schema_strings, copied_name, sizeof(copied_name), 6 ) == 0,
+            LINE( "unterminated schema string must fail" ) );
+        test( copied_name[0] == 0, LINE( "unterminated schema string must clear destination" ) );
+
+        char zero_length_destination = 'x';
+        test( tsch_schema_str( &schema_strings, &zero_length_destination, 0, 0 ) == 0, LINE( "" ) );
+        test( zero_length_destination == 'x', LINE( "zero-length destination was modified" ) );
+        copied_name[0] = 'x';
+        test( tsch_schema_str( NULL, copied_name, sizeof(copied_name), 0 ) == 0, LINE( "" ) );
+        test( copied_name[0] == 0, LINE( "invalid source must clear destination" ) );
+        test( tsch_schema_str( &schema_strings, NULL, sizeof(copied_name), 0 ) == 0, LINE( "" ) );
+
         printf( "   -- Testing unknown schema items \n" );
         uint8_t unknown_items[] = {
             0xfc, 0x01, 0xf9, 0x01, 0x07, 0xf6, 0x01, 0x01, 0xaa,

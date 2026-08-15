@@ -103,17 +103,24 @@ tsch_size_t tsch_schema_name_n( tsch_schema_t *schema, char *name_x )
     return 0;
 }
 
-tsch_size_t tsch_schema_str( tsch_blob_t *strings, char *name_x, tsch_size_t name_len, tsch_size_t name_n )
+tsch_size_t tsch_schema_str( const tsch_blob_t *strings, char *name_x, tsch_size_t name_len, tsch_size_t name_n )
 {
-    tsch_size_t rv = 0;
+    if( name_x == NULL || name_len == 0 ) return 0;
+
     name_x[0] = 0;
-    if( name_n < strings->len )
-    {
-        strncpy( name_x, (char*)&strings->buf[name_n], name_len );
-        strings->buf[name_len - 1] = 0;
-        rv = strlen( (char*)&strings->buf[name_n] );
-    }
-    return rv;
+    if( strings == NULL || strings->buf == NULL ) return 0;
+    if( name_n >= strings->len ) return 0;
+
+    const uint8_t *source = &strings->buf[name_n];
+    tsch_size_t available = strings->len - name_n;
+    const uint8_t *terminator = memchr( source, 0, available );
+    if( terminator == NULL ) return 0;
+
+    tsch_size_t source_len = terminator - source;
+    tsch_size_t copy_len = source_len < name_len - 1 ? source_len : name_len - 1;
+    memcpy( name_x, source, copy_len );
+    name_x[copy_len] = 0;
+    return source_len;
 }
 
 bool tsch_flatrow_init( tsch_flatrow_t *row, tsch_schema_t *schema )
