@@ -1,0 +1,325 @@
+"""Dependency-free Python 3 codec for the lean simple-TLV format."""
+
+from __future__ import annotations
+
+import math
+import struct
+import sys
+from dataclasses import dataclass
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+
+
+def _warn(message: str) -> None:
+    print(f"TschCodec: {message}", file=sys.stderr)
+
+
+def _type_name(value: str) -> str:
+    return value.split("-", 1)[0].upper() if isinstance(value, str) else ""
+
+
+def _rows(schema: Any) -> Optional[Sequence[Mapping[str, Any]]]:
+    if isinstance(schema, (list, tuple)):
+        return schema
+    if isinstance(schema, Mapping) and isinstance(schema.get("schema"), list):
+        return schema["schema"]
+    return None
+
+
+@dataclass(frozen=True)
+class _Item:
+    tag: int
+    lc: int
+    payload: bytes = b""
+    children: Optional[List["_Item"]] = None
+
+
+class _Codec:
+    def __init__(self, schema: Any):
+        source = _rows(schema)
+        if not source:
+            raise ValueError("invalid schema")
+        self.rows = list(source)
+        for row in self.rows:
+            if not isinstance(row, Mapping):
+                raise ValueError("invalid schema row")
+            if not isinstance(row.get("item"), int) or row["item"] < 0:
+                raise ValueError("invalid schema item")
+            if not isinstance(row.get("name"), str) or not isinstance(row.get("type"), str):
+                raise ValueError("invalid schema row name or type")
+            if not isinstance(row.get("sub"), int) or not isinstance(row.get("next"), int):
+                raise ValueError("invalid schema links")
+        self.scopes: Dict[int, Dict[int, Mapping[str, Any]]] = {}
+        for index, row in enumerate(self.rows):
+            scope = 0 if index == 0 else row["sub"]
+            if index != 0 and row["sub"] <= 0:
+                continue
+            start = row["sub"]
+            members: Dict[int, Mapping[str, Any]] = {}
+            seen = set()
+            while start > 0:
+                if start >= len(self.rows) or start in seen:
+                    raise ValueError("invalid or cyclic schema links")
+                seen.add(start)
+                member = self.rows[start]
+                if member["item"] in members:
+                    raise ValueError("duplicate schema tag in scope")
+                members[member["item"]] = member
+                start = member["next"]
+            self.scopes[scope] = members
+        if 0 not in self.scopes:
+            raise ValueError("schema has no root scope")
+
+    @staticmethod
+    def read_vlu(data: bytes, pos: int = 0) -> Optional[Tuple[int, int]]:
+        value = 0
+        shift = 0
+        while pos < len(data):
+            byte = data[pos]
+            pos += 1
+            value |= (byte & 0x7F) << shift
+            if not (byte & 0x80):
+                return value, pos
+            shift += 7
+            if shift > 4096:
+                return None
+        return None
+
+    @staticmethod
+    def write_vlu(value: int) -> bytes:
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            raise ValueError("VLUINT requires a non-negative integer")
+        output = bytearray()
+        while value >= 0x80:
+            output.append((value & 0x7F) | 0x80)
+            value >>= 7
+        output.append(value)
+        return bytes(output)
+
+    @classmethod
+    def read_sint(cls, payload: bytes) -> Optional[int]:
+        if not payload:
+            return None
+        value = 0
+        shift = 0
+        for byte in payload:
+            value |= (byte & 0x7F) << shift
+            shift += 7
+        if payload[-1] & 0x40:
+            value -= 1 << shift
+        return value
+
+    @classmethod
+    def write_sint(cls, value: int) -> bytes:
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise ValueError("SINT requires an integer")
+        output = bytearray()
+        more = True
+        while more:
+            byte = value & 0x7F
+            value >>= 7
+            more = not ((value == 0 and not (byte & 0x40)) or (value == -1 and (byte & 0x40)))
+            if more:
+                byte |= 0x80
+            output.append(byte)
+        return bytes(output)
+
+    @classmethod
+    def parse_item(cls, data: bytes, pos: int) -> Optional[Tuple[_Item, int]]:
+        header = cls.read_vlu(data, pos)
+        if header is None:
+            return None
+        encoded, pos = header
+        if encoded == 0:
+            return _Item(0, 4), pos
+        tag, lc = encoded >> 2, encoded & 3
+        if lc == 3:
+            return _Item(tag, lc, children=[]), pos
+        if lc == 0:
+            return _Item(tag, lc), pos
+        if lc == 1:
+            start = pos
+            while pos < len(data):
+                byte = data[pos]
+                pos += 1
+                if not (byte & 0x80):
+                    break
+            if pos == start or data[pos - 1] & 0x80:
+                return None
+            return _Item(tag, lc, data[start:pos]), pos
+        length = cls.read_vlu(data, pos)
+        if length is None:
+            return None
+        size, pos = length
+        end = pos + size
+        if end > len(data):
+            return None
+        return _Item(tag, lc, data[pos:end]), end
+
+    @classmethod
+    def parse_scope(cls, data: bytes, pos: int, nested: bool) -> Optional[Tuple[List[_Item], int, bool]]:
+        items: List[_Item] = []
+        while pos < len(data):
+            parsed = cls.parse_item(data, pos)
+            if parsed is None:
+                return None
+            item, pos = parsed
+            if item.lc == 4:
+                return items, pos, True
+            if item.lc == 3:
+                child = cls.parse_scope(data, pos, True)
+                if child is None or not child[2]:
+                    return None
+                item = _Item(item.tag, item.lc, children=child[0])
+                pos = child[1]
+            items.append(item)
+        return None if nested else (items, pos, False)
+
+    def primitive_decode(self, row: Mapping[str, Any], item: _Item) -> Any:
+        kind = _type_name(row["type"])
+        if kind == "FLAG":
+            return True if item.lc == 0 else None
+        if kind in ("BOOL", "UINT", "SINT") and item.lc != 1:
+            return None
+        if kind in ("FLOAT", "UTF8", "BLOB") and item.lc != 2:
+            return None
+        if kind == "BOOL":
+            value = self.read_vlu(item.payload)
+            return None if value is None or value[1] != len(item.payload) or value[0] not in (0, 1) else bool(value[0])
+        if kind == "UINT":
+            value = self.read_vlu(item.payload)
+            return None if value is None or value[1] != len(item.payload) else value[0]
+        if kind == "SINT":
+            return self.read_sint(item.payload)
+        if kind == "FLOAT":
+            if len(item.payload) not in (4, 8):
+                return None
+            value = struct.unpack("<f" if len(item.payload) == 4 else "<d", item.payload)[0]
+            return value if math.isfinite(value) else None
+        if kind == "UTF8":
+            return item.payload.decode("utf-8", errors="replace")
+        if kind == "BLOB":
+            return bytes(item.payload)
+        return None
+
+    def decode_scope(self, scope: int, items: Iterable[_Item], variadic: bool) -> Optional[Any]:
+        result: Any = [] if variadic else {}
+        seen = set()
+        members = self.scopes.get(scope, {})
+        for item in items:
+            row = members.get(item.tag)
+            if row is None:
+                _warn(f"skipping unknown item tag {item.tag} (LC {item.lc})")
+                continue
+            if not variadic and row["name"] in seen:
+                _warn(f"skipping duplicate collection item {row['name']}")
+                continue
+            seen.add(row["name"])
+            value = self.decode_scope(row["sub"], item.children or [], _type_name(row["type"]) == "VARIADIC") if row["sub"] > 0 else self.primitive_decode(row, item)
+            if value is None:
+                return None
+            if variadic:
+                result.append(row["name"] if _type_name(row["type"]) == "FLAG" else {row["name"]: value})
+            else:
+                result[row["name"]] = value
+        return result
+
+    def decode(self, binary: bytes) -> Optional[List[Any]]:
+        if not isinstance(binary, (bytes, bytearray, memoryview)):
+            return None
+        parsed = self.parse_scope(bytes(binary), 0, False)
+        if parsed is None:
+            return None
+        return self.decode_scope(0, parsed[0], True)
+
+    def primitive_encode(self, row: Mapping[str, Any], value: Any) -> Optional[Tuple[int, bytes]]:
+        kind = _type_name(row["type"])
+        if kind == "FLAG":
+            return (0, b"") if value is True else None
+        if kind == "BOOL":
+            return (1, self.write_vlu(1 if value else 0)) if isinstance(value, bool) else None
+        if kind == "UINT":
+            return (1, self.write_vlu(value)) if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+        if kind == "SINT":
+            return (1, self.write_sint(value)) if isinstance(value, int) and not isinstance(value, bool) else None
+        if kind == "FLOAT":
+            return (2, struct.pack("<d", value)) if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) else None
+        if kind == "UTF8":
+            return (2, value.encode("utf-8")) if isinstance(value, str) else None
+        if kind == "BLOB":
+            return (2, bytes(value)) if isinstance(value, (bytes, bytearray, memoryview)) else None
+        return None
+
+    def encode_item(self, scope: int, name: str, value: Any) -> Optional[bytes]:
+        row = next((candidate for candidate in self.scopes.get(scope, {}).values() if candidate["name"] == name), None)
+        if row is None:
+            _warn(f"unknown schema item {name}")
+            return None
+        if row["sub"] > 0:
+            kind = _type_name(row["type"])
+            if kind == "VARIADIC":
+                if not isinstance(value, list):
+                    return None
+                content = self.encode_scope(row["sub"], value, True)
+            else:
+                if not isinstance(value, dict):
+                    return None
+                content = self.encode_scope(row["sub"], value, False)
+            return None if content is None else self.write_vlu(row["item"] * 4 + 3) + content + b"\0"
+        primitive = self.primitive_encode(row, value)
+        if primitive is None:
+            return None
+        lc, payload = primitive
+        head = self.write_vlu(row["item"] * 4 + lc)
+        return head + (self.write_vlu(len(payload)) if lc == 2 else b"") + payload
+
+    def encode_scope(self, scope: int, value: Any, variadic: bool) -> Optional[bytes]:
+        output = bytearray()
+        if variadic:
+            if not isinstance(value, list):
+                return None
+            entries = []
+            for entry in value:
+                if isinstance(entry, str):
+                    entries.append((entry, True))
+                elif isinstance(entry, dict) and len(entry) == 1:
+                    name = next(iter(entry))
+                    entries.append((name, entry[name]))
+                else:
+                    return None
+        else:
+            if not isinstance(value, dict):
+                return None
+            entries = list(value.items())
+        for name, item_value in entries:
+            encoded = self.encode_item(scope, name, item_value)
+            if encoded is None:
+                return None
+            output.extend(encoded)
+        return bytes(output)
+
+    def encode(self, data: Any) -> Optional[bytes]:
+        if not isinstance(data, list):
+            return None
+        content = self.encode_scope(0, data, True)
+        return None if content is None else content + b"\0"
+
+
+def decode(schema: Any, binary: bytes) -> Optional[List[Any]]:
+    """Decode a complete simple-TLV message, returning Python-native values."""
+    try:
+        return _Codec(schema).decode(binary)
+    except (TypeError, ValueError, struct.error, OverflowError) as error:
+        _warn(str(error))
+        return None
+
+
+def encode(schema: Any, data: Any) -> Optional[bytes]:
+    """Encode Python-native values as a complete simple-TLV message."""
+    try:
+        return _Codec(schema).encode(data)
+    except (TypeError, ValueError, struct.error, OverflowError) as error:
+        _warn(str(error))
+        return None
+
+
+__all__ = ["decode", "encode"]
