@@ -42,18 +42,8 @@ typedef enum
     TSCH_NONE = 0,
     TSCH_BOOL = 1,
     TSCH_UINT,
-    TSCH_UINT_8, // FIXME: this shall be obsolete, then remove!
-    TSCH_UINT_16,// FIXME: this shall be obsolete, then remove!
-    TSCH_UINT_32,// FIXME: this shall be obsolete, then remove!
-    TSCH_UINT_64,// FIXME: this shall be obsolete, then remove!
     TSCH_SINT,
-    TSCH_SINT_8,// FIXME: this shall be obsolete, then remove!
-    TSCH_SINT_16,// FIXME: this shall be obsolete, then remove!
-    TSCH_SINT_32,// FIXME: this shall be obsolete, then remove!
-    TSCH_SINT_64,// FIXME: this shall be obsolete, then remove!
     TSCH_FLOAT,
-    TSCH_FLOAT_32,// FIXME: this shall be obsolete, then remove!
-    TSCH_FLOAT_64,// FIXME: this shall be obsolete, then remove!
     TSCH_UTF8,
     TSCH_BLOB,
     TSCH_COLLECTION,
@@ -407,16 +397,16 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  */
 #define tsch_flater_read_select( flat, value, ... ) _Generic((value),                                                     \
  bool*          : tsch_flater_rd_donotuse((flat), TSCH_BOOL,     (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- uint8_t*       : tsch_flater_rd_donotuse((flat), TSCH_UINT_8,   (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- uint16_t*      : tsch_flater_rd_donotuse((flat), TSCH_UINT_16,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- uint32_t*      : tsch_flater_rd_donotuse((flat), TSCH_UINT_32,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- uint64_t*      : tsch_flater_rd_donotuse((flat), TSCH_UINT_64,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- int8_t*        : tsch_flater_rd_donotuse((flat), TSCH_SINT_8,   (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- int16_t*       : tsch_flater_rd_donotuse((flat), TSCH_SINT_16,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- int32_t*       : tsch_flater_rd_donotuse((flat), TSCH_SINT_32,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- int64_t*       : tsch_flater_rd_donotuse((flat), TSCH_SINT_64,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- float*         : tsch_flater_rd_donotuse((flat), TSCH_FLOAT_32, (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- double*        : tsch_flater_rd_donotuse((flat), TSCH_FLOAT_64, (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ uint8_t*       : tsch_flater_rd_donotuse((flat), TSCH_UINT,     (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ uint16_t*      : tsch_flater_rd_donotuse((flat), TSCH_UINT,     (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ uint32_t*      : tsch_flater_rd_donotuse((flat), TSCH_UINT,     (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ uint64_t*      : tsch_flater_rd_donotuse((flat), TSCH_UINT,     (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ int8_t*        : tsch_flater_rd_donotuse((flat), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ int16_t*       : tsch_flater_rd_donotuse((flat), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ int32_t*       : tsch_flater_rd_donotuse((flat), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ int64_t*       : tsch_flater_rd_donotuse((flat), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ float*         : tsch_flater_rd_donotuse((flat), TSCH_FLOAT,    (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ double*        : tsch_flater_rd_donotuse((flat), TSCH_FLOAT,    (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
  tsch_blob_t* : tsch_flater_rd_blob((flat), (tsch_blob_t*)(value), ##__VA_ARGS__,0)  \
 )
 
@@ -442,16 +432,16 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
 
 #define tsch_flater_write_select( flat, nam, value ) _Generic((value),                                         \
  bool*          : tsch_flater_write_any((flat), (nam), TSCH_BOOL,     (uint8_t*)(value), sizeof((value)[0]) ), \
- uint8_t*       : tsch_flater_write_any((flat), (nam), TSCH_UINT_8,   (uint8_t*)(value), sizeof((value)[0]) ), \
- uint16_t*      : tsch_flater_write_any((flat), (nam), TSCH_UINT_16,  (uint8_t*)(value), sizeof((value)[0]) ), \
- uint32_t*      : tsch_flater_write_any((flat), (nam), TSCH_UINT_32,  (uint8_t*)(value), sizeof((value)[0]) ), \
- uint64_t*      : tsch_flater_write_any((flat), (nam), TSCH_UINT_64,  (uint8_t*)(value), sizeof((value)[0]) ), \
- int8_t*        : tsch_flater_write_any((flat), (nam), TSCH_SINT_8,   (uint8_t*)(value), sizeof((value)[0]) ), \
- int16_t*       : tsch_flater_write_any((flat), (nam), TSCH_SINT_16,  (uint8_t*)(value), sizeof((value)[0]) ), \
- int32_t*       : tsch_flater_write_any((flat), (nam), TSCH_SINT_32,  (uint8_t*)(value), sizeof((value)[0]) ), \
- int64_t*       : tsch_flater_write_any((flat), (nam), TSCH_SINT_64,  (uint8_t*)(value), sizeof((value)[0]) ), \
- float*         : tsch_flater_write_any((flat), (nam), TSCH_FLOAT_32, (uint8_t*)(value), sizeof((value)[0]) ), \
- double*        : tsch_flater_write_any((flat), (nam), TSCH_FLOAT_64, (uint8_t*)(value), sizeof((value)[0]) ), \
+ uint8_t*       : tsch_flater_write_any((flat), (nam), TSCH_UINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
+ uint16_t*      : tsch_flater_write_any((flat), (nam), TSCH_UINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
+ uint32_t*      : tsch_flater_write_any((flat), (nam), TSCH_UINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
+ uint64_t*      : tsch_flater_write_any((flat), (nam), TSCH_UINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
+ int8_t*        : tsch_flater_write_any((flat), (nam), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
+ int16_t*       : tsch_flater_write_any((flat), (nam), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
+ int32_t*       : tsch_flater_write_any((flat), (nam), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
+ int64_t*       : tsch_flater_write_any((flat), (nam), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
+ float*         : tsch_flater_write_any((flat), (nam), TSCH_FLOAT,    (uint8_t*)(value), sizeof((value)[0]) ), \
+ double*        : tsch_flater_write_any((flat), (nam), TSCH_FLOAT,    (uint8_t*)(value), sizeof((value)[0]) ), \
  tsch_blob_t* : tsch_flater_write_blob((flat), (nam), (tsch_blob_t*)(value) ),  \
  char*          : tsch_flater_write_str((flat), (nam), (char*)(value) )  \
 )

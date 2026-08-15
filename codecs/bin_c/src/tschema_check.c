@@ -600,46 +600,33 @@ static bool valconv_float2bool( uint8_t *to, uint8_t tolen, uint8_t *from, uint8
     return true;
 }
 
-/*
- * list of type sizes, > 99 means various lengths
- */
-static uint8_t valuelengths[TSCH_UTF8] = {
-    0, sizeof(bool),
-    100, 1, 2, 4, 8,
-    100, 1, 2, 4, 8,
-    100, 4, 8
-};
+static bool ntype_is_numeric( tsch_ntype_t typ )
+{
+    return typ == TSCH_BOOL || typ == TSCH_UINT || typ == TSCH_SINT || typ == TSCH_FLOAT;
+}
 
 static bool valconv( tsch_ntype_t totyp, uint8_t *to, uint8_t tolen, tsch_ntype_t fromtyp, uint8_t *from,
     uint8_t fromlen )
 {
     if( (fromlen > 8) || (tolen > 8) ) return false;
-    if( (fromtyp > TSCH_FLOAT_64) || (totyp > TSCH_FLOAT_64) ) return false;
-    if( ( (fromlen != valuelengths[fromtyp]) && (valuelengths[fromtyp] < 100)) ) return false;
-    if( ( (tolen != valuelengths[totyp]) && (valuelengths[totyp] < 100)) ) return false;
-    if( totyp >= TSCH_UTF8 )
+    if( !ntype_is_numeric( fromtyp ) || !ntype_is_numeric( totyp ) ) return false;
+    if( (fromtyp == TSCH_BOOL && fromlen != sizeof(bool)) ||
+        (totyp == TSCH_BOOL && tolen != sizeof(bool)) ) return false;
+    if( totyp == TSCH_FLOAT )
     {
-        return false;
-    }
-    else if( totyp >= TSCH_FLOAT )
-    {
-        if( fromtyp >= TSCH_UTF8 )
-        {
-            return false;
-        }
-        else if( fromtyp >= TSCH_FLOAT )
+        if( fromtyp == TSCH_FLOAT )
         {
             return valconv_float2float( to, tolen, from, fromlen );
         }
-        else if( fromtyp >= TSCH_SINT )
+        else if( fromtyp == TSCH_SINT )
         {
             return valconv_sint2float( to, tolen, from, fromlen );
         }
-        else if( fromtyp >= TSCH_UINT )
+        else if( fromtyp == TSCH_UINT )
         {
             return valconv_uint2float( to, tolen, from, fromlen );
         }
-        else if( fromtyp >= TSCH_BOOL )
+        else if( fromtyp == TSCH_BOOL )
         {
             return valconv_bool2float( to, tolen, from, fromlen );
         }
@@ -648,25 +635,21 @@ static bool valconv( tsch_ntype_t totyp, uint8_t *to, uint8_t tolen, tsch_ntype_
             return false;
         }
     }
-    else if( totyp >= TSCH_SINT )
+    else if( totyp == TSCH_SINT )
     {
-        if( fromtyp >= TSCH_UTF8 )
-        {
-            return false;
-        }
-        else if( fromtyp >= TSCH_FLOAT )
+        if( fromtyp == TSCH_FLOAT )
         {
             return valconv_float2sint( to, tolen, from, fromlen );
         }
-        else if( fromtyp >= TSCH_SINT )
+        else if( fromtyp == TSCH_SINT )
         {
             return valconv_sint2sint( to, tolen, from, fromlen );
         }
-        else if( fromtyp >= TSCH_UINT )
+        else if( fromtyp == TSCH_UINT )
         {
             return valconv_uint2sint( to, tolen, from, fromlen );
         }
-        else if( fromtyp >= TSCH_BOOL )
+        else if( fromtyp == TSCH_BOOL )
         {
             return valconv_bool2sint( to, tolen, from, fromlen );
         }
@@ -675,25 +658,21 @@ static bool valconv( tsch_ntype_t totyp, uint8_t *to, uint8_t tolen, tsch_ntype_
             return false;
         }
     }
-    else if( totyp >= TSCH_UINT )
+    else if( totyp == TSCH_UINT )
     {
-        if( fromtyp >= TSCH_UTF8 )
-        {
-            return false;
-        }
-        else if( fromtyp >= TSCH_FLOAT )
+        if( fromtyp == TSCH_FLOAT )
         {
             return valconv_float2uint( to, tolen, from, fromlen );
         }
-        else if( fromtyp >= TSCH_SINT )
+        else if( fromtyp == TSCH_SINT )
         {
             return valconv_sint2uint( to, tolen, from, fromlen );
         }
-        else if( fromtyp >= TSCH_UINT )
+        else if( fromtyp == TSCH_UINT )
         {
             return valconv_uint2uint( to, tolen, from, fromlen );
         }
-        else if( fromtyp >= TSCH_BOOL )
+        else if( fromtyp == TSCH_BOOL )
         {
             return valconv_bool2uint( to, tolen, from, fromlen );
         }
@@ -702,25 +681,21 @@ static bool valconv( tsch_ntype_t totyp, uint8_t *to, uint8_t tolen, tsch_ntype_
             return false;
         }
     }
-    else if( totyp >= TSCH_BOOL )
+    else if( totyp == TSCH_BOOL )
     {
-        if( fromtyp >= TSCH_UTF8 )
-        {
-            return false;
-        }
-        else if( fromtyp >= TSCH_FLOAT )
+        if( fromtyp == TSCH_FLOAT )
         {
             return valconv_float2bool( to, tolen, from, fromlen );
         }
-        else if( fromtyp >= TSCH_SINT )
+        else if( fromtyp == TSCH_SINT )
         {
             return valconv_sint2bool( to, tolen, from, fromlen );
         }
-        else if( fromtyp >= TSCH_UINT )
+        else if( fromtyp == TSCH_UINT )
         {
             return valconv_uint2bool( to, tolen, from, fromlen );
         }
-        else if( fromtyp >= TSCH_BOOL )
+        else if( fromtyp == TSCH_BOOL )
         {
             return valconv_bool2bool( to, tolen, from, fromlen );
         }
@@ -753,7 +728,7 @@ static tsch_size_t v_tausch_flater_rd_donotuse( tsch_flater_t *flat, tsch_ntype_
         tsch_blob_t tmp = { .buf = buf, .len = len };
         rv = tsch_iter_read_blob( &fl.iter, &tmp );
     }
-    else if( (fl.row.ntype >= TSCH_UINT) && (fl.row.ntype <= TSCH_UINT_64) )
+    else if( fl.row.ntype == TSCH_UINT )
     {
         uint64_t res = 0;
         if( !tsch_iter_read_uint( &fl.iter, (uint8_t*)&res, sizeof(res) ) ) rv = 0;
@@ -762,7 +737,7 @@ static tsch_size_t v_tausch_flater_rd_donotuse( tsch_flater_t *flat, tsch_ntype_
             rv = len;
         }
     }
-    else if( (fl.row.ntype >= TSCH_SINT) && (fl.row.ntype <= TSCH_SINT_64) )
+    else if( fl.row.ntype == TSCH_SINT )
     {
         int64_t res = 0;
         if( !tsch_iter_read_sint( &fl.iter, (uint8_t*)&res, sizeof(res) ) ) rv = 0;
@@ -771,12 +746,12 @@ static tsch_size_t v_tausch_flater_rd_donotuse( tsch_flater_t *flat, tsch_ntype_
             rv = len;
         }
     }
-    else if( (fl.row.ntype >= TSCH_FLOAT) && (fl.row.ntype <= TSCH_FLOAT_64) )
+    else if( fl.row.ntype == TSCH_FLOAT )
     {
-        tsch_size_t vlen = fl.row.ntype == TSCH_FLOAT ? tsch_iter_vlen( &fl.iter ) : valuelengths[fl.row.ntype];
+        tsch_size_t vlen = tsch_iter_vlen( &fl.iter );
         uint64_t res = 0;
         if( vlen > sizeof(res) || !tsch_iter_read_typX( &fl.iter, (uint8_t*)&res, vlen ) ) rv = 0;
-        else if( valconv( typ, buf, len, fl.row.ntype, (uint8_t*)&res, vlen ) )
+        else if( valconv( typ, buf, len, TSCH_FLOAT, (uint8_t*)&res, vlen ) )
         {
             rv = len;
         }
@@ -860,7 +835,7 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
             return 0;   // illegal write possibility
         }
     }
-    else if( (typ >= TSCH_BOOL) && (typ <= TSCH_FLOAT_64) )
+    else if( ntype_is_numeric( typ ) )
     {
         uint8_t result[8] = { 0 };
         if( fl.row.ntype == TSCH_FLAG )
@@ -870,21 +845,9 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
                 return 0;
             return tsch_iter_write_flag( &fl.iter, fl.row.item ) ? 1 : 0;
         }
-        if( fl.row.ntype < TSCH_BOOL || fl.row.ntype > TSCH_FLOAT_64 ) return 0;
-        tsch_size_t tolen = valuelengths[fl.row.ntype];
-
-        if( fl.row.ntype == TSCH_FLOAT )
-        {
-            tolen = len;
-        }
-        else if( tolen > 8 )
-        {
-            tolen = 8;   // on writing clamp the value field to max
-        }
-        else
-        {
-            // schema-defined length
-        }
+        if( !ntype_is_numeric( fl.row.ntype ) ) return 0;
+        tsch_size_t tolen = fl.row.ntype == TSCH_BOOL ? sizeof(bool) :
+            fl.row.ntype == TSCH_FLOAT ? len : sizeof(uint64_t);
 
         if( tolen == 0 )
         {
@@ -902,7 +865,7 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
                 else return 0;
             }
         }
-        else if( (fl.row.ntype >= TSCH_BOOL) && (fl.row.ntype <= TSCH_FLOAT_64) )
+        else
         {
             if( (len == 0) )
             {
@@ -911,7 +874,7 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
             else if( buf == NULL )
             {
                 // writing cleared field
-                if( (fl.row.ntype >= TSCH_FLOAT) && (fl.row.ntype <= TSCH_FLOAT_64) )
+                if( fl.row.ntype == TSCH_FLOAT )
                     return tsch_iter_write_typX( &fl.iter, fl.row.item, NULL, tolen );
                 return 0;
             }
@@ -919,13 +882,13 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
             {
                 // go through conversion
                 if( !valconv( fl.row.ntype, result, tolen, typ, buf, len ) ) return 0;   // no conversion
-                if( (fl.row.ntype >= TSCH_UINT) && (fl.row.ntype <= TSCH_UINT_64) )
+                if( fl.row.ntype == TSCH_UINT )
                 {
                     uint64_t value = 0;
                     memcpy( &value, result, tolen );
                     return tsch_iter_write_uint( &fl.iter, fl.row.item, value );
                 }
-                if( (fl.row.ntype >= TSCH_SINT) && (fl.row.ntype <= TSCH_SINT_64) )
+                if( fl.row.ntype == TSCH_SINT )
                 {
                     int64_t value = result[tolen - 1] & 0x80 ? -1 : 0;
                     memcpy( &value, result, tolen );
@@ -938,10 +901,6 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
                 }
                 return tsch_iter_write_typX( &fl.iter, fl.row.item, result, tolen );
             }
-        }
-        else
-        {
-            return 0;   // not supported
         }
     }
 
