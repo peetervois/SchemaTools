@@ -280,6 +280,44 @@ static bool tsch_flater_go_to_end( tsch_flater_t *flater )
     return true;
 }
 
+#if !TSCH_FLATER_PERMISSIVE
+static bool tsch_iter_tag_is_first_in_scope( tsch_iter_t *item )
+{
+    tsch_iter_t scan = TSCH_ITER_INIT( item->blob );
+
+    while( tsch_iter_next( &scan ) )
+    {
+        if( scan.idx == item->idx ) return true;
+        if( scan.idx > item->idx || scan.tag == item->tag ) return false;
+    }
+    return false;
+}
+
+static bool tsch_iter_collection_is_unique( tsch_iter_t *scope )
+{
+    tsch_iter_t item = TSCH_ITER_INIT( scope->blob );
+
+    while( tsch_iter_next( &item ) )
+    {
+        if( !tsch_iter_tag_is_first_in_scope( &item ) ) return false;
+    }
+    return tsch_iter_is_ok( &item ) && tsch_iter_is_end( &item );
+}
+
+static bool tsch_flater_collection_item_is_valid( tsch_flater_t *flat )
+{
+    if( flat->scope != 0 )
+    {
+        tsch_flatrow_t scope;
+        if( !tsch_flatrow_init( &scope, flat->row.schema ) ||
+            !tsch_flatrow_decode( &scope, flat->scope ) ) return false;
+        if( scope.ntype == TSCH_VARIADIC ) return true;
+        if( scope.ntype != TSCH_COLLECTION ) return false;
+    }
+    return tsch_iter_tag_is_first_in_scope( &flat->iter );
+}
+#endif
+
 tsch_flater_t* tsch_flater_next( tsch_flater_t *flat )
 {
     if( flat->iter.blob.buf == NULL )
@@ -320,6 +358,14 @@ tsch_flater_t* tsch_flater_next( tsch_flater_t *flat )
                 flat->idx = flat->row.next;
                 tsch_flatrow_decode( &flat->row, flat->idx );
             }
+#if !TSCH_FLATER_PERMISSIVE
+            if( flat->idx != 0 && flat->idx != TSCH_NOTHING &&
+                !tsch_flater_collection_item_is_valid( flat ) )
+            {
+                flat->idx = 0;
+                tsch_flatrow_decode( &flat->row, flat->idx );
+            }
+#endif
         }
         while( TSCH_FLATER_PERMISSIVE && flat->idx == 0 );
     }
@@ -961,36 +1007,21 @@ bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_
     if( (fl_ini.idx == 0) || (fl_ini.row.sub == 0) ) return false;
 
     bool rv = tsch_iter_write_scope( &fl_ini.iter, fl_ini.row.item );
-    tsch_iter_t scope_item = fl_ini.iter;
     tsch_flater_t fl = tsch_flater_clone( &fl_ini );
     rv = rv && writer( &fl );
     rv = rv && tsch_flater_go_to_end( &fl ) && tsch_iter_is_end( &fl.iter );
     tsch_iter_t parent_end = fl_ini.iter;
     rv = rv && tsch_iter_write_end( &fl.iter, &parent_end );
 
-    // verify if the scope is collection and repeated tag is inserted into message
-    if( rv && (fl_ini.row.ntype == TSCH_COLLECTION) )
+#if !TSCH_FLATER_PERMISSIVE
+    if( rv && fl_ini.row.ntype == TSCH_COLLECTION )
     {
-        tsch_iter_t a = scope_item;
-        a.next = a.idx;
-        a.val = a.idx;
-        a.lc = 0;
-        tsch_iter_next( &a );
+        tsch_iter_t scope_item = fl_ini.iter;
         tsch_iter_t child;
-        if( !tsch_iter_enter_scope( &child, &a ) ) rv = false;
-        else a = child;
-        if( !tsch_iter_next( &a ) ) rv = false;
-        tsch_iter_t b = a;
-        // fixme, we are using the slowliest x^2 complexity search here
-        while( rv && tsch_iter_next( &a ) )
-        {
-            if( b.tag == a.tag ) rv = false;   // this tag is used in more than one place
-            if( tsch_iter_next( &b ) )
-            {
-                a = b;
-            }
-        }
+        rv = tsch_iter_enter_scope( &child, &scope_item ) &&
+            tsch_iter_collection_is_unique( &child );
     }
+#endif
 
     if( !rv )
     {

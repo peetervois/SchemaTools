@@ -38,8 +38,10 @@
  * Schema matching mode for the flaterator.
  *
  * The deployed default skips well-formed message items that are not present in
- * the schema. Define this as 0 at compile time to stop iteration on an unknown
- * item for application and protocol validation builds.
+ * the schema and does not check COLLECTION tags for duplicates. Define this as
+ * 0 at compile time to reject unknown items and duplicate COLLECTION tags in
+ * application and protocol validation builds. VARIADIC tags may repeat in both
+ * modes.
  */
 #ifndef TSCH_FLATER_PERMISSIVE
 #define TSCH_FLATER_PERMISSIVE 1
@@ -307,9 +309,11 @@ tsch_flater_t* tsch_flater_reset( tsch_flater_t *flat );
  * in the same scope and jumps over subscopes.
  *
  * With TSCH_FLATER_PERMISSIVE set to 1, well-formed items absent from the
- * current schema scope are skipped. With it set to 0, iteration stops on the
- * first unknown item with flat->idx set to 0 while the low-level iterator
- * remains positioned on that item.
+ * current schema scope are skipped and duplicate COLLECTION tags are accepted
+ * with undefined lookup results. With it set to 0, iteration stops on the first
+ * unknown item or duplicate COLLECTION tag with flat->idx set to 0 while the
+ * low-level iterator remains positioned on that item. VARIADIC tags may repeat
+ * in both modes.
  *
  * @param flat : tsch_flater_t* -the flaterator to advance.
  * @return tsch_flater_t* - the same object as argument.
@@ -481,8 +485,10 @@ typedef bool (*tsch_flater_scope_writer_f)( tsch_flater_t *flat );
  * Writing of the scope body is handled by the writer callback function. Once the writer does return true
  * scope will be closed; otherwise the output is rolled back to its previous end.
  *
- * When the COLLECTION is written, then at the end it will verify that all the element names are unique.
- * If a duplicate element is written, the output is rolled back and false is returned.
+ * In strict builds (TSCH_FLATER_PERMISSIVE == 0), COLLECTION tags are checked
+ * for uniqueness; a duplicate rolls back output and returns false. Permissive
+ * builds perform no duplicate check and duplicate lookup results are undefined.
+ * VARIADIC scopes permit repeated tags in both modes.
  *
  * @param flat : tsch_flater_t* - the flaterator into position where to write.
  * @param nam : size_t - the name of the item in flat tree.

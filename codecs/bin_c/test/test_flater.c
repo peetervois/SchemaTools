@@ -101,6 +101,77 @@ bool test_flater( void )
         test( unknown_flat.iter.tag == 63 && unknown_flat.iter.lc == 0, LINE( "strict mode stopped at the wrong item" ) );
 #endif
 
+        printf( "   -- Testing duplicate COLLECTION tags \n" );
+        uint8_t duplicate_collection[] = {
+            0x03,
+            0x05, 0x01,
+            0x0a, 0x01, 'A',
+            0x05, 0x02,
+            0x00,
+            0x00
+        };
+        tsch_blob_t duplicate_message = {
+            .buf = duplicate_collection,
+            .len = sizeof(duplicate_collection)
+        };
+        tsch_flater_t duplicate_flat;
+        test( tsch_flater_init( &duplicate_flat, &devinfo_schema, duplicate_message ), LINE( "" ) );
+        tsch_flater_next( &duplicate_flat );
+        test( tsch_flater_tag_n( &duplicate_flat ) == TSCH_NAM_DEVICE_INFO__info, LINE( "" ) );
+        tsch_flater_t duplicate_info = tsch_flater_clone( &duplicate_flat );
+        tsch_flater_next( &duplicate_info );
+        test( tsch_flater_tag_n( &duplicate_info ) == TSCH_NAM_DEVICE_INFO__info_msglen, LINE( "" ) );
+        tsch_flater_next( &duplicate_info );
+        test( tsch_flater_tag_n( &duplicate_info ) == TSCH_NAM_DEVICE_INFO__info_name, LINE( "" ) );
+        tsch_flater_next( &duplicate_info );
+#if TSCH_FLATER_PERMISSIVE
+        test( tsch_flater_tag_n( &duplicate_info ) == TSCH_NAM_DEVICE_INFO__info_msglen,
+            LINE( "permissive mode may accept duplicate COLLECTION tags" ) );
+#else
+        test( duplicate_info.idx == 0, LINE( "strict mode must reject a duplicate COLLECTION tag" ) );
+        test( duplicate_info.iter.tag == 1, LINE( "strict mode stopped at the wrong duplicate" ) );
+#endif
+
+        printf( "   -- Testing repeated VARIADIC tags \n" );
+        uint8_t variadic_rows[] = {
+            0, 0, 0, 5, 0,
+            0, 1, 8, 10, 0,
+            9, 2, 9, 15, 0,
+            1, 3, 8, 0, 0
+        };
+        tsch_schema_t variadic_schema = {
+            .rows = {
+                .buf = variadic_rows,
+                .len = sizeof(variadic_rows)
+            }
+        };
+        uint8_t repeated_variadic[] = {
+            0x03,
+            0x27,
+            0x07, 0x00,
+            0x07, 0x00,
+            0x00,
+            0x00,
+            0x00
+        };
+        tsch_blob_t variadic_message = {
+            .buf = repeated_variadic,
+            .len = sizeof(repeated_variadic)
+        };
+        tsch_flater_t variadic_flat;
+        test( tsch_flater_init( &variadic_flat, &variadic_schema, variadic_message ), LINE( "" ) );
+        tsch_flater_next( &variadic_flat );
+        test( tsch_flater_tag_n( &variadic_flat ) == 1, LINE( "" ) );
+        tsch_flater_t info_flat = tsch_flater_clone( &variadic_flat );
+        tsch_flater_next( &info_flat );
+        test( tsch_flater_tag_n( &info_flat ) == 2, LINE( "" ) );
+        tsch_flater_t schbin_flat = tsch_flater_clone( &info_flat );
+        tsch_flater_next( &schbin_flat );
+        test( tsch_flater_tag_n( &schbin_flat ) == 3, LINE( "" ) );
+        tsch_flater_next( &schbin_flat );
+        test( tsch_flater_tag_n( &schbin_flat ) == 3,
+            LINE( "VARIADIC must accept repeated tags" ) );
+
         tsch_flater_init( &fl, &devinfo_schema, msg );
 
         tsch_flater_next( &fl );
@@ -222,6 +293,30 @@ bool test_flater( void )
         TSCH_FLATER_CLOSE_SCOPE;
         test( !rolled_back, LINE("failed scope callback must report rollback") );
         test( memcmp( before_rollback, buf, before_used ) == 0, LINE("scope rollback must restore the message") );
+
+        memcpy( before_rollback, buf, sizeof(buf) );
+        before_end = (tsch_iter_t)TSCH_ITER_INIT( msg );
+        while( tsch_iter_next( &before_end ) ) { }
+        before_used = before_end.idx + 1;
+        tsch_flater_reset( &fl );
+        bool duplicate_written = TSCH_FLATER_WRITE_SCOPE( &fl, TSCH_NAM_DEVICE_INFO__info )
+        {
+            uint8_t first = 1;
+            uint8_t second = 2;
+            tsch_size_t wrote_first = tsch_flater_write( sfl, TSCH_NAM_DEVICE_INFO__info_msglen, &first );
+            tsch_size_t wrote_second = tsch_flater_write( sfl, TSCH_NAM_DEVICE_INFO__info_msglen, &second );
+            test( wrote_first > 0, LINE( "duplicate test first write failed" ) );
+            test( wrote_second > 0, LINE( "duplicate test second write failed" ) );
+            return wrote_first > 0 && wrote_second > 0;
+        }
+        TSCH_FLATER_CLOSE_SCOPE;
+#if TSCH_FLATER_PERMISSIVE
+        test( duplicate_written, LINE( "permissive mode must not scan COLLECTION duplicates" ) );
+#else
+        test( !duplicate_written, LINE( "strict mode must reject written COLLECTION duplicates" ) );
+        test( memcmp( before_rollback, buf, before_used ) == 0,
+            LINE( "duplicate COLLECTION rollback must restore the message" ) );
+#endif
     }
 
     printf( " flater done \n\n");
