@@ -190,10 +190,23 @@ bool tsch_flater_init( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t m
 tsch_flater_t* tsch_flater_reset( tsch_flater_t *flat )
 {
     flat->idx = TSCH_NOTHING;
-    flat->scope = 0;
     tsch_flatrow_decode(&flat->row, flat->scope);
     tsch_iter_reset( &flat->iter );
     return flat;
+}
+
+bool tsch_flater_enter_scope( tsch_flater_t *scope, const tsch_flater_t *parent )
+{
+    if( scope == NULL || parent == NULL || scope == parent || parent->idx == 0 ||
+        parent->idx == TSCH_NOTHING || parent->row.sub == 0 ||
+        (parent->row.ntype != TSCH_COLLECTION && parent->row.ntype != TSCH_VARIADIC) ) return false;
+
+    tsch_flater_t child = *parent;
+    child.scope = parent->idx;
+    child.idx = TSCH_NOTHING;
+    if( child.iter.blob.buf != NULL && !tsch_iter_enter_scope( &child.iter, &parent->iter ) ) return false;
+    *scope = child;
+    return true;
 }
 
 #if 0
@@ -205,26 +218,23 @@ static tsch_size_t tsch_nargs( va_list argptr )
 }
 #endif
 
-static tsch_flater_t* v_tausch_flater_go_to( tsch_flater_t *flat, va_list argptr )
+static tsch_flater_t* v_tausch_flater_go_to( tsch_flater_t *flat, const tsch_flater_t *initial, va_list argptr )
 {
+    if( flat == NULL || initial == NULL || flat == initial ) return NULL;
+    *flat = *initial;
+
     tsch_size_t item;
     while( (item = va_arg( argptr, tsch_size_t )) > 0 )
     {
-        if( (flat->idx > 0) && (flat->idx != TSCH_NOTHING) && (flat->row.sub > 0) && (flat->scope != flat->idx) )
+        if( (flat->idx > 0) && (flat->idx != TSCH_NOTHING) && (flat->row.sub > 0) )
         {
-            // the iterator has been stopping on the scope
-            // in this case we advance the scope pointer
-            flat->scope = flat->idx;
-            if( flat->iter.blob.buf != NULL )
+            tsch_flater_t child;
+            if( !tsch_flater_enter_scope( &child, flat ) )
             {
-                tsch_iter_t child;
-                if( !tsch_iter_enter_scope( &child, &flat->iter ) )
-                {
-                    flat->idx = 0;
-                    break;
-                }
-                flat->iter = child;
+                flat->idx = 0;
+                break;
             }
+            *flat = child;
         }
         //start from the beginning of scope
         tsch_flatrow_decode( &flat->row, flat->scope );
@@ -255,15 +265,20 @@ static tsch_flater_t* v_tausch_flater_go_to( tsch_flater_t *flat, va_list argptr
     return flat;
 }
 
-tsch_flater_t* tsch_flater_go_to_donotuse( tsch_flater_t *flat, ... )
+tsch_flater_t* tsch_flater_go_to_donotuse( tsch_flater_t *flat, const tsch_flater_t *initial, ... )
 {
     va_list argptr;
 
-    if( flat->idx == 0 ) return flat;   // the flaterator is stuck
+    if( flat == NULL || initial == NULL || flat == initial ) return NULL;
+    if( initial->idx == 0 )
+    {
+        *flat = *initial;
+        return flat;
+    }
 
-    va_start( argptr, flat );
+    va_start( argptr, initial );
 
-    return v_tausch_flater_go_to( flat, argptr );
+    return v_tausch_flater_go_to( flat, initial, argptr );
 }
 
 static bool tsch_flater_go_to_end( tsch_flater_t *flater )
@@ -275,14 +290,7 @@ static bool tsch_flater_go_to_end( tsch_flater_t *flater )
     if( !tsch_iter_is_ok( &it ) || !tsch_iter_is_end( &it ) ) return false;
 
     flater->iter = it;
-    if( flater->scope > 0 )
-    {
-        flater->idx = flater->scope;
-    }
-    else
-    {
-        flater->idx = TSCH_NOTHING;
-    }
+    flater->idx = TSCH_NOTHING;
     tsch_flatrow_decode( &flater->row, flater->scope );
     return true;
 }
@@ -337,7 +345,7 @@ tsch_flater_t* tsch_flater_next( tsch_flater_t *flat )
             flat->idx = flat->row.sub;
             tsch_flatrow_decode( &flat->row, flat->idx );
         }
-        if( (flat->idx > 0) && (flat->idx != TSCH_NOTHING) )
+        else if( flat->idx > 0 )
         {
             flat->idx = flat->row.next;
             tsch_flatrow_decode( &flat->row, flat->idx );
@@ -391,24 +399,6 @@ tsch_flater_t* tsch_flater_go_eof( tsch_flater_t *flat )
         }
     }
     return flat;
-}
-
-tsch_flater_t tsch_flater_clone( tsch_flater_t *flat )
-{
-    tsch_flater_t rv = *flat;
-    if( (rv.idx > 0) && (rv.idx != TSCH_NOTHING) && (rv.row.sub > 0) )//&& (rv.scope != rv.idx) )
-    {
-        // the iterator has been stopping on the scope
-        // in this case we advance the scope pointer
-        rv.scope = rv.idx;
-        if( rv.iter.blob.buf != NULL )
-        {
-            tsch_iter_t child;
-            if( !tsch_iter_enter_scope( &child, &rv.iter ) ) rv.idx = 0;
-            else rv.iter = child;
-        }
-    }
-    return rv;
 }
 
 char* tsch_flater_tag_x( tsch_flater_t *flat )
@@ -787,14 +777,13 @@ static bool valconv( tsch_ntype_t totyp, uint8_t *to, uint8_t tolen, tsch_ntype_
     }
 }
 
-static tsch_size_t v_tausch_flater_rd_donotuse( tsch_flater_t *flat, tsch_ntype_t typ, uint8_t *buf,
+static tsch_size_t v_tsch_flater_read_any( tsch_flater_t *flat, tsch_ntype_t typ, uint8_t *buf,
     tsch_size_t len, va_list argptr )
 {
     tsch_size_t rv = 0;
-    tsch_flater_t fl = tsch_flater_clone( flat );
-
     // go to position if indexes are provided
-    v_tausch_flater_go_to( &fl, argptr );
+    tsch_flater_t fl;
+    v_tausch_flater_go_to( &fl, flat, argptr );
 
     if( fl.idx == 0 ) return 0;   // finding the item has failed, nothing to read
 
@@ -856,7 +845,7 @@ static tsch_size_t v_tausch_flater_rd_donotuse( tsch_flater_t *flat, tsch_ntype_
     return rv;
 }
 
-tsch_size_t tsch_flater_rd_donotuse( tsch_flater_t *flat, tsch_ntype_t typ, uint8_t *buf, tsch_size_t len, ... )
+tsch_size_t tsch_flater_read_any( tsch_flater_t *flat, tsch_ntype_t typ, uint8_t *buf, tsch_size_t len, ... )
 {
     va_list argptr;
 
@@ -866,10 +855,10 @@ tsch_size_t tsch_flater_rd_donotuse( tsch_flater_t *flat, tsch_ntype_t typ, uint
 
     va_start( argptr, len );
 
-    return v_tausch_flater_rd_donotuse( flat, typ, buf, len, argptr );
+    return v_tsch_flater_read_any( flat, typ, buf, len, argptr );
 }
 
-tsch_size_t tsch_flater_rd_blob( tsch_flater_t *flat, tsch_blob_t *blob, ... )
+tsch_size_t tsch_flater_read_blob( tsch_flater_t *flat, tsch_blob_t *blob, ... )
 {
     va_list argptr;
 
@@ -879,7 +868,7 @@ tsch_size_t tsch_flater_rd_blob( tsch_flater_t *flat, tsch_blob_t *blob, ... )
 
     va_start( argptr, blob );
 
-    return v_tausch_flater_rd_donotuse( flat, TSCH_BLOB, blob->buf, blob->len, argptr );
+    return v_tsch_flater_read_any( flat, TSCH_BLOB, blob->buf, blob->len, argptr );
 }
 
 tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_ntype_t typ, uint8_t *buf,
@@ -889,12 +878,13 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
 
     if( flat->iter.blob.buf == NULL ) return 0;   // no iterator provided
 
-    tsch_flater_t fl = tsch_flater_clone( flat );
-    if( !tsch_flater_go_to_end( &fl ) || !tsch_iter_is_end( &fl.iter ) ) return 0;
+    tsch_flater_t initial = *flat;
+    if( !tsch_flater_go_to_end( &initial ) || !tsch_iter_is_end( &initial.iter ) ) return 0;
 
-    tsch_blob_t message = fl.iter.blob;
-    fl.iter.blob.buf = NULL;
-    tsch_flater_go_to( &fl, nam );
+    tsch_blob_t message = initial.iter.blob;
+    initial.iter.blob.buf = NULL;
+    tsch_flater_t fl;
+    tsch_flater_go_to( &fl, &initial, nam );
     fl.iter.blob = message;
 
     if( fl.idx == 0 ) return 0;   // failed to find location for writing
@@ -999,7 +989,7 @@ bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_
     if( (flat == NULL) || (writer == NULL) || (flat->iter.blob.buf == NULL) ) return false;
 
     tsch_flater_t original = *flat;
-    tsch_flater_t fl_ini = tsch_flater_clone( flat );
+    tsch_flater_t fl_ini = *flat;
     if( !tsch_flater_go_to_end( &fl_ini ) || !tsch_iter_is_end( &fl_ini.iter ) ) return false;
     tsch_size_t append_idx = fl_ini.iter.idx;
     tsch_blob_t message = fl_ini.iter.blob;
@@ -1009,23 +999,25 @@ bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_
     tsch_size_t root_end_before = root_before.idx;
 
     fl_ini.iter.blob.buf = NULL;
-    tsch_flater_go_to( &fl_ini, nam );
-    fl_ini.iter.blob = message;
-    if( (fl_ini.idx == 0) || (fl_ini.row.sub == 0) ) return false;
+    tsch_flater_t scope_item;
+    tsch_flater_go_to( &scope_item, &fl_ini, nam );
+    scope_item.iter.blob = message;
+    if( (scope_item.idx == 0) || (scope_item.row.sub == 0) ) return false;
 
-    bool rv = tsch_iter_write_scope( &fl_ini.iter, fl_ini.row.item );
-    tsch_flater_t fl = tsch_flater_clone( &fl_ini );
+    bool rv = tsch_iter_write_scope( &scope_item.iter, scope_item.row.item );
+    tsch_flater_t fl;
+    rv = rv && tsch_flater_enter_scope( &fl, &scope_item );
     rv = rv && writer( &fl );
     rv = rv && tsch_flater_go_to_end( &fl ) && tsch_iter_is_end( &fl.iter );
-    tsch_iter_t parent_end = fl_ini.iter;
+    tsch_iter_t parent_end = scope_item.iter;
     rv = rv && tsch_iter_write_end( &fl.iter, &parent_end );
 
 #if !TSCH_FLATER_PERMISSIVE
-    if( rv && fl_ini.row.ntype == TSCH_COLLECTION )
+    if( rv && scope_item.row.ntype == TSCH_COLLECTION )
     {
-        tsch_iter_t scope_item = fl_ini.iter;
+        tsch_iter_t scope_iter = scope_item.iter;
         tsch_iter_t child;
-        rv = tsch_iter_enter_scope( &child, &scope_item ) &&
+        rv = tsch_iter_enter_scope( &child, &scope_iter ) &&
             tsch_iter_collection_is_unique( &child );
     }
 #endif
@@ -1044,6 +1036,6 @@ bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_
         return false;
     }
 
-    *flat = fl_ini;
+    *flat = scope_item;
     return true;
 }

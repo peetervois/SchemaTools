@@ -277,7 +277,7 @@ struct tsch_flaterator_s
 bool tsch_flater_init( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg );
 
 /**
- * Reset the flaterator to beginning
+ * Reset the flaterator to the beginning of its current scope.
  *
  * @param flat : tsch_flater_t* - pointer to the object to reset.
  * @return tsch_flater_t* - pointer to the same object as the argument.
@@ -285,29 +285,43 @@ bool tsch_flater_init( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t m
 tsch_flater_t* tsch_flater_reset( tsch_flater_t *flat );
 
 /**
- * Iterate in flat tree to the name in the sub-scope after the current position.
- * The first sub-scope is the root scope. In case it stops on collection
- * or variadic, it will enter into that scope on the beginning of the next
- * call of go_to.
+ * Initialise a separate flaterator for the contents of the COLLECTION or
+ * VARIADIC currently selected by parent. The child has its own binary iterator,
+ * starts before the first item, and can be reset independently. The parent is
+ * left unchanged on the scope item.
+ *
+ * @param scope : tsch_flater_t* - separate storage to initialise for the child scope.
+ * @param parent : const tsch_flater_t* - flaterator positioned on a scope item.
+ * @return bool - true when the child scope was entered, false on invalid input.
+ */
+bool tsch_flater_enter_scope( tsch_flater_t *scope, const tsch_flater_t *parent );
+
+/**
+ * Initialise flat from initial and find the requested name from its current
+ * flat-tree scope. Additional names describe successive child scopes, which
+ * are entered internally. Initial is left unchanged and flat must use separate
+ * storage.
  *
  * The index arguments list is relation from current position. Termination 0 will be
  * added by the macro.
  *
- * @param flat : tsch_flater_t* - the flaterator
+ * @param flat : tsch_flater_t* - separate storage filled with the result.
+ * @param initial : const tsch_flater_t* - initial position, left unchanged.
  * @param ... : size_t - 0 terminated list of indexes of tlv item's name field
  * @return tsch_flater_t* - pointer to the same object as the argument
  *
  * @example
  *
- * (void)tsch_flater_go_to( &fl,
+ * tsch_flater_t found;
+ * (void)tsch_flater_go_to( &found, &fl,
  *      TSCH_NAM_DEVICE_INFO_info,
  *      TSCH_NAM_DEVICE_INFO_name,
  *      TSCH_NAM_DEVICE_INFO_orig );
  *
  */
-#define tsch_flater_go_to( flat, ... ) ({                                             \
-    tsch_flater_t* tsch_flater_go_to_donotuse( tsch_flater_t*, ... );             \
-    tsch_flater_go_to_donotuse( (flat), ##__VA_ARGS__, 0 ); })
+#define tsch_flater_go_to( flat, initial, ... ) ({                                    \
+    tsch_flater_t* tsch_flater_go_to_donotuse( tsch_flater_t*, const tsch_flater_t*, ... ); \
+    tsch_flater_go_to_donotuse( (flat), (initial), ##__VA_ARGS__, 0 ); })
 
 /**
  * Advance the iterator to the next schema-described message element. It stays
@@ -342,30 +356,6 @@ tsch_flater_t* tsch_flater_go_eof( tsch_flater_t *flat );
 #define tsch_flater_get( flat ) (&(flat)->row)
 
 /**
- * Clone the Flaterator. If the index is on scope, then change the current
- * scope to the indexed item on the cloned flaterator.
- *
- * @param flat : tsch_flater_t* -the flaterator to advance
- * @return tsch_flater_t* - the same object as argument
- *
- * @note If you do not want the scope change then use simple copy:
- *
- * @example
- *   // clone with scope change
- *   void a_function( tsch_flater_t *orig)
- *   {
- *      tsch_flater_t temp = tsch_flater_clone( orig );
- *   }
- *
- *   // clone without scope change
- *   void a_function( tsch_flater_t *orig)
- *   {
- *      tsch_flater_t temp = *orig ;
- *   }
- */
-tsch_flater_t tsch_flater_clone( tsch_flater_t *flat );
-
-/**
  * Get the tag of current item in string format. Will return NULL if there is
  * no string possible.
  *
@@ -395,6 +385,8 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  * and does create a copy before it does advance to the id field.
  *
  * It does know if BLOB or UTF-8 is read and will call relevant methods.
+ * Passing a value pointer type not listed by tsch_flater_read_select produces
+ * a compile-time error.
  *
  * The terminating 0 will be attended by the macros to the flater_rd function call.
  *
@@ -407,8 +399,10 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  *
  */
 #define tsch_flater_read( flat, value, ... ) ({                                                          \
-    tsch_size_t tsch_flater_rd_donotuse( tsch_flater_t *, tsch_ntype_t , uint8_t *, size_t , ... );  \
-    tsch_size_t tsch_flater_rd_blob( tsch_flater_t *, tsch_blob_t*, ... );  \
+    tsch_size_t tsch_flater_read_any( tsch_flater_t *, tsch_ntype_t, uint8_t *, size_t, ... );        \
+    tsch_size_t tsch_flater_read_blob( tsch_flater_t *, tsch_blob_t*, ... );                           \
+    tsch_size_t tsch_flater_read_donotuse( void )                                                      \
+        __attribute__((error("tsch_flater_read does not support this value type")));                  \
     tsch_size_t rv = tsch_flater_read_select( (flat), (value), ##__VA_ARGS__ ); rv; })
 
 /**
@@ -425,18 +419,19 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  *      if( tsch_flater_read( &fl, &retv,
  */
 #define tsch_flater_read_select( flat, value, ... ) _Generic((value),                                                     \
- bool*          : tsch_flater_rd_donotuse((flat), TSCH_BOOL,     (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- uint8_t*       : tsch_flater_rd_donotuse((flat), TSCH_UINT,     (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- uint16_t*      : tsch_flater_rd_donotuse((flat), TSCH_UINT,     (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- uint32_t*      : tsch_flater_rd_donotuse((flat), TSCH_UINT,     (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- uint64_t*      : tsch_flater_rd_donotuse((flat), TSCH_UINT,     (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- int8_t*        : tsch_flater_rd_donotuse((flat), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- int16_t*       : tsch_flater_rd_donotuse((flat), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- int32_t*       : tsch_flater_rd_donotuse((flat), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- int64_t*       : tsch_flater_rd_donotuse((flat), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- float*         : tsch_flater_rd_donotuse((flat), TSCH_FLOAT,    (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- double*        : tsch_flater_rd_donotuse((flat), TSCH_FLOAT,    (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- tsch_blob_t* : tsch_flater_rd_blob((flat), (tsch_blob_t*)(value), ##__VA_ARGS__,0)  \
+ bool*          : tsch_flater_read_any((flat), TSCH_BOOL,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ uint8_t*       : tsch_flater_read_any((flat), TSCH_UINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ uint16_t*      : tsch_flater_read_any((flat), TSCH_UINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ uint32_t*      : tsch_flater_read_any((flat), TSCH_UINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ uint64_t*      : tsch_flater_read_any((flat), TSCH_UINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ int8_t*        : tsch_flater_read_any((flat), TSCH_SINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ int16_t*       : tsch_flater_read_any((flat), TSCH_SINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ int32_t*       : tsch_flater_read_any((flat), TSCH_SINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ int64_t*       : tsch_flater_read_any((flat), TSCH_SINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ float*         : tsch_flater_read_any((flat), TSCH_FLOAT, (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ double*        : tsch_flater_read_any((flat), TSCH_FLOAT, (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ tsch_blob_t*   : tsch_flater_read_blob((flat), (tsch_blob_t*)(value), ##__VA_ARGS__,0),                    \
+ default        : tsch_flater_read_donotuse()                                                               \
 )
 
 /**
@@ -444,6 +439,8 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  * as the schema location and remains unchanged.
  *
  * It does know if BLOB or UTF-8 is written and will call relevant methods.
+ * Passing a value pointer type not listed by tsch_flater_write_select produces
+ * a compile-time error.
  *
  * The name is resolved in the current schema scope and the value is appended at the
  * end of the corresponding message scope. If the name or end is not found, writing fails.
@@ -457,6 +454,8 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
   tsch_size_t tsch_flater_write_any( tsch_flater_t*, tsch_size_t, tsch_ntype_t, uint8_t*, tsch_size_t );    \
   tsch_size_t tsch_flater_write_blob( tsch_flater_t*, tsch_size_t, tsch_blob_t* );                          \
   tsch_size_t tsch_flater_write_str( tsch_flater_t*, tsch_size_t, char* );                                    \
+  tsch_size_t tsch_flater_write_donotuse( void )                                                            \
+      __attribute__((error("tsch_flater_write does not support this value type")));                        \
   tsch_size_t rv = tsch_flater_write_select( (flat), (name), (value) ); rv; })
 
 #define tsch_flater_write_select( flat, nam, value ) _Generic((value),                                         \
@@ -472,7 +471,8 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  float*         : tsch_flater_write_any((flat), (nam), TSCH_FLOAT,    (uint8_t*)(value), sizeof((value)[0]) ), \
  double*        : tsch_flater_write_any((flat), (nam), TSCH_FLOAT,    (uint8_t*)(value), sizeof((value)[0]) ), \
  tsch_blob_t* : tsch_flater_write_blob((flat), (nam), (tsch_blob_t*)(value) ),  \
- char*          : tsch_flater_write_str((flat), (nam), (char*)(value) )  \
+ char*          : tsch_flater_write_str((flat), (nam), (char*)(value) ), \
+ default        : tsch_flater_write_donotuse()                            \
 )
 
 

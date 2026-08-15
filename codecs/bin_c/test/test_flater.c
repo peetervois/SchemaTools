@@ -154,7 +154,8 @@ bool test_flater( void )
         test( tsch_flater_init( &duplicate_flat, &devinfo_schema, duplicate_message ), LINE( "" ) );
         tsch_flater_next( &duplicate_flat );
         test( tsch_flater_tag_n( &duplicate_flat ) == TSCH_NAM_DEVICE_INFO__info, LINE( "" ) );
-        tsch_flater_t duplicate_info = tsch_flater_clone( &duplicate_flat );
+        tsch_flater_t duplicate_info;
+        test( tsch_flater_enter_scope( &duplicate_info, &duplicate_flat ), LINE( "" ) );
         tsch_flater_next( &duplicate_info );
         test( tsch_flater_tag_n( &duplicate_info ) == TSCH_NAM_DEVICE_INFO__info_msglen, LINE( "" ) );
         tsch_flater_next( &duplicate_info );
@@ -198,15 +199,32 @@ bool test_flater( void )
         test( tsch_flater_init( &variadic_flat, &variadic_schema, variadic_message ), LINE( "" ) );
         tsch_flater_next( &variadic_flat );
         test( tsch_flater_tag_n( &variadic_flat ) == 1, LINE( "" ) );
-        tsch_flater_t info_flat = tsch_flater_clone( &variadic_flat );
+        tsch_flater_t info_flat;
+        test( tsch_flater_enter_scope( &info_flat, &variadic_flat ), LINE( "" ) );
         tsch_flater_next( &info_flat );
         test( tsch_flater_tag_n( &info_flat ) == 2, LINE( "" ) );
-        tsch_flater_t schbin_flat = tsch_flater_clone( &info_flat );
+        tsch_flater_t schbin_flat;
+        test( tsch_flater_enter_scope( &schbin_flat, &info_flat ), LINE( "" ) );
         tsch_flater_next( &schbin_flat );
         test( tsch_flater_tag_n( &schbin_flat ) == 3, LINE( "" ) );
         tsch_flater_next( &schbin_flat );
         test( tsch_flater_tag_n( &schbin_flat ) == 3,
             LINE( "VARIADIC must accept repeated tags" ) );
+
+        tsch_flater_t schema_root;
+        test( tsch_flater_init( &schema_root, &variadic_schema, variadic_message ), LINE( "" ) );
+        schema_root.iter.blob.buf = NULL;
+        tsch_flater_t schema_item;
+        tsch_flater_go_to( &schema_item, &schema_root, 1 );
+        tsch_flater_t schema_collection;
+        test( tsch_flater_enter_scope( &schema_collection, &schema_item ), LINE( "" ) );
+        tsch_flater_next( &schema_collection );
+        test( tsch_flater_tag_n( &schema_collection ) == 2,
+            LINE( "schema-only child must start at its first row" ) );
+        tsch_flater_reset( &schema_collection );
+        tsch_flater_next( &schema_collection );
+        test( tsch_flater_tag_n( &schema_collection ) == 2,
+            LINE( "schema-only child reset must preserve its scope" ) );
 
         tsch_flater_init( &fl, &devinfo_schema, msg );
 
@@ -222,9 +240,10 @@ bool test_flater( void )
         tsch_flater_next( &fl );
         test( tsch_flater_tag_n(&fl) == TSCH_NAM_DEVICE_INFO__info, LINE( "" ) );
 
-        printf( "   -- Testing clone \n" );
+        printf( "   -- Testing scope entry and reset \n" );
 
-        tsch_flater_t fc = tsch_flater_clone( &fl );
+        tsch_flater_t fc;
+        test( tsch_flater_enter_scope( &fc, &fl ), LINE( "" ) );
         tsch_flater_next( &fc );
         test( tsch_flater_tag_n(&fc) == TSCH_NAM_DEVICE_INFO__info_msglen, LINE( "" ) );
         test( tsch_flater_tag_n(&fl) == TSCH_NAM_DEVICE_INFO__info, LINE( "" ) );
@@ -234,42 +253,56 @@ bool test_flater( void )
         test( tsch_flater_tag_n(&fc) == TSCH_NAM_DEVICE_INFO_, LINE( "" ) );
         tsch_flater_next( &fc );
         test( tsch_flater_tag_n(&fc) == TSCH_NAM_DEVICE_INFO_, LINE( "" ) );
+        tsch_flater_reset( &fc );
+        tsch_flater_next( &fc );
+        test( tsch_flater_tag_n(&fc) == TSCH_NAM_DEVICE_INFO__info_msglen,
+            LINE( "child reset must remain in the child scope" ) );
+        test( !tsch_flater_enter_scope( &fc, &fc ), LINE( "primitive item is not a scope" ) );
+        test( !tsch_flater_enter_scope( &fl, &fl ), LINE( "scope entry requires separate storage" ) );
 
         printf( "   -- Testing go_to \n" );
-        fc = tsch_flater_clone( &fl );
+        test( tsch_flater_enter_scope( &fc, &fl ), LINE( "" ) );
+        tsch_flater_t initial_fc = fc;
+        tsch_flater_t found;
         test(
-            tsch_flater_tag_n(tsch_flater_go_to(&fc,TSCH_NAM_DEVICE_INFO__info_serial)) == TSCH_NAM_DEVICE_INFO__info_serial,
+            tsch_flater_tag_n(tsch_flater_go_to(&found, &fc, TSCH_NAM_DEVICE_INFO__info_serial)) == TSCH_NAM_DEVICE_INFO__info_serial,
             LINE( "" ) );
-        test( tsch_flater_tag_n(tsch_flater_go_to(&fc,TSCH_NAM_DEVICE_INFO__info_msglen)) == TSCH_NAM_DEVICE_INFO_,
-            LINE( "" ) );
-        fc = tsch_flater_clone( &fl );
+        test( memcmp( &fc, &initial_fc, sizeof(fc) ) == 0, LINE( "initial position must remain unchanged" ) );
+        test( tsch_flater_tag_n(tsch_flater_go_to(&found, &fc, TSCH_NAM_DEVICE_INFO__info_msglen)) ==
+            TSCH_NAM_DEVICE_INFO__info_msglen, LINE( "" ) );
+        test( tsch_flater_go_to( &fc, &fc, TSCH_NAM_DEVICE_INFO__info_msglen ) == NULL,
+            LINE( "go_to requires separate storage" ) );
+        test( tsch_flater_enter_scope( &fc, &fl ), LINE( "" ) );
         test( tsch_flater_tag_n(
-            tsch_flater_next( tsch_flater_go_to( &fc, TSCH_NAM_DEVICE_INFO__info_msglen))
+            tsch_flater_next( tsch_flater_go_to( &found, &fc, TSCH_NAM_DEVICE_INFO__info_msglen))
         ) == TSCH_NAM_DEVICE_INFO__info_serial, LINE( "" ) );
         test(
-            tsch_flater_tag_n( tsch_flater_go_to( &fc, TSCH_NAM_DEVICE_INFO__info_slice_data)) == TSCH_NAM_DEVICE_INFO__info_slice_data,
+            tsch_flater_tag_n( tsch_flater_go_to( &found, &fc,
+                TSCH_NAM_DEVICE_INFO__info_serial,
+                TSCH_NAM_DEVICE_INFO__info_slice_data)) == TSCH_NAM_DEVICE_INFO__info_slice_data,
             LINE( "" ) );
 
         printf( "   -- testing read with no argument \n" );
 
         TSCH_BLOB_NEW( stringblob, 100 );
 
-        test( tsch_flater_read( &fc, &stringblob ) == 11, LINE( "" ) );
+        test( tsch_flater_read( &found, &stringblob ) == 11, LINE( "" ) );
         STRCOMP( stringblob.buf, "thisisablob", LINE("") );
 
         printf( "   -- Testing read with name index argument \n" );
         uint32_t u32 = 0;
         test( tsch_flater_read( &fl, &u32, TSCH_NAM_DEVICE_INFO__info_msglen ) == 4, LINE( "" ) );
         test( u32 == 100, LINE( "" ) );
-        fc = tsch_flater_clone( &fl );
+        test( tsch_flater_enter_scope( &fc, &fl ), LINE( "" ) );
         u32 = 0;
         test( tsch_flater_read( &fc, &u32, TSCH_NAM_DEVICE_INFO__info_msglen ) == 4, LINE( "" ) );
         test( u32 == 100, LINE( "" ) );
-        tsch_flater_go_to( &fc, TSCH_NAM_DEVICE_INFO__info_serial );
-        test( tsch_flater_read( &fc, &u32, TSCH_NAM_DEVICE_INFO__info_slice_orig) == 4, LINE( "" ) );
+        tsch_flater_t serial_flat;
+        tsch_flater_go_to( &serial_flat, &fc, TSCH_NAM_DEVICE_INFO__info_serial );
+        test( tsch_flater_read( &serial_flat, &u32, TSCH_NAM_DEVICE_INFO__info_slice_orig) == 4, LINE( "" ) );
         test( u32 == 0, LINE( "" ) );
         stringblob.buf[0] = 0;
-        test( tsch_flater_read( &fc, &stringblob, TSCH_NAM_DEVICE_INFO__info_slice_data ) == 11, LINE( "" ) );
+        test( tsch_flater_read( &serial_flat, &stringblob, TSCH_NAM_DEVICE_INFO__info_slice_data ) == 11, LINE( "" ) );
         STRCOMP( stringblob.buf, "thisisablob", LINE("") );
 
         printf( "   -- Testing read with scoped name index argument \n" );

@@ -46,10 +46,12 @@ Generated names include the full schema path. For example, use
 `TSCH_NAM_DEVICE_INFO__info` and `TSCH_NAM_DEVICE_INFO__info_msglen`, not the obsolete
 flat forms `TSCH_NAM_DEVICE_INFO_info` and `TSCH_NAM_DEVICE_INFO_msglen`.
 
-## Message-processing pattern
+## Low-level iterator
 
-Use the caller-provided buffer lengths; `sizeof(buf)` is only the pointer size when `buf`
-is a function parameter.
+Use the low-level iterator when the application already knows the numeric tags and their
+forms. It decodes or appends one scope at a time without loading a schema. Use the
+caller-provided buffer lengths; `sizeof(buf)` is only the pointer size when `buf` is a
+function parameter.
 
 ```c
 bool handle(tsch_blob_t request, tsch_blob_t response)
@@ -99,14 +101,112 @@ stays on the TC header so a child iterator can be initialized from it. The child
 can be written immediately after entering an empty formatted scope; no initial
 `tsch_iter_next()` is needed. Reading still starts with `tsch_iter_next()`, so its first item
 is not skipped. The child cannot advance past its own TE. After finishing a child,
-`tsch_iter_write_end()` supplies the
-automatic TE at which its parent can continue appending. Pass the parent as
-`tsch_iter_write_end(&child, &parent)` to advance it to that TE; pass `NULL` if no parent
-iterator was retained. A successfully closed child is invalidated.
+`tsch_iter_write_end()` supplies the automatic TE at which its parent can continue
+appending. Pass the parent as `tsch_iter_write_end(&child, &parent)` to advance it to that
+TE; pass `NULL` if no parent iterator was retained. A successfully closed child is
+invalidated.
 
 At the root, message framing belongs to the application. A bounded message may end at
 `blob.len`; a TE may also be present when the encoding or transport uses one. Nested
 collections always end with TE.
+
+## Schema-aware flaterator
+
+The flaterator combines a low-level iterator with a generated schema flat tree. For each
+message item it identifies the corresponding schema row, exposes the schema name and type,
+and provides typed reads and schema-directed writes. In permissive builds it skips
+well-formed items not described by the schema; strict builds stop on unknown items and
+duplicate COLLECTION tags. VARIADIC tags may repeat in either mode.
+
+A `tsch_flater_t` represents one schema scope and its matching binary scope. When it
+points at a COLLECTION or VARIADIC, initialise a separate child with
+`tsch_flater_enter_scope(&child, &parent)`. Resetting the child returns to the beginning
+of that child scope, while the parent remains positioned on the scope item. Use a normal
+structure copy when only an independent copy of the same scope is needed.
+
+### Reading a schema-described message
+
+`tsch_flater_go_to()` fills a separate result and leaves its initial flaterator unchanged.
+The typed read macro checks the destination type at compile time and uses the schema to
+perform the supported conversion.
+
+```c
+bool read_device_info(
+    tsch_schema_t *schema,
+    tsch_blob_t message,
+    uint32_t *message_length,
+    tsch_blob_t *device_name)
+{
+    tsch_flater_t root;
+    tsch_flater_t info_item;
+    tsch_flater_t info;
+
+    if (!tsch_flater_init(&root, schema, message)) return false;
+    if (tsch_flater_go_to(
+            &info_item,
+            &root,
+            TSCH_NAM_DEVICE_INFO__info)->idx == 0) return false;
+    if (!tsch_flater_enter_scope(&info, &info_item)) return false;
+
+    return tsch_flater_read(
+               &info,
+               message_length,
+               TSCH_NAM_DEVICE_INFO__info_msglen) != 0 &&
+           tsch_flater_read(
+               &info,
+               device_name,
+               TSCH_NAM_DEVICE_INFO__info_name) != 0;
+}
+```
+
+### Creating a message with scope callbacks
+
+Format the output buffer first. `TSCH_FLATER_WRITE_SCOPE` opens a schema-described
+COLLECTION or VARIADIC and supplies its child flaterator as `sfl` to the callback body.
+Returning false, failing to close the scope, or running out of space rolls the scope write
+back. The scoped syntax uses GNU C nested functions and therefore requires `gnu11`.
+
+```c
+bool write_device_info(tsch_schema_t *schema, tsch_blob_t response)
+{
+    tsch_format_buf(&response);
+
+    tsch_flater_t root;
+    if (!tsch_flater_init(&root, schema, response)) return false;
+
+    bool ok = TSCH_FLATER_WRITE_SCOPE(
+        &root,
+        TSCH_NAM_DEVICE_INFO__info)
+    {
+        uint32_t message_length = 256;
+        if (tsch_flater_write(
+                sfl,
+                TSCH_NAM_DEVICE_INFO__info_msglen,
+                &message_length) == 0) return false;
+
+        bool slice_ok = TSCH_FLATER_WRITE_SCOPE(
+            sfl,
+            TSCH_NAM_DEVICE_INFO__info_schurl)
+        {
+            uint32_t origin = 0;
+            if (tsch_flater_write(
+                    sfl,
+                    TSCH_NAM_DEVICE_INFO__info_slice_orig,
+                    &origin) == 0) return false;
+            return tsch_flater_write(
+                       sfl,
+                       TSCH_NAM_DEVICE_INFO__info_slice_data,
+                       "https://example.com/device.schema") != 0;
+        }
+        TSCH_FLATER_CLOSE_SCOPE;
+
+        return slice_ok;
+    }
+    TSCH_FLATER_CLOSE_SCOPE;
+
+    return ok;
+}
+```
 
 The canonical device-information schema is
 [`test/device_info.schema`](test/device_info.schema). Its UTF8 fields are direct TLV
