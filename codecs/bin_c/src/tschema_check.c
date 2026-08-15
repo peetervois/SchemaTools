@@ -80,7 +80,26 @@ bool tsch_schema_init( tsch_schema_t *schema, tsch_blob_t tlv )
 
 tsch_size_t tsch_schema_name_n( tsch_schema_t *schema, char *name_x )
 {
-    // TODO: tsch_schema_name_n is not implemented !
+    if( schema == NULL || name_x == NULL || schema->names.buf == NULL || schema->names.len == 0 ) return 0;
+
+    tsch_size_t low = 0;
+    tsch_size_t high = schema->names.len;
+
+    while( low < high )
+    {
+        tsch_size_t start = low + (high - low) / 2;
+        while( start > low && schema->names.buf[start - 1] != 0 ) start--;
+
+        tsch_size_t end = start;
+        while( end < high && schema->names.buf[end] != 0 ) end++;
+        if( end == high ) return 0;   // malformed table: string is not terminated
+
+        int order = strcmp( name_x, (char*)&schema->names.buf[start] );
+        if( order == 0 ) return start;
+        if( order < 0 ) high = start;
+        else low = end + 1;
+    }
+
     return 0;
 }
 

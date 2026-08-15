@@ -47,6 +47,42 @@ bool test_flater( void )
         tsch_flater_t fl;
 
         tsch_schema_init( &devinfo_schema, tschema_device_info_flatrows );
+
+        printf( "   -- Testing schema name binary search \n" );
+        test( tsch_schema_name_n( &devinfo_schema, "data" ) == TSCH_NAM_DEVICE_INFO__info_slice_data, LINE( "" ) );
+        test( tsch_schema_name_n( &devinfo_schema, "info" ) == TSCH_NAM_DEVICE_INFO__info, LINE( "" ) );
+        test( tsch_schema_name_n( &devinfo_schema, "schrow" ) == TSCH_NAM_DEVICE_INFO__info_schrow, LINE( "" ) );
+        test( tsch_schema_name_n( &devinfo_schema, "version" ) == TSCH_NAM_DEVICE_INFO__info_version, LINE( "" ) );
+        test( tsch_schema_name_n( &devinfo_schema, "missing" ) == 0, LINE( "" ) );
+        test( tsch_schema_name_n( &devinfo_schema, "sch" ) == 0, LINE( "" ) );
+        test( tsch_schema_name_n( NULL, "info" ) == 0, LINE( "" ) );
+        test( tsch_schema_name_n( &devinfo_schema, NULL ) == 0, LINE( "" ) );
+
+        tsch_size_t name_offset = 0;
+        char *previous_name = NULL;
+        while( name_offset < devinfo_schema.names.len )
+        {
+            char *name = (char*)&devinfo_schema.names.buf[name_offset];
+            tsch_size_t available = devinfo_schema.names.len - name_offset;
+            tsch_size_t name_len = strnlen( name, available );
+            test( name_len < available, LINE( "generated name is not terminated" ) );
+            if( name_len == available ) break;
+            if( previous_name != NULL ) test( strcmp( previous_name, name ) < 0, LINE( "generated names are not sorted" ) );
+            test( tsch_schema_name_n( &devinfo_schema, name ) == name_offset, LINE( "generated name was not found" ) );
+            previous_name = name;
+            name_offset += name_len + 1;
+        }
+        test( name_offset == devinfo_schema.names.len, LINE( "generated names table is malformed" ) );
+
+        uint8_t malformed_names[] = { 0, 'a', 0, 'b' };
+        tsch_schema_t malformed_schema = {
+            .names = {
+                .buf = malformed_names,
+                .len = sizeof(malformed_names)
+            }
+        };
+        test( tsch_schema_name_n( &malformed_schema, "b" ) == 0, LINE( "" ) );
+
         tsch_flater_init( &fl, &devinfo_schema, msg );
 
         tsch_flater_next( &fl );
