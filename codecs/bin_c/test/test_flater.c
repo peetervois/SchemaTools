@@ -172,9 +172,9 @@ bool test_flater( void )
         printf( "   -- Testing repeated VARIADIC tags \n" );
         uint8_t variadic_rows[] = {
             0, 0, 0, 5, 0,
-            0, 1, 8, 10, 0,
-            9, 2, 9, 15, 0,
-            1, 3, 8, 0, 0
+            0, 1, 9, 10, 0,
+            9, 2, 10, 15, 0,
+            1, 3, 9, 0, 0
         };
         tsch_schema_t variadic_schema = {
             .rows = {
@@ -319,10 +319,10 @@ bool test_flater( void )
 
         printf( "   -- Testing precise numeric conversions \n" );
         uint8_t numeric_rows[] = {
-            0, 0, 9, 5, 0,       /* root VARIADIC */
+            0, 0, 10, 5, 0,      /* root VARIADIC */
             1, 1, 3, 0, 10,      /* UINT */
             2, 2, 4, 0, 15,      /* SINT */
-            3, 3, 5, 0, 20,      /* FLOAT */
+            3, 3, 5, 0, 20,      /* FLOAT32 */
             4, 4, 2, 0, 0        /* BOOL */
         };
         tsch_schema_t numeric_schema = {
@@ -348,8 +348,8 @@ bool test_flater( void )
         test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         tsch_flater_next( &numeric_flat );
         f32 = -1.0f;
-        test( tsch_flater_read( &numeric_flat, &f32 ) == 0 && f32 == -1.0f,
-            LINE( "inexact UINT to float conversion must fail without modifying output" ) );
+        test( tsch_flater_read( &numeric_flat, &f32 ) == sizeof(f32) && f32 == 16777216.0f,
+            LINE( "UINT rounding into float must be accepted" ) );
         double f64 = 0;
         test( tsch_flater_read( &numeric_flat, &f64 ) == sizeof(f64) && f64 == 16777217.0,
             LINE( "UINT that fits double exactly must be accepted" ) );
@@ -360,8 +360,8 @@ bool test_flater( void )
         test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         tsch_flater_next( &numeric_flat );
         f64 = -1;
-        test( tsch_flater_read( &numeric_flat, &f64 ) == 0 && f64 == -1,
-            LINE( "UINT exceeding double precision must fail" ) );
+        test( tsch_flater_read( &numeric_flat, &f64 ) == sizeof(f64) && f64 == (double)((UINT64_C(1) << 53) + 1),
+            LINE( "UINT rounding into double must be accepted" ) );
 
         tsch_format_buf( &numeric_message );
         tsch_iter_init( &numeric_iter, numeric_message );
@@ -397,8 +397,18 @@ bool test_flater( void )
         test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         tsch_flater_next( &numeric_flat );
         uint64_t integer_result = 99;
-        test( tsch_flater_read( &numeric_flat, &integer_result ) == 0 && integer_result == 99,
-            LINE( "fractional FLOAT to integer conversion must fail" ) );
+        test( tsch_flater_read( &numeric_flat, &integer_result ) == sizeof(integer_result) && integer_result == 42,
+            LINE( "FLOAT64 to UINT must discard the fractional part" ) );
+
+        tsch_format_buf( &numeric_message );
+        tsch_iter_init( &numeric_iter, numeric_message );
+        float negative_fractional = -42.75f;
+        test( tsch_iter_write_typX( &numeric_iter, 3, (uint8_t*)&negative_fractional, sizeof(negative_fractional) ) > 0, LINE( "" ) );
+        test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
+        tsch_flater_next( &numeric_flat );
+        int64_t signed_result = 99;
+        test( tsch_flater_read( &numeric_flat, &signed_result ) == sizeof(signed_result) && signed_result == -42,
+            LINE( "FLOAT32 to SINT must discard the fractional part toward zero" ) );
 
         tsch_format_buf( &numeric_message );
         tsch_iter_init( &numeric_iter, numeric_message );
@@ -408,7 +418,7 @@ bool test_flater( void )
         tsch_flater_next( &numeric_flat );
         uint8_t whole_result = 0;
         test( tsch_flater_read( &numeric_flat, &whole_result ) == sizeof(whole_result) && whole_result == 42,
-            LINE( "exact FLOAT to integer conversion failed" ) );
+            LINE( "exact float to integer conversion failed" ) );
 
         tsch_format_buf( &numeric_message );
         tsch_iter_init( &numeric_iter, numeric_message );
@@ -419,7 +429,7 @@ bool test_flater( void )
         tsch_flater_next( &numeric_flat );
         integer_result = 99;
         test( tsch_flater_read( &numeric_flat, &integer_result ) == 0 && integer_result == 99,
-            LINE( "out-of-range FLOAT to UINT conversion must fail without modifying output" ) );
+            LINE( "out-of-range float to UINT conversion must fail without modifying output" ) );
 
         tsch_format_buf( &numeric_message );
         tsch_iter_init( &numeric_iter, numeric_message );
@@ -451,8 +461,8 @@ bool test_flater( void )
         test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         tsch_flater_next( &numeric_flat );
         f32 = -1;
-        test( tsch_flater_read( &numeric_flat, &f32 ) == 0 && f32 == -1,
-            LINE( "inexact double to float conversion must fail" ) );
+        test( tsch_flater_read( &numeric_flat, &f32 ) == sizeof(f32) && f32 != -1,
+            LINE( "double to float with preserved integral part must be accepted" ) );
 
         tsch_format_buf( &numeric_message );
         test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
@@ -467,24 +477,26 @@ bool test_flater( void )
         test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         uint32_t exact_double_integer = UINT32_C(16777217);
         test( tsch_flater_write( &numeric_flat, 3, &exact_double_integer ) > 0,
-            LINE( "integer requiring float64 must use float64" ) );
+            LINE( "integer rounding into FLOAT32 must be accepted" ) );
         tsch_iter_init( &numeric_iter, numeric_message );
-        test( tsch_iter_next( &numeric_iter ) && numeric_iter.vlen == sizeof(double),
-            LINE( "integer requiring float64 was not encoded as float64" ) );
+        test( tsch_iter_next( &numeric_iter ) && numeric_iter.vlen == sizeof(float),
+            LINE( "FLOAT32 schema must encode four bytes" ) );
 
         tsch_format_buf( &numeric_message );
         test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         uint64_t inexact_float_integer = (UINT64_C(1) << 53) + 1;
-        test( tsch_flater_write( &numeric_flat, 3, &inexact_float_integer ) == 0,
-            LINE( "integer not exactly representable as FLOAT must be rejected" ) );
+        test( tsch_flater_write( &numeric_flat, 3, &inexact_float_integer ) > 0,
+            LINE( "integer rounding into FLOAT32 must be accepted" ) );
         tsch_iter_init( &numeric_iter, numeric_message );
-        test( !tsch_iter_next( &numeric_iter ) && tsch_iter_is_end( &numeric_iter ),
-            LINE( "failed numeric conversion must not append an item" ) );
+        test( tsch_iter_next( &numeric_iter ) && numeric_iter.vlen == sizeof(float),
+            LINE( "rounded integer must append a FLOAT32 item" ) );
 
+        tsch_format_buf( &numeric_message );
+        test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         uint8_t oversized_value[8] = { 0 };
         tsch_size_t tsch_flater_write_any(
             tsch_flater_t*, tsch_size_t, tsch_ntype_t, uint8_t*, tsch_size_t );
-        test( tsch_flater_write_any( &numeric_flat, 3, TSCH_FLOAT, oversized_value, 260 ) == 0,
+        test( tsch_flater_write_any( &numeric_flat, 3, TSCH_FLOAT64, oversized_value, 260 ) == 0,
             LINE( "oversized numeric input length must not wrap" ) );
         tsch_iter_init( &numeric_iter, numeric_message );
         test( !tsch_iter_next( &numeric_iter ) && tsch_iter_is_end( &numeric_iter ),

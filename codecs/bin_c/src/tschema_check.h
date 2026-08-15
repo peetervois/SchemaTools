@@ -60,7 +60,8 @@ typedef enum
     TSCH_BOOL = 1,
     TSCH_UINT,
     TSCH_SINT,
-    TSCH_FLOAT,
+    TSCH_FLOAT32,
+    TSCH_FLOAT64,
     TSCH_UTF8,
     TSCH_BLOB,
     TSCH_COLLECTION,
@@ -388,8 +389,9 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  * Passing a value pointer type not listed by tsch_flater_read_select produces
  * a compile-time error.
  * Numeric conversion succeeds only when the value is represented exactly by
- * the destination type. Overflow, fractional FLOAT-to-integer conversion and
- * loss of floating-point precision are rejected without modifying the output.
+ * the destination type. Overflow and fractional float-to-integer conversion are
+ * rejected without modifying the output. FLOAT32/FLOAT64 conversions use the
+ * schema width for writing and the wire width for reading.
  *
  * The terminating 0 will be attended by the macros to the flater_rd function call.
  *
@@ -431,8 +433,8 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  int16_t*       : tsch_flater_read_any((flat), TSCH_SINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
  int32_t*       : tsch_flater_read_any((flat), TSCH_SINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
  int64_t*       : tsch_flater_read_any((flat), TSCH_SINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- float*         : tsch_flater_read_any((flat), TSCH_FLOAT, (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- double*        : tsch_flater_read_any((flat), TSCH_FLOAT, (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ float*         : tsch_flater_read_any((flat), TSCH_FLOAT32, (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ double*        : tsch_flater_read_any((flat), TSCH_FLOAT64, (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
  tsch_blob_t*   : tsch_flater_read_blob((flat), (tsch_blob_t*)(value), ##__VA_ARGS__,0),                    \
  default        : tsch_flater_read_donotuse()                                                               \
 )
@@ -445,8 +447,8 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  * Passing a value pointer type not listed by tsch_flater_write_select produces
  * a compile-time error.
  * Numeric conversion succeeds only when the value is represented exactly by
- * the schema type. Integer-to-FLOAT conversion uses float32 when exact, then
- * float64 when exact, and otherwise fails without appending an item.
+ * the schema type. FLOAT32 writes four bytes and FLOAT64 writes eight bytes;
+ * normal numeric rounding and finite-range clamping are applied when needed.
  *
  * The name is resolved in the current schema scope and the value is appended at the
  * end of the corresponding message scope. If the name or end is not found, writing fails.
@@ -474,8 +476,8 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  int16_t*       : tsch_flater_write_any((flat), (nam), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
  int32_t*       : tsch_flater_write_any((flat), (nam), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
  int64_t*       : tsch_flater_write_any((flat), (nam), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
- float*         : tsch_flater_write_any((flat), (nam), TSCH_FLOAT,    (uint8_t*)(value), sizeof((value)[0]) ), \
- double*        : tsch_flater_write_any((flat), (nam), TSCH_FLOAT,    (uint8_t*)(value), sizeof((value)[0]) ), \
+ float*         : tsch_flater_write_any((flat), (nam), TSCH_FLOAT32,  (uint8_t*)(value), sizeof((value)[0]) ), \
+ double*        : tsch_flater_write_any((flat), (nam), TSCH_FLOAT64,  (uint8_t*)(value), sizeof((value)[0]) ), \
  tsch_blob_t* : tsch_flater_write_blob((flat), (nam), (tsch_blob_t*)(value) ),  \
  char*          : tsch_flater_write_str((flat), (nam), (char*)(value) ), \
  default        : tsch_flater_write_donotuse()                            \

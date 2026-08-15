@@ -254,7 +254,9 @@ Values are encoded in binary least significant byte first.
 The highest bit encoded is handled as sign bit. 
 Remaining most significant bytes have value of all bits set to sign bit value.
 
-**FLOAT** IEEE floating point number, The bit lengths may vary: 32 or 64 depending on data length..
+**FLOAT32** IEEE-754 binary32 floating point number.
+
+**FLOAT64** IEEE-754 binary64 floating point number.
 
 **UTF8** Human readable string encoded in Unicode UTF-8 binary format..
 

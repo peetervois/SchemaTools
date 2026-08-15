@@ -68,7 +68,8 @@ does not close an outstanding `TC`.
 | `BOOL` | TV |
 | `UINT` | TV |
 | `SINT` | TV |
-| `FLOAT` | TLV |
+| `FLOAT32` | TLV |
+| `FLOAT64` | TLV |
 | `UTF8` | TLV |
 | `BLOB` | TLV |
 | `COLLECTION` | TC ... TE |

@@ -15,13 +15,14 @@ add_executable( bin_c_test )
 target_compile_options( bin_c_test PRIVATE -Wall --coverage -O0 )
 target_compile_definitions( bin_c_test PRIVATE tsch_size_t=uint32_t )
 target_link_options( bin_c_test PRIVATE --coverage )
+target_link_libraries( bin_c_test PRIVATE m )
 
 target_include_directories( bin_c_test PRIVATE . ../src )
 target_sources( bin_c_test PRIVATE 
 	../src/tschema_codec.c 
 	../src/tschema_check.c 
-	test_buf.c test_flater.c testmain.c 
-	tschema_device_info_schema.c
+	test_buf.c test_flater.c test_allitems.c testmain.c
+	tschema_device_info_schema.c tschema_allitems_schema.c
 	)
 
 enable_testing()

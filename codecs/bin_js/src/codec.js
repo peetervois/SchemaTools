@@ -8,6 +8,8 @@
   'use strict';
 
   var MAX_SAFE = Number.MAX_SAFE_INTEGER;
+  var FLOAT32_MAX = 3.4028234663852886e38;
+  var SKIP = {};
 
   function fail(message) {
     if (typeof console !== 'undefined' && console.error) { console.error('TschCodec: ' + message); }
@@ -152,7 +154,7 @@
     var type = typeName(row.type);
     if (type === 'FLAG') { return item.lc === 0 ? true : null; }
     if ((type === 'BOOL' || type === 'UINT' || type === 'SINT') && item.lc !== 1) { return null; }
-    if ((type === 'FLOAT' || type === 'UTF8' || type === 'BLOB') && item.lc !== 2) { return null; }
+    if ((type === 'FLOAT32' || type === 'FLOAT64' || type === 'UTF8' || type === 'BLOB') && item.lc !== 2) { return null; }
     if (type === 'BOOL') {
       for (var b = 0; b < item.bytes.length; ++b) { if (item.bytes[b] !== 0) { return true; } }
       return false;
@@ -164,11 +166,14 @@
     if (type === 'SINT') {
       return readSint(item.bytes);
     }
-    if (type === 'FLOAT') {
+    if (type === 'FLOAT32' || type === 'FLOAT64') {
       if (item.bytes.length !== 4 && item.bytes.length !== 8) { return null; }
       var view = new DataView(item.bytes.buffer, item.bytes.byteOffset, item.bytes.byteLength);
       var floatValue = item.bytes.length === 4 ? view.getFloat32(0, true) : view.getFloat64(0, true);
-      return Number.isFinite(floatValue) ? floatValue : null;
+      if (Number.isNaN(floatValue)) { return SKIP; }
+      if (floatValue === Infinity) { return item.bytes.length === 4 ? FLOAT32_MAX : Number.MAX_VALUE; }
+      if (floatValue === -Infinity) { return item.bytes.length === 4 ? -FLOAT32_MAX : -Number.MAX_VALUE; }
+      return floatValue;
     }
     if (type === 'UTF8') {
       return new TextDecoder('utf-8', { fatal: false }).decode(item.bytes);
@@ -192,6 +197,7 @@
       } else {
         value = decodePrimitive(row, item);
       }
+      if (value === SKIP) { continue; }
       if (value === null) { return null; }
       if (variadic) {
         result.push(typeName(row.type) === 'FLAG' ? row.name : (row.sub > 0 || typeName(row.type) !== 'FLAG' ? (function () { var x = {}; x[row.name] = value; return x; }()) : row.name));
@@ -219,10 +225,15 @@
     if (type === 'BOOL') { return typeof value === 'boolean' ? { lc: 1, bytes: writeVlu(value ? 1 : 0) } : null; }
     if (type === 'UINT') { return Number.isSafeInteger(value) && value >= 0 ? { lc: 1, bytes: writeVlu(value) } : null; }
     if (type === 'SINT') { return Number.isSafeInteger(value) ? { lc: 1, bytes: writeSint(value) } : null; }
-    if (type === 'FLOAT') {
-      if (typeof value !== 'number' || !Number.isFinite(value)) { return null; }
-      var floatBytes = new Uint8Array(8);
-      new DataView(floatBytes.buffer).setFloat64(0, value, true);
+    if (type === 'FLOAT32' || type === 'FLOAT64') {
+      if (typeof value !== 'number') { return null; }
+      if (Number.isNaN(value)) { return SKIP; }
+      var floatBytes = new Uint8Array(type === 'FLOAT32' ? 4 : 8);
+      var limit = type === 'FLOAT32' ? FLOAT32_MAX : Number.MAX_VALUE;
+      if (value === Infinity || value > limit) { value = limit; }
+      if (value === -Infinity || value < -limit) { value = -limit; }
+      if (type === 'FLOAT32') { new DataView(floatBytes.buffer).setFloat32(0, value, true); }
+      else { new DataView(floatBytes.buffer).setFloat64(0, value, true); }
       return { lc: 2, bytes: Array.prototype.slice.call(floatBytes) };
     }
     if (type === 'UTF8') {
@@ -249,6 +260,7 @@
       return head.concat(children, [0]);
     }
     var primitive = encodePrimitive(row, value);
+    if (primitive === SKIP) { return SKIP; }
     if (!primitive) { return null; }
     head = writeVlu(row.item * 4 + primitive.lc);
     if (primitive.lc === 2) { head = head.concat(writeVlu(primitive.bytes.length)); }
@@ -263,11 +275,13 @@
         var entry = value[i];
         if (typeof entry === 'string') {
           var flag = encodeItem(ctx, scopeIndex, entry, true);
+          if (flag === SKIP) { continue; }
           if (!flag) { return null; }
           out = out.concat(flag);
         } else if (entry && typeof entry === 'object' && !Array.isArray(entry) && Object.keys(entry).length === 1) {
           var key = Object.keys(entry)[0];
           var encoded = encodeItem(ctx, scopeIndex, key, entry[key]);
+          if (encoded === SKIP) { continue; }
           if (!encoded) { return null; }
           out = out.concat(encoded);
         } else { return null; }
@@ -278,6 +292,7 @@
     var keys = Object.keys(value);
     for (var j = 0; j < keys.length; ++j) {
       var encodedItem = encodeItem(ctx, scopeIndex, keys[j], value[keys[j]]);
+      if (encodedItem === SKIP) { continue; }
       if (!encodedItem) { return null; }
       out = out.concat(encodedItem);
     }

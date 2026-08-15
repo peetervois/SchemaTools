@@ -12,7 +12,14 @@ function decode_message(array &$schema, string &$message): array
     while ($flat->next()->tag_s() !== '') {
         $row = $flat->get();
         $value = decode_message_item($flat, $row);
-        $result[] = array($row['name'] => $value);
+        if (is_null($value)) {
+            continue;
+        }
+        if ($row['type'] === 'FLAG') {
+            $result[] = $row['name'];
+        } else {
+            $result[] = array($row['name'] => $value);
+        }
     }
     return $result;
 }
@@ -26,6 +33,9 @@ function decode_message_item(\Tauria\Schematools\Flaterator $flat, array $row)
         while ($child->next()->tag_s() !== '') {
             $childRow = $child->get();
             $childValue = decode_message_item($child, $childRow);
+            if (is_null($childValue)) {
+                continue;
+            }
             if ($row['type'] === 'VARIADIC') {
                 if ($childRow['type'] === 'FLAG') {
                     $value[] = $childRow['name'];
@@ -42,9 +52,11 @@ function decode_message_item(\Tauria\Schematools\Flaterator $flat, array $row)
         return true;
     }
     $value = $flat->read();
+    if (($row['type'] === 'FLOAT32' || $row['type'] === 'FLOAT64') && is_float($value) && is_nan($value)) {
+        return null;
+    }
     if ($value === null) {
         throw new RuntimeException("Unable to decode schema item {$row['name']}");
     }
     return $value;
 }
-

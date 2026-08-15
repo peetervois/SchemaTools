@@ -1,0 +1,191 @@
+[
+  {
+    "item": 0,
+    "name": "",
+    "type": "",
+    "sub": 1,
+    "next": -1
+  },
+  {
+    "item": 1000,
+    "name": "test_flag",
+    "type": "FLAG",
+    "sub": 0,
+    "next": 2
+  },
+  {
+    "item": 1001,
+    "name": "test_bool",
+    "type": "BOOL",
+    "sub": 0,
+    "next": 3
+  },
+  {
+    "item": 1002,
+    "name": "test_uint",
+    "type": "UINT",
+    "sub": 0,
+    "next": 4
+  },
+  {
+    "item": 1003,
+    "name": "test_sint",
+    "type": "SINT",
+    "sub": 0,
+    "next": 5
+  },
+  {
+    "item": 1004,
+    "name": "test_float32",
+    "type": "FLOAT32",
+    "sub": 0,
+    "next": 6
+  },
+  {
+    "item": 1005,
+    "name": "test_utf8",
+    "type": "UTF8",
+    "sub": 0,
+    "next": 7
+  },
+  {
+    "item": 1006,
+    "name": "test_blob",
+    "type": "BLOB",
+    "sub": 0,
+    "next": 8
+  },
+  {
+    "item": 1007,
+    "name": "test_float64",
+    "type": "FLOAT64",
+    "sub": 0,
+    "next": 9
+  },
+  {
+    "item": 10,
+    "name": "test_collection",
+    "type": "COLLECTION",
+    "sub": 10,
+    "next": 18
+  },
+  {
+    "item": 1000,
+    "name": "a_flag",
+    "type": "FLAG",
+    "sub": 0,
+    "next": 11
+  },
+  {
+    "item": 1001,
+    "name": "a_bool",
+    "type": "BOOL",
+    "sub": 0,
+    "next": 12
+  },
+  {
+    "item": 1002,
+    "name": "a_uint",
+    "type": "UINT",
+    "sub": 0,
+    "next": 13
+  },
+  {
+    "item": 1003,
+    "name": "a_sint",
+    "type": "SINT",
+    "sub": 0,
+    "next": 14
+  },
+  {
+    "item": 1004,
+    "name": "a_float32",
+    "type": "FLOAT32",
+    "sub": 0,
+    "next": 15
+  },
+  {
+    "item": 1007,
+    "name": "a_float64",
+    "type": "FLOAT64",
+    "sub": 0,
+    "next": 16
+  },
+  {
+    "item": 1005,
+    "name": "a_utf8",
+    "type": "UTF8",
+    "sub": 0,
+    "next": 17
+  },
+  {
+    "item": 1006,
+    "name": "a_blob",
+    "type": "BLOB",
+    "sub": 0,
+    "next": 0
+  },
+  {
+    "item": 80,
+    "name": "test_variadic",
+    "type": "VARIADIC",
+    "sub": 19,
+    "next": 0
+  },
+  {
+    "item": 1000,
+    "name": "a_flag",
+    "type": "FLAG",
+    "sub": 0,
+    "next": 20
+  },
+  {
+    "item": 1001,
+    "name": "a_bool",
+    "type": "BOOL",
+    "sub": 0,
+    "next": 21
+  },
+  {
+    "item": 1002,
+    "name": "a_uint",
+    "type": "UINT",
+    "sub": 0,
+    "next": 22
+  },
+  {
+    "item": 1003,
+    "name": "a_sint",
+    "type": "SINT",
+    "sub": 0,
+    "next": 23
+  },
+  {
+    "item": 1004,
+    "name": "a_float32",
+    "type": "FLOAT32",
+    "sub": 0,
+    "next": 24
+  },
+  {
+    "item": 1007,
+    "name": "a_float64",
+    "type": "FLOAT64",
+    "sub": 0,
+    "next": 25
+  },
+  {
+    "item": 1005,
+    "name": "a_utf8",
+    "type": "UTF8",
+    "sub": 0,
+    "next": 26
+  },
+  {
+    "item": 1006,
+    "name": "a_blob",
+    "type": "BLOB",
+    "sub": 0,
+    "next": 0
+  }
+]

@@ -31,9 +31,9 @@ par_id : VARIADIC
 flags : par_id = 12
 
 parameters : COLLECTION
-	par_id.width : FLOAT
-	par_id.height : FLOAT
-	par_id.depth : FLOAT
+	par_id.width : FLOAT32
+	par_id.height : FLOAT32
+	par_id.depth : FLOAT32
 :END
 
 
@@ -61,7 +61,8 @@ uints : COLLECTION = 4
 :END
 
 floats : COLLECTION = 5
-	float : FLOAT = 1
+	float : FLOAT32 = 1
+	float64 : FLOAT64 = 2
 :END
 
 
@@ -82,7 +83,6 @@ circular : COLLECTION = 8
 		#.circular = 1
 	:END
 :END
-
 
 
 

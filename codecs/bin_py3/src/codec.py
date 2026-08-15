@@ -9,6 +9,10 @@ from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 
+_SKIP = object()
+_FLOAT32_MAX = float.fromhex("0x1.fffffep+127")
+
+
 def _warn(message: str) -> None:
     print(f"TschCodec: {message}", file=sys.stderr)
 
@@ -180,7 +184,7 @@ class _Codec:
             return True if item.lc == 0 else None
         if kind in ("BOOL", "UINT", "SINT") and item.lc != 1:
             return None
-        if kind in ("FLOAT", "UTF8", "BLOB") and item.lc != 2:
+        if kind in ("FLOAT32", "FLOAT64", "UTF8", "BLOB") and item.lc != 2:
             return None
         if kind == "BOOL":
             value = self.read_vlu(item.payload)
@@ -190,11 +194,17 @@ class _Codec:
             return None if value is None or value[1] != len(item.payload) else value[0]
         if kind == "SINT":
             return self.read_sint(item.payload)
-        if kind == "FLOAT":
+        if kind in ("FLOAT32", "FLOAT64"):
             if len(item.payload) not in (4, 8):
                 return None
             value = struct.unpack("<f" if len(item.payload) == 4 else "<d", item.payload)[0]
-            return value if math.isfinite(value) else None
+            if math.isnan(value):
+                return _SKIP
+            if value == math.inf:
+                return _FLOAT32_MAX if len(item.payload) == 4 else sys.float_info.max
+            if value == -math.inf:
+                return -_FLOAT32_MAX if len(item.payload) == 4 else -sys.float_info.max
+            return value
         if kind == "UTF8":
             return item.payload.decode("utf-8", errors="replace")
         if kind == "BLOB":
@@ -215,6 +225,8 @@ class _Codec:
                 continue
             seen.add(row["name"])
             value = self.decode_scope(row["sub"], item.children or [], _type_name(row["type"]) == "VARIADIC") if row["sub"] > 0 else self.primitive_decode(row, item)
+            if value is _SKIP:
+                continue
             if value is None:
                 return None
             if variadic:
@@ -241,8 +253,17 @@ class _Codec:
             return (1, self.write_vlu(value)) if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
         if kind == "SINT":
             return (1, self.write_sint(value)) if isinstance(value, int) and not isinstance(value, bool) else None
-        if kind == "FLOAT":
-            return (2, struct.pack("<d", value)) if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) else None
+        if kind in ("FLOAT32", "FLOAT64"):
+            if not isinstance(value, (int, float)) or isinstance(value, bool):
+                return None
+            if math.isnan(value):
+                return _SKIP
+            limit = _FLOAT32_MAX if kind == "FLOAT32" else sys.float_info.max
+            if value == math.inf or value > limit:
+                value = limit
+            elif value == -math.inf or value < -limit:
+                value = -limit
+            return 2, struct.pack("<f" if kind == "FLOAT32" else "<d", value)
         if kind == "UTF8":
             return (2, value.encode("utf-8")) if isinstance(value, str) else None
         if kind == "BLOB":
@@ -266,6 +287,8 @@ class _Codec:
                 content = self.encode_scope(row["sub"], value, False)
             return None if content is None else self.write_vlu(row["item"] * 4 + 3) + content + b"\0"
         primitive = self.primitive_encode(row, value)
+        if primitive is _SKIP:
+            return _SKIP
         if primitive is None:
             return None
         lc, payload = primitive
@@ -292,6 +315,8 @@ class _Codec:
             entries = list(value.items())
         for name, item_value in entries:
             encoded = self.encode_item(scope, name, item_value)
+            if encoded is _SKIP:
+                continue
             if encoded is None:
                 return None
             output.extend(encoded)

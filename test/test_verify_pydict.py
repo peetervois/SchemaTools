@@ -88,7 +88,7 @@ if __name__ == "__main__":
         'rv':-1,
         'sc':[{'uints':{'uint':-4}}]
     },{
-        'dc':"test of any kind of FLOAT",
+        'dc':"test of any floating point type",
         'rv':1,
         'sc':[{'floats':{'float':1}}]
     },{
@@ -292,5 +292,4 @@ if __name__ == "__main__":
     if num_fails :
         print( "                          ^^^^^")
     print(     "--------------------------------")
-
 

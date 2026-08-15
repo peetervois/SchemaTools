@@ -15,9 +15,9 @@ low-footprint C behavior and keeping the generated/handwritten documentation ali
   contain a readable `TE`; the iterator uses scope-relative blobs and indexes.
 - The schema describes structures independently of a binary encoding and is also
   suitable for JSON and Python data formats. Simple-TLV is one concrete encoding.
-- Numeric conversions are now exact and checked: range, signedness, integer-to-float
-  precision, float-to-integer integrality/range, float32 narrowing, and NaN/infinity
-  are rejected when unsafe. Failed writes preserve the destination and append state.
+- Numeric conversions check integer range and signedness. Explicit FLOAT32/FLOAT64
+  schema widths control writes; normal float/integer rounding is accepted, finite
+  overflow clamps, NaN is omitted, and failed writes preserve append state.
 - Preferred C/documentation style: use an `rv`/`if (rv)` flow with one final return per
   function where practical; prefer readable long lines up to roughly 240 columns over
   splitting closely related expressions across many short lines.
@@ -156,7 +156,7 @@ low-footprint C behavior and keeping the generated/handwritten documentation ali
 
 - `codecs/bin_php/src/Iterator.php` is the PHP raw simple-TLV iterator. It supports
   scope-local iteration, TF/TV/TLV/TC/TE decoding, append-only writes, automatic TE
-  handling, bounded-buffer rollback, generic `UINT`/`SINT`/`FLOAT`/`BOOL`/`UTF8`/`BLOB`
+  handling, bounded-buffer rollback, `UINT`/`SINT`/`FLOAT32`/`FLOAT64`/`BOOL`/`UTF8`/`BLOB`
   values, and PHP-native value conversion. `is_end()`, `is_ok()`, `enter_scope()`,
   `go_to_tag()`, `read()`, and `write()` are the main public operations.
 - `codecs/bin_php/src/Flaterator.php` combines `Iterator` with generated flat schema
@@ -241,3 +241,25 @@ When updating this file, keep it concise and include the goal, findings, relevan
 files/functions/data structures, decisions, completed changes, unresolved issues,
 assumptions, and recommended next steps. Do not modify other files as part of the
 handoff update.
+
+## Current allitems codec task
+
+- `codecs/AI_TASK.md` is the active specification for shared allitems tests across C,
+  PHP, JavaScript, and Python 3. Generated test schemas are committed without
+  descriptions; expected binary is literal reviewable hex in each test.
+- Generic schema `FLOAT` was replaced by explicit `FLOAT32` and `FLOAT64`. Writing
+  follows the declared width; reading accepts four- or eight-byte wire floats through
+  either declared float schema to support field evolution. C reads into the caller's
+  `float`/`double`; JS, Python, and PHP retain native numeric values without narrowing a
+  FLOAT64 payload.
+- NaN is omitted during writing and skipped while decoding. Infinity, and finite values
+  exceeding the target width, clamp to that width's finite extrema. Empty scopes remain
+  encoded after omitted NaN children. Dedicated messages will cover these cases.
+- FLOAT32 retains the old FLOAT generated type code 5 and FLOAT64 uses consecutive code
+  6; later flat-tree type codes follow in order. Used tag numbers remain unique in their
+  scope indefinitely. Nested allitems scopes contain both widths, and tests explicitly
+  cover cross-width field-evolution decoding.
+- Committed allitems generated outputs and tests now exist for C, PHP, JavaScript, and
+  Python 3. The complete suite passes: C reports 369 checks with zero failures;
+  JavaScript and Python report 8 existing plus 25 allitems checks; PHP reports 46 raw,
+  12 flaterator, 4 conversion, and 12 allitems checks with zero failures.

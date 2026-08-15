@@ -43,6 +43,10 @@ invalid blob bytes return `null`. The first duplicate in a collection is retaine
 Variadic duplicates are valid. Non-canonical VLUINT encodings are accepted. A missing
 root TE is accepted when the input ends exactly at the message boundary.
 
+Schemas use explicit `FLOAT32` and `FLOAT64` types. Encoding always uses the declared
+four- or eight-byte width. Decoding accepts either finite wire width for schema-evolution
+support; NaN items are skipped and infinities clamp to the corresponding finite limit.
+
 Run the included test script with:
 
 ```sh

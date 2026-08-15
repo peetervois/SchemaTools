@@ -32,6 +32,7 @@
 #include "tschema_check.h"
 #include "string.h"
 #include <float.h>
+#include <math.h>
 #include <stdarg.h>
 
 bool tsch_schema_init( tsch_schema_t *schema, tsch_blob_t tlv )
@@ -171,7 +172,7 @@ bool tsch_flatrow_decode( tsch_flatrow_t *row, tsch_size_t idx )
     bool ok = (row != NULL) && (row->schema != NULL) && (idx < row->schema->rows.len);
     static const tsch_ntype_t schema_types[] = {
         TSCH_NONE, TSCH_FLAG, TSCH_BOOL, TSCH_UINT, TSCH_SINT,
-        TSCH_FLOAT, TSCH_UTF8, TSCH_BLOB, TSCH_COLLECTION, TSCH_VARIADIC
+        TSCH_FLOAT32, TSCH_FLOAT64, TSCH_UTF8, TSCH_BLOB, TSCH_COLLECTION, TSCH_VARIADIC
     };
 
     if( ok )
@@ -485,7 +486,17 @@ char* tsch_flater_tag_x( tsch_flater_t *flat )
 
 static bool ntype_is_numeric( tsch_ntype_t typ )
 {
-    return (typ == TSCH_BOOL) || (typ == TSCH_UINT) || (typ == TSCH_SINT) || (typ == TSCH_FLOAT);
+    return (typ == TSCH_BOOL) || (typ == TSCH_UINT) || (typ == TSCH_SINT) || (typ == TSCH_FLOAT32) || (typ == TSCH_FLOAT64);
+}
+
+static bool ntype_is_float( tsch_ntype_t typ )
+{
+    return (typ == TSCH_FLOAT32) || (typ == TSCH_FLOAT64);
+}
+
+static tsch_size_t ntype_float_len( tsch_ntype_t typ )
+{
+    return typ == TSCH_FLOAT32 ? sizeof(float) : typ == TSCH_FLOAT64 ? sizeof(double) : 0;
 }
 
 static bool valconv_load_uint( uint64_t *value, const uint8_t *from, tsch_size_t fromlen )
@@ -555,31 +566,21 @@ static bool valconv_load_float( double *value, const uint8_t *from, tsch_size_t 
 static bool valconv_store_float( uint8_t *to, tsch_size_t tolen, double value )
 {
     bool ok = false;
-    if( tolen == sizeof(float) )
+    if( !isnan( value ) && (tolen == sizeof(float)) )
     {
-        float output = (float)value;
-        ok = ((double)output == value);
+        float output = value >= FLT_MAX ? FLT_MAX : value <= -FLT_MAX ? -FLT_MAX : (float)value;
+        ok = isfinite( output ) && (isinf( value ) || (trunc( (double)output ) == trunc( value )));
         if( ok ) { memcpy( to, &output, sizeof(output) ); }
     }
-    else if( tolen == sizeof(double) )
+    else if( !isnan( value ) && (tolen == sizeof(double)) )
     {
+        if( value >= DBL_MAX ) { value = DBL_MAX; }
+        else if( value <= -DBL_MAX ) { value = -DBL_MAX; }
+        else { }
         memcpy( to, &value, sizeof(value) );
         ok = true;
     }
     else { }
-    return ok;
-}
-
-static bool valconv_uint_fits_float( uint64_t value, uint8_t precision, uint16_t max_exponent )
-{
-    uint8_t bits = 0;
-    for( uint64_t scan = value; scan != 0; scan >>= 1 ) bits++;
-    bool ok = (bits == 0) || (bits <= max_exponent && bits <= precision);
-    if( (!ok) && (bits <= max_exponent) )
-    {
-        uint8_t discarded = bits - precision;
-        ok = (value & ((UINT64_C(1) << discarded) - 1)) == 0;
-    }
     return ok;
 }
 
@@ -588,21 +589,15 @@ static bool valconv_store_uint_float( uint8_t *to, tsch_size_t tolen, uint64_t v
     bool ok = false;
     if( tolen == sizeof(float) )
     {
-        ok = valconv_uint_fits_float( value, FLT_MANT_DIG, FLT_MAX_EXP );
-        if( ok )
-        {
-            float output = (float)value;
-            memcpy( to, &output, sizeof(output) );
-        }
+        float output = value > FLT_MAX ? FLT_MAX : (float)value;
+        memcpy( to, &output, sizeof(output) );
+        ok = true;
     }
     else if( tolen == sizeof(double) )
     {
-        ok = valconv_uint_fits_float( value, DBL_MANT_DIG, DBL_MAX_EXP );
-        if( ok )
-        {
-            double output = (double)value;
-            memcpy( to, &output, sizeof(output) );
-        }
+        double output = (double)value;
+        memcpy( to, &output, sizeof(output) );
+        ok = true;
     }
     else { }
     return ok;
@@ -610,25 +605,18 @@ static bool valconv_store_uint_float( uint8_t *to, tsch_size_t tolen, uint64_t v
 
 static bool valconv_store_sint_float( uint8_t *to, tsch_size_t tolen, int64_t value )
 {
-    uint64_t magnitude = value < 0 ? UINT64_C(0) - (uint64_t)value : (uint64_t)value;
     bool ok = false;
     if( tolen == sizeof(float) )
     {
-        ok = valconv_uint_fits_float( magnitude, FLT_MANT_DIG, FLT_MAX_EXP );
-        if( ok )
-        {
-            float output = (float)value;
-            memcpy( to, &output, sizeof(output) );
-        }
+        float output = value > FLT_MAX ? FLT_MAX : value < -FLT_MAX ? -FLT_MAX : (float)value;
+        memcpy( to, &output, sizeof(output) );
+        ok = true;
     }
     else if( tolen == sizeof(double) )
     {
-        ok = valconv_uint_fits_float( magnitude, DBL_MANT_DIG, DBL_MAX_EXP );
-        if( ok )
-        {
-            double output = (double)value;
-            memcpy( to, &output, sizeof(output) );
-        }
+        double output = (double)value;
+        memcpy( to, &output, sizeof(output) );
+        ok = true;
     }
     else { }
     return ok;
@@ -655,7 +643,7 @@ static bool valconv( tsch_ntype_t totyp, uint8_t *to, tsch_size_t tolen, tsch_nt
         }
         else if( totyp == TSCH_UINT ) { converted = valconv_store_uint( result, tolen, value ? 1 : 0 ); }
         else if( totyp == TSCH_SINT ) { converted = valconv_store_sint( result, tolen, value ? 1 : 0 ); }
-        else if( totyp == TSCH_FLOAT ) { converted = valconv_store_uint_float( result, tolen, value ? 1 : 0 ); }
+        else if( ntype_is_float( totyp ) ) { converted = valconv_store_uint_float( result, tolen, value ? 1 : 0 ); }
         else { }
     }
     else if( ok && (fromtyp == TSCH_UINT) )
@@ -676,7 +664,7 @@ static bool valconv( tsch_ntype_t totyp, uint8_t *to, tsch_size_t tolen, tsch_nt
             ok = (value <= INT64_MAX);
             converted = valconv_store_sint( result, tolen, (int64_t)value );
         }
-        else if( totyp == TSCH_FLOAT ) { converted = valconv_store_uint_float( result, tolen, value ); }
+        else if( ntype_is_float( totyp ) ) { converted = valconv_store_uint_float( result, tolen, value ); }
         else { }
     }
     else if( ok && (fromtyp == TSCH_SINT) )
@@ -696,18 +684,13 @@ static bool valconv( tsch_ntype_t totyp, uint8_t *to, tsch_size_t tolen, tsch_nt
             converted = valconv_store_uint( result, tolen, (uint64_t)value );
         }
         else if( totyp == TSCH_SINT ) { converted = valconv_store_sint( result, tolen, value ); }
-        else if( totyp == TSCH_FLOAT ) { converted = valconv_store_sint_float( result, tolen, value ); }
+        else if( ntype_is_float( totyp ) ) { converted = valconv_store_sint_float( result, tolen, value ); }
         else { }
     }
-    else if( ok && (fromtyp == TSCH_FLOAT) )
+    else if( ok && ntype_is_float( fromtyp ) )
     {
-        if( totyp == TSCH_FLOAT && tolen == fromlen )
-        {
-            memcpy( result, from, tolen );
-            converted = true;
-        }
         double value;
-        if( !converted ) { ok = valconv_load_float( &value, from, fromlen ); }
+        ok = valconv_load_float( &value, from, fromlen );
         if( ok && !converted && (totyp == TSCH_BOOL) )
         {
             ok = (value == 0.0) || (value == 1.0);
@@ -717,19 +700,23 @@ static bool valconv( tsch_ntype_t totyp, uint8_t *to, tsch_size_t tolen, tsch_nt
         }
         else if( ok && !converted && (totyp == TSCH_UINT) )
         {
-            ok = (value >= 0.0) && (value < 0x1p64);
-            uint64_t output = (uint64_t)value;
-            if( ok ) { ok = ((double)output == value); }
-            converted = valconv_store_uint( result, tolen, output );
+            ok = isfinite( value ) && (value >= 0.0) && (value < 0x1p64);
+            if( ok )
+            {
+                uint64_t output = (uint64_t)value;
+                converted = valconv_store_uint( result, tolen, output );
+            }
         }
         else if( ok && !converted && (totyp == TSCH_SINT) )
         {
-            ok = (value >= -0x1p63) && (value < 0x1p63);
-            int64_t output = (int64_t)value;
-            if( ok ) { ok = ((double)output == value); }
-            converted = valconv_store_sint( result, tolen, output );
+            ok = isfinite( value ) && (value >= -0x1p63) && (value < 0x1p63);
+            if( ok )
+            {
+                int64_t output = (int64_t)value;
+                converted = valconv_store_sint( result, tolen, output );
+            }
         }
-        else if( ok && !converted && (totyp == TSCH_FLOAT) ) { converted = valconv_store_float( result, tolen, value ); }
+        else if( ok && !converted && ntype_is_float( totyp ) ) { converted = valconv_store_float( result, tolen, value ); }
         else { }
     }
     else { }
@@ -777,12 +764,12 @@ static tsch_size_t v_tsch_flater_read_any( tsch_flater_t *flat, tsch_ntype_t typ
         }
         else { }
     }
-    else if( ok && (fl.row.ntype == TSCH_FLOAT) )
+    else if( ok && ntype_is_float( fl.row.ntype ) )
     {
         tsch_size_t vlen = tsch_iter_vlen( &fl.iter );
         uint64_t res = 0;
         if( (vlen > sizeof(res)) || (!tsch_iter_read_typX( &fl.iter, (uint8_t*)&res, vlen )) ) { rv = 0; }
-        else if( valconv( typ, buf, len, TSCH_FLOAT, (uint8_t*)&res, vlen ) )
+        else if( valconv( typ, buf, len, vlen == sizeof(float) ? TSCH_FLOAT32 : TSCH_FLOAT64, (uint8_t*)&res, vlen ) )
         {
             rv = len;
         }
@@ -891,7 +878,7 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
         }
         if( ok && (fl.row.ntype != TSCH_FLAG) ) { ok = ntype_is_numeric( fl.row.ntype ); }
         tsch_size_t tolen = fl.row.ntype == TSCH_BOOL ? sizeof(bool) :
-            fl.row.ntype == TSCH_FLOAT && typ == TSCH_FLOAT ? len : sizeof(uint64_t);
+            ntype_is_float( fl.row.ntype ) ? ntype_float_len( fl.row.ntype ) : sizeof(uint64_t);
 
         if( ok && (tolen == 0) )
         {
@@ -919,7 +906,7 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
         if( (ok) && (buf == NULL) )
         {
             // writing cleared field
-            if( fl.row.ntype == TSCH_FLOAT )
+            if( ntype_is_float( fl.row.ntype ) )
             {
                 rv = tsch_iter_write_typX( &fl.iter, fl.row.item, NULL, tolen );
             }
@@ -929,17 +916,7 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
         {
             // go through conversion
             bool converted = false;
-            if( (fl.row.ntype == TSCH_FLOAT) && (typ != TSCH_FLOAT) )
-            {
-                tolen = sizeof(float);
-                converted = valconv( fl.row.ntype, result, tolen, typ, buf, len );
-                if( !converted )
-                {
-                    tolen = sizeof(double);
-                    converted = valconv( fl.row.ntype, result, tolen, typ, buf, len );
-                }
-            }
-            else { converted = valconv( fl.row.ntype, result, tolen, typ, buf, len ); }
+            converted = valconv( fl.row.ntype, result, tolen, typ, buf, len );
             ok = converted;
         }
         if( ok && (fl.row.ntype == TSCH_UINT) )
@@ -959,7 +936,7 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
             bool value = result[0] != 0;
             rv = tsch_iter_write_bool( &fl.iter, fl.row.item, &value ) ? 1 : 0;
         }
-        if( ok && (fl.row.ntype == TSCH_FLOAT) )
+        if( ok && ntype_is_float( fl.row.ntype ) )
         {
             rv = tsch_iter_write_typX( &fl.iter, fl.row.item, result, tolen );
         }

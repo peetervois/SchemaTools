@@ -80,6 +80,9 @@ function encode_message_named(\Tauria\Schematools\Iterator $iter, \Tauria\Schema
         encoder_continue_after_end($iter);
         return;
     }
+    if (($row['type'] === 'FLOAT32' || $row['type'] === 'FLOAT64') && is_float($value) && is_nan($value)) {
+        return;
+    }
     if ($row['type'] === 'FLAG') {
         if ($value !== true && $value !== 1) {
             throw new InvalidArgumentException("Flag {$name} must be true");
@@ -115,4 +118,3 @@ function encoder_continue_after_end(\Tauria\Schematools\Iterator $iter): void
     $writable->setAccessible(true);
     $writable->setValue($iter, true);
 }
-

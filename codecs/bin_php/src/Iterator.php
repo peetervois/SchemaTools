@@ -587,7 +587,7 @@ class Iterator
      *
      * format codes:
      * BOOL
-     * SINT UINT FLOAT
+     * SINT UINT FLOAT32 FLOAT64
      * UTF8 BLOB
      *
      * @param any $value
@@ -617,9 +617,11 @@ class Iterator
                 if (is_null($decoded)) { return 0; }
                 $value = $decoded;
                 return $this->p_vlen;
-            case "FLOAT":
+            case "FLOAT32":
+            case "FLOAT64":
                 if (($this->p_lc != 2) || (($this->p_vlen != 4) && ($this->p_vlen != 8))) { return 0; }
                 $value = ($this->p_vlen == 4) ? unpack("g", $this->p_msg, $this->p_val)[1] : unpack("e", $this->p_msg, $this->p_val)[1];
+                if (is_infinite($value)) { $value = $value < 0 ? ($this->p_vlen == 4 ? -3.4028234663852886e38 : -PHP_FLOAT_MAX) : ($this->p_vlen == 4 ? 3.4028234663852886e38 : PHP_FLOAT_MAX); }
                 return $this->p_vlen;
             case "UTF8":
                 {
@@ -659,7 +661,7 @@ class Iterator
      *
      * format codes:
      * BOOL
-     * SINT UINT FLOAT
+     * SINT UINT FLOAT32 FLOAT64
      * UTF8 BLOB
      * NULL - append a tag-only field.
      *
@@ -701,9 +703,16 @@ class Iterator
                     if (! is_int($value)) { return $str; }
                     do { $byte = $value & 0x7f; $value = $value >> 7; $more = !(($value == 0 && (($byte & 0x40) == 0)) || ($value == -1 && (($byte & 0x40) != 0))); if ($more) { $byte |= 0x80; } $str .= chr($byte); } while ($more);
                     break;
-                case "FLOAT":
+                case "FLOAT32":
+                case "FLOAT64":
                     if (! is_float($value) && ! is_int($value)) { return $str; }
-                    $str = pack("e", (float)$value);
+                    if (is_nan((float)$value)) { return $str; }
+                    $limit = $format === "FLOAT32" ? 3.4028234663852886e38 : PHP_FLOAT_MAX;
+                    if (is_infinite((float)$value)) { $value = $value < 0 ? -$limit : $limit; }
+                    else if ($value > $limit) { $value = $limit; }
+                    else if ($value < -$limit) { $value = -$limit; }
+                    else { }
+                    $str = pack($format === "FLOAT32" ? "g" : "e", (float)$value);
                     break;
                 case "UTF8":
                 case "BLOB":

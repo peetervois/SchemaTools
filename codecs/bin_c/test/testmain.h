@@ -27,5 +27,6 @@ bool hexcompare( uint8_t *b1, char *b2 );
 
 bool test_buf( void );
 bool test_flater( void );
+bool test_allitems( void );
 
 void printhex( char *prep, uint8_t *start, uint8_t *end );

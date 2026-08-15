@@ -87,7 +87,7 @@ while ($iter->next()) {
 }
 ```
 
-The supported value formats are `UINT`, `SINT`, `FLOAT`, `BOOL`, `UTF8`, and `BLOB`.
+The supported value formats are `UINT`, `SINT`, `FLOAT32`, `FLOAT64`, `BOOL`, `UTF8`, and `BLOB`.
 `write_bool($tag, NULL)` writes a tag-only TF flag; a PHP boolean writes a generic
 integer value. A collection is opened and closed explicitly:
 
@@ -155,7 +155,7 @@ The intended mapping is:
 | `FLAG` / TF | boolean `true` when the tag is present |
 | `BOOL` | PHP boolean |
 | `UINT`, `SINT` | PHP integer when the value fits the platform integer type |
-| `FLOAT` | PHP floating-point value |
+| `FLOAT32`, `FLOAT64` | PHP floating-point value |
 | `UTF8` | PHP string decoded from the TLV bytes |
 | `BLOB` | PHP binary string |
 

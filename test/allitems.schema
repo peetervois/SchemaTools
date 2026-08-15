@@ -1,0 +1,35 @@
+
+#
+# This schema is made for testing all possible items
+#
+
+test_flag : FLAG = 1000
+test_bool : BOOL = 1001
+test_uint : UINT = 1002
+test_sint : SINT = 1003
+test_float32 : FLOAT32 = 1004
+test_utf8 : UTF8 = 1005
+test_blob : BLOB = 1006
+test_float64 : FLOAT64 = 1007
+
+test_collection : COLLECTION = 10
+  a_flag : test_flag
+  a_bool : test_bool
+  a_uint : test_uint
+  a_sint : test_sint
+  a_float32 : test_float32
+  a_float64 : test_float64
+  a_utf8 : test_utf8
+  a_blob : test_blob
+test_collection : END
+
+test_variadic : VARIADIC = 80
+  a_flag : test_flag
+  a_bool : test_bool
+  a_uint : test_uint
+  a_sint : test_sint
+  a_float32 : test_float32
+  a_float64 : test_float64
+  a_utf8 : test_utf8
+  a_blob : test_blob
+test_variadic : END

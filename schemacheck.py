@@ -46,7 +46,7 @@ class SchemaItem:
     
     [<scope>.[<scope>.[...]]]<name> [: [<scope>.[<scope>.[...]]]<type>] [= <instance>]
     
-    special primitive types: FLAG, BOOL, INT[-<bits>], UINT[-<bits>], FLOAT[-<bits>], UTF8
+    special primitive types: FLAG, BOOL, INT[-<bits>], UINT[-<bits>], FLOAT32, FLOAT64, UTF8
     special complex types: COLLECTION, VARIADIC 
     """
     
@@ -115,9 +115,9 @@ class SchemaFactory:
     
     type_enum = {
         ''          : 0,    'FLAG'      : 1,    'BOOL'      : 2,
-        'UINT'      : 3,    'SINT'      : 4,    'FLOAT'     : 5,
-        'UTF8'      : 6,    'BLOB'      : 7,
-        'COLLECTION': 8,   'VARIADIC'   : 9
+        'UINT'      : 3,    'SINT'      : 4,    'FLOAT32'   : 5,
+        'FLOAT64'   : 6,    'UTF8'      : 7,    'BLOB'      : 8,
+        'COLLECTION': 9,   'VARIADIC'   : 10
     }
     """
     The enumerator of different primitive types
@@ -285,7 +285,7 @@ class SchemaFactory:
             self._cur_item.type = self._cur_item.derived.type
             self._cur_item.type_scope = self._cur_item.derived.type_scope
             return
-        primitives = ["FLAG", "BOOL", "SINT", "UINT", "UTF8", "BLOB", "FLOAT"]
+        primitives = ["FLAG", "BOOL", "SINT", "UINT", "UTF8", "BLOB", "FLOAT32", "FLOAT64"]
         primitive = None
         for i in primitives :
             for j in typ :
@@ -313,6 +313,11 @@ class SchemaFactory:
                     raise BaseException( "error: type '{}' not found; {}".format(i,ln) )
                 k = k.subitems[i]
                 self._cur_item.type_scope.append(k)
+            if num < 0 :
+                for v in scop.subitems.values() :
+                    if v != self._cur_item and v.item == k.item :
+                        raise BaseException( "error: the instance {} is not unique in scope; '{}'".format( k.item, ln ) )
+                self._cur_item.item = k.item
             # expand the type
             self._cur_item.subitems = k.subitems
             self._cur_item.type = k.type
@@ -485,7 +490,7 @@ class SchemaFactory:
                     ex( "error: key '{}' must be '{}' in scope '{}'".format(key,inst.type,schscope.name))
                     return False
                 return True
-            if inst.type in ['FLOAT'] :
+            if inst.type in ['FLOAT32', 'FLOAT64'] :
                 if not isinstance( val, int ) and not isinstance( val, float ) :
                     ex( "error: key '{}' must be '{}' in scope '{}'".format(key,inst.type,schscope.name))
                     return False
@@ -984,7 +989,7 @@ class SchemaFactory:
             id = k["item"] * 4
             if k['type'] in ["COLLECTION","VARIADIC"]:
                 id += 3
-            if k['type'] in ["UTF8","BLOB","FLOAT"]:
+            if k['type'] in ["UTF8","BLOB","FLOAT32","FLOAT64"]:
                 id += 2
             if k['type'] in ["UINT","SINT","BOOL"]:
                 id += 1

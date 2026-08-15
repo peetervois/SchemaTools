@@ -1,6 +1,7 @@
 
 
 #include "testmain.h"
+#include <ctype.h>
 
 size_t count_tests = 0;
 size_t count_errors = 0;
@@ -9,6 +10,7 @@ int main( void )
 {
     test_buf();
     test_flater();
+    test_allitems();
 
     printf("\n\n");
     printf("Number of tests performed: %ld \n", count_tests );
@@ -35,23 +37,24 @@ bool bincompare( uint8_t *b1, uint8_t *b2, size_t len )
 bool hexcompare( uint8_t *b1, char *b2 )
 {
     size_t i = 0;
-    while( *b2 != 0  )
+    while( *b2 != 0 )
     {
-        unsigned long db2;
-        char *end = 0;
-        db2 = strtoul( b2, &end, 16 );
-        if( (*end != 0) && (b2 == end) )
+        while( (*b2 != 0) && (isspace( (unsigned char)*b2 ) || (*b2 == ',')) ) { b2++; }
+        if( *b2 == 0 ) { break; }
+        if( !isxdigit( (unsigned char)b2[0] ) || !isxdigit( (unsigned char)b2[1] ) )
         {
-            b2++;
-            continue;
+            snprintf( details, 20, " invalid hex" );
+            return false;
         }
-        b2 = end;
-        if( b1[i] != (db2 & 0xFF) )
+        unsigned char high = (unsigned char)(isdigit( (unsigned char)b2[0] ) ? b2[0] - '0' : (tolower( (unsigned char)b2[0] ) - 'a' + 10));
+        unsigned char low = (unsigned char)(isdigit( (unsigned char)b2[1] ) ? b2[1] - '0' : (tolower( (unsigned char)b2[1] ) - 'a' + 10));
+        if( b1[i] != (uint8_t)((high << 4) | low) )
         {
             snprintf( details, 20, " [%ld]", i );
             return false;
         }
         i++;
+        b2 += 2;
     }
     return true;
 }
