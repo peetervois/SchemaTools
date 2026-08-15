@@ -112,6 +112,96 @@ factory.pydict( themessage )
 
 ```
 
+### Verifying a composed simple-TLV message
+
+The following checks apply to the lean `simple_tlv` codec and require the flat-tree
+schema generated from the same schema version as the message. They distinguish wire
+validity (complete, well-formed TLV items and scopes) from schema-aware acceptance.
+An empty, valid root message decodes to an empty list, so test explicitly for the
+documented failure value rather than using the result as a boolean.
+
+<details>
+<summary>Python 3 — schema-aware acceptance</summary>
+
+`codecs/bin_py3/src/codec.py` validates the complete message while decoding it. A
+`None` result means that the binary is malformed or that a known schema item has an
+incompatible form or value. Any list, including `[]`, is an accepted message.
+
+```python
+from src.codec import decode
+
+decoded = decode(schema, message)
+is_valid = decoded is not None
+```
+
+Unknown, well-formed items are skipped with a warning, and the first repeated item in
+a `COLLECTION` is retained. This is permissive schema matching, not a rejection of
+every item absent from the schema.
+
+</details>
+
+<details>
+<summary>JavaScript — schema-aware acceptance</summary>
+
+`TschCodec.decode()` performs the equivalent check. It returns `null` for malformed
+binary data or an incompatible known schema item; an empty array is valid.
+
+```js
+const decoded = TschCodec.decode(schema, message);
+const isValid = decoded !== null;
+```
+
+As in Python, unknown well-formed items are skipped and the first duplicate
+`COLLECTION` member is retained. Therefore this check is permissive with respect to
+unknown items and collection duplicates.
+
+</details>
+
+<details>
+<summary>C — complete wire validation, with optional strict schema matching</summary>
+
+The raw iterator verifies the complete TLV structure, including every nested scope.
+Messages produced by the C writer contain a root TE, which this check requires.
+
+```c
+tsch_iter_t iter;
+bool is_valid;
+
+tsch_iter_init(&iter, message);
+while (tsch_iter_next(&iter)) { }
+is_valid = tsch_iter_is_ok(&iter) && tsch_iter_is_end(&iter);
+```
+
+For schema matching, compile with `TSCH_FLATER_PERMISSIVE=0` and traverse every scope
+with `tsch_flater_next()` and `tsch_flater_enter_scope()`. In that mode the
+flaterator stops at an unknown item or a duplicate `COLLECTION` tag; `VARIADIC`
+duplicates remain valid. The C library does not yet expose one function that performs
+a complete recursive schema-and-value validation: the application must also read each
+known primitive with `tsch_flater_read()` using its expected destination type.
+
+</details>
+
+<details>
+<summary>PHP — complete wire validation</summary>
+
+The raw `Iterator` checks the complete TLV structure, including nested scopes. A
+message composed by the PHP encoder has a root TE, which the check requires.
+
+```php
+use Tauria\Schematools\Iterator;
+
+$iter = new Iterator($message);
+while ($iter->next()) { }
+$isValid = $iter->is_ok() && $iter->is_end();
+```
+
+`decode_message()` is useful for conversion to PHP data, but it is not currently a
+strict schema validator: unknown schema tags end its flaterator walk rather than
+producing a validation result. PHP therefore currently provides wire validation only;
+strict schema-and-value validation still needs a library implementation.
+
+</details>
+
 ### API
 
 TODO: write the api documentation
