@@ -202,6 +202,31 @@ low-footprint C behavior and keeping the generated/handwritten documentation ali
   flaterator tests. The converter helpers are under `codecs/bin_php/src/`, not the
   package root.
 
+## JavaScript codec task status
+
+- The implementation specification is recorded in `codecs/bin_js/AI_TASK.md`; no
+  clarification questions remain before implementation.
+- JavaScript sources belong in `codecs/bin_js/src/`, tests in `codecs/bin_js/test/`,
+  and tests run under Node.js. The same source must also work when included directly
+  in a browser with a global `window.TschCodec` API; CommonJS `require`/`module.exports`
+  is required for Node.js and no bundler is assumed.
+- Public API: `decode(json_schema, binary_message)` and
+  `encode(json_schema, json_array)`. Binary data is `Uint8Array`; BigInt is not used.
+- `schemacheck.py` must export PHP-layout-compatible schema JSON via `--json`, with
+  optional descriptions controlled by `--json-no-desc`; generated `.json` files are
+  placed beside the input schema unless `--out-path` is supplied and are overwritten.
+- JSON conversion maps COLLECTION to associative objects, VARIADIC to ordered arrays
+  of anonymous one-entry objects, flags to name arrays, and blobs to byte arrays.
+  Names are mandatory for conversion; collection members may be absent or unordered,
+  while variadic order is preserved exactly.
+- JS conversion is strict: unknown/extra items are skipped/rejected with
+  `console.error` warnings, malformed input or unsafe/type-mismatched numeric
+  conversions return `null`, invalid blob bytes are rejected, and missing root TE is
+  accepted only when the input ends at the message boundary. Non-canonical VLUINTs are
+  accepted.
+- Remaining JS work: implement the schema JSON export, codec sources, README, sample
+  schemas/JSON, and the Node/browser-compatible test runner described in `AI_TASK.md`.
+
 ## Handoff-file instruction
 
 When updating this file, keep it concise and include the goal, findings, relevant
