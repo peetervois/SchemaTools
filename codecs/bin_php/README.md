@@ -126,6 +126,58 @@ message. Schema rows describe the structure and PHP values are returned using no
 PHP types (integers, floats, strings, arrays, and objects); the schema is not limited to
 the binary TLV representation.
 
+## Complete message conversion
+
+The standalone `decoder.php` and `encoder.php` helpers convert a complete message using
+the generated schema and cloned flaterators. They recursively visit nested scopes while
+keeping the raw TLV iterator internal:
+
+```php
+require_once __DIR__ . '/decoder.php';
+require_once __DIR__ . '/encoder.php';
+
+$data = decode_message($schema, $message);
+$message = encode_message($schema, $data, 4096);
+```
+
+`decode_message()` returns the anonymous root variadic as an ordered PHP list. The
+`$capacity` argument of `encode_message()` is the preallocated output size; encoding
+fails if the message does not fit. The encoder returns the message through its root TE,
+without unused capacity bytes.
+
+The intended mapping is:
+
+| Schema item | PHP representation |
+|-------------|--------------------|
+| `COLLECTION` | associative array keyed by schema names |
+| `VARIADIC` | numerically indexed array, preserving wire order and repeats |
+| nested collection/variadic | recursively nested associative or indexed array |
+| `FLAG` / TF | boolean `true` when the tag is present |
+| `BOOL` | PHP boolean |
+| `UINT`, `SINT` | PHP integer when the value fits the platform integer type |
+| `FLOAT` | PHP floating-point value |
+| `UTF8` | PHP string decoded from the TLV bytes |
+| `BLOB` | PHP binary string |
+
+For a variadic containing different item types, each element remains an ordered item:
+flags can be represented by their schema name, while valued items use a one-entry
+associative array, for example:
+
+```php
+[
+    'width',
+    ['height' => 102],
+    ['label' => 'ready']
+]
+```
+
+A collection therefore has the object-like form `['width' => true, 'height' => 102]`,
+whereas the equivalent variadic is an ordered list. Missing collection members are
+omitted. Repeated items in a `VARIADIC` are retained; duplicate members in a
+`COLLECTION` follow the codec's selected duplicate policy and should not be relied on
+for application semantics. Values that cannot be represented safely by PHP's native
+integer or floating-point types must cause conversion failure rather than silent loss.
+
 ## Tests
 
 Run the PHP checks from the repository root:
@@ -133,6 +185,7 @@ Run the PHP checks from the repository root:
 ```sh
 php codecs/bin_php/test/test_buf.php
 php codecs/bin_php/test/test_flater.php
+php codecs/bin_php/test/test_codec_conversion.php
 php -l codecs/bin_php/src/Iterator.php
 php -l codecs/bin_php/src/Flaterator.php
 ```
