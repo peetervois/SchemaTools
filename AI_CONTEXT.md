@@ -152,6 +152,42 @@ low-footprint C behavior and keeping the generated/handwritten documentation ali
 4. Audit remaining FIXME/TODO comments and legacy names, changing only intentional
    non-generated files.
 
+## PHP codec status
+
+- `codecs/bin_php/src/Iterator.php` is the PHP raw simple-TLV iterator. It supports
+  scope-local iteration, TF/TV/TLV/TC/TE decoding, append-only writes, automatic TE
+  handling, bounded-buffer rollback, generic `UINT`/`SINT`/`FLOAT`/`BOOL`/`UTF8`/`BLOB`
+  values, and PHP-native value conversion. `is_end()`, `is_ok()`, `enter_scope()`,
+  `go_to_tag()`, `read()`, and `write()` are the main public operations.
+- `codecs/bin_php/src/Flaterator.php` combines `Iterator` with generated flat schema
+  rows. `go_to()` navigates schema paths and enters nested collections,
+  `go_eof()` recognizes termination, and `read()`/`write()` expose schema-shaped PHP
+  values. PHP arrays/objects remain the language-level data model; they are not forced
+  into the C pointer/blob representation.
+- PHP tests are in `codecs/bin_php/test/test_buf.php` and
+  `codecs/bin_php/test/test_flater.php`. They cover TF flags (including the public
+  `write_bool($tag, NULL)` API), generic integers, UTF-8, nested collections,
+  malformed input, append rollback, PHP integer limits, schema navigation, cloning,
+  and nested reads. The latest runs pass: 46/46 raw iterator checks and 12/12
+  flaterator checks. `php -l` is clean for both codec classes.
+- `codecs/bin_php/README.md` documents Composer loading, lean append-only message
+  handling, and the distinction between the raw iterator and schema-aware
+  flaterator. `codecs/bin_php/test/tschema_device_info_schema.php` is generated
+  schema output and should not be hand-edited.
+
+### PHP assumptions and follow-up
+
+- PHP uses native integers, floats, strings, arrays, and objects, so exact conversion
+  limits differ from C fixed-width types; conversion behavior should be audited when
+  a new schema value type is exposed.
+- The PHP tests mirror applicable C behavior, but cannot reproduce C-specific
+  pointer/blob-layout and compile-time strict/permissive validation checks directly.
+- Run the PHP tests from the repository root with `php codecs/bin_php/test/test_buf.php`
+  and `php codecs/bin_php/test/test_flater.php`; run `composer dump-autoload` in
+  `codecs/bin_php` when generated autoload metadata is needed.
+- Remaining PHP work should be driven by newly introduced FIXME/TODO comments and by
+  parity gaps found while comparing the PHP and C simple-TLV test cases.
+
 ## Handoff-file instruction
 
 When updating this file, keep it concise and include the goal, findings, relevant

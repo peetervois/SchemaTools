@@ -67,3 +67,76 @@ function handle(string $request): string
 
 `Iterator` is the raw TLV interface. `Flaterator` combines an iterator with a generated
 flat-tree schema and should be preferred when untrusted messages need schema validation.
+
+## Iterator API
+
+An iterator can read an existing binary message or append to a preallocated PHP string
+buffer. Reading is normally performed by advancing first and then inspecting the current
+item:
+
+```php
+$iter = new Iterator($message);
+while ($iter->next()) {
+    $tag = $iter->tag();
+    if ($iter->is_scope()) {
+        // Use enter_scope() to iterate the collection contents.
+        continue;
+    }
+    $value = null;
+    $iter->read($value, 'UINT');
+}
+```
+
+The supported value formats are `UINT`, `SINT`, `FLOAT`, `BOOL`, `UTF8`, and `BLOB`.
+`write_bool($tag, NULL)` writes a tag-only TF flag; a PHP boolean writes a generic
+integer value. A collection is opened and closed explicitly:
+
+```php
+$output = new Iterator(128);
+$output->write_scope(5);
+$output->write(1, 42, 'UINT');
+$output->write_end();
+$message = $output->message();
+```
+
+Writes are append-only. The iterator does not resize, stuff, or overwrite an existing
+item. If an item does not fit, the write returns failure and the iterator preserves its
+previous append position and buffer contents. The buffer must leave room for the
+automatic zero-byte TE marker.
+
+`is_end()` identifies the zero-byte TE marker in a scope. The application decides when
+the root message has ended; `is_ok()` must be checked after malformed or truncated input.
+Use `enter_scope()` and `exit_scope()` for nested collections, and `go_to_tag()` to scan
+for a tag in the current scope.
+
+## Schema-aware access
+
+`Flaterator` receives a generated flat-tree schema array and optionally a binary message.
+It accepts a tag number, schema name, or dotted/array path in `go_to()`:
+
+```php
+$flat = new Flaterator($schema, $message);
+$name = $flat->go_to('info.name')->read();
+$data = $flat->go_to('info.slice.data')->read();
+```
+
+`clone()` creates an independent flaterator, which is useful when reading several fields
+without moving the caller's position. `go_eof()` advances to the end of the current
+message. Schema rows describe the structure and PHP values are returned using normal
+PHP types (integers, floats, strings, arrays, and objects); the schema is not limited to
+the binary TLV representation.
+
+## Tests
+
+Run the PHP checks from the repository root:
+
+```sh
+php codecs/bin_php/test/test_buf.php
+php codecs/bin_php/test/test_flater.php
+php -l codecs/bin_php/src/Iterator.php
+php -l codecs/bin_php/src/Flaterator.php
+```
+
+The buffer tests cover TF/TV/TLV/TC/TE items, nested scopes, malformed input, rollback,
+and PHP integer limits. The flaterator tests cover schema-path navigation, nested reads,
+cloning, and end-of-message handling.
