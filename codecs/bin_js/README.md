@@ -10,12 +10,12 @@ including `src/codec.js` with a `<script>` tag.
 Generate the JSON schema beside the test schema or in another output directory:
 
 ```sh
-python3 schemacheck.py --json codecs/bin_c/test/device_info.schema \
+python3 schemacheck.py --json full codecs/bin_c/test/device_info.schema \
     --out-path codecs/bin_js/test/
 ```
 
-The output is named `tschema_<schema-name>_schema.json`. Descriptions are included by
-default; use `--json-no-desc` to omit them. The rows have the same `item`, `name`,
+The output is named `tschema_<schema-name>_schema.json`. Descriptions are included with
+`--json full`; use `--json no-desc` to omit them. The rows have the same `item`, `name`,
 `type`, `sub`, `next`, and optional `desc` fields as generated PHP schemas.
 
 ## API

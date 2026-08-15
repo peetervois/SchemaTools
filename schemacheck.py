@@ -1006,8 +1006,11 @@ class SchemaFactory:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='Validate and process Tauria\'s schema files.')
     parser.add_argument('--php', action="store_true", help="Wether to print out PHP flat tree.")
-    parser.add_argument('--json', action="store_true", help="Produce a JSON flat tree.")
-    parser.add_argument('--json-no-desc', action="store_true", help="Omit descriptions from JSON output.")
+    parser.add_argument('--json', choices=['full','no-desc','off'], default='off',
+                        help="Wether to print out JSON flat tree."
+                        + " Option 'full' does produce full flat tree data."
+                        + " Option 'no-desc' discards description strings."
+                        + " Default option 'off' does not produce JSON output at all.")
     parser.add_argument('--C', choices=['full','no-desc','no-name','off'], default='off', 
                         help="Wether to print out C flat tree."
                         + " Option 'full' does produce full flat tree data."
@@ -1044,10 +1047,10 @@ if __name__ == "__main__":
                 f.write(info)
                 f.close()
                 print( "wrote "+ phpfile )
-    elif args.json :
+    elif args.json != 'off' :
         print("/*\n  messages while parsing the schema:\n")
         factory.loadfile( args.fname[0] )
-        output = factory.produce_json_flattree(not args.json_no_desc)
+        output = factory.produce_json_flattree(args.json == 'full')
         print("*/")
         if not args.out_path:
             print(output)

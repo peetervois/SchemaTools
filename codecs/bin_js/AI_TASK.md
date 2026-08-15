@@ -9,7 +9,7 @@
 - investigate PRT/codecs/README.md for simple_tlv wire message coding
 - implement into PRT/schemacheck.py export of schema into json object file.
   - update documentation README.md about the command line switches
-    - switch --json is good
+    - use `--json {full,no-desc,off}`; JSON has no `no-name` mode
     - filename shall be generated as for other languages, wit ext .json
   - the object shall be structurally similar to the PHP object
   - the json format is generally like this for binary <-> json conversion
@@ -58,7 +58,7 @@
   or in any other order than written into schema.
 - invalid UTF-8 shall result in bad looking string, like text with typos.
 - extra fields not described in schema shall be rejected, but message parsing shall continue.
-- use --json-no-desc
+- use `--json no-desc` when descriptions are not needed
 -  console.error include skipped unknown items as warnings
 - use window.TschCodec.
 - a TLV float where the schema expects UINT—should conversion
