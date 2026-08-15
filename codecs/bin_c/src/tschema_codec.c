@@ -449,40 +449,41 @@ static tsch_size_t tsch_iter_append( tsch_iter_t *iter, tsch_size_t tag, uint8_t
     if( !tsch_iter_is_end( iter ) || (tag == 0 && lc == 0) || lc > 3 ||
         tag > (TSCH_NOTHING >> 2) ) return 0;
 
-    tsch_iter_t tm = *iter;
     tsch_size_t txlc = (tag << 2) | lc;
     if( txlc == TSCH_NOTHING ) return 0;
-    tsch_size_t encoded_len = tsch_vluint_len( txlc ) + len;
-    if( lc == 2 ) encoded_len += tsch_vluint_len( len );
-    if( encoded_len < len || iter->idx + encoded_len >= iter->blob.len ||
-        iter->idx + encoded_len < iter->idx ) return 0;
 
+    tsch_size_t tag_len = tsch_vluint_len( txlc );
+    tsch_size_t header_len = tag_len;
+    if( lc == 2 ) header_len += tsch_vluint_len( len );
+    tsch_size_t available = iter->blob.len - iter->idx;
+    if( header_len >= available || len >= available - header_len ) return 0;
+    tsch_size_t encoded_len = header_len + len;  // one byte remains for automatic TE
+
+    tsch_iter_t original = *iter;
     iter->next = iter->idx;
     iter->val = iter->idx;
     bool ok = tsch_iter_encode_vluint( iter, txlc );
     if( ok && lc == 2 ) ok = tsch_iter_encode_vluint( iter, len );
-    if( ok && len > 0 )
+    if( !ok )
     {
-        if( buf == NULL ) memset( &iter->blob.buf[iter->next], 0, len );
-        else memcpy( &iter->blob.buf[iter->next], buf, len );
-        iter->next += len;
-    }
-    if( !ok ) { *iter = tm; return 0; } // FIXME: shall the TE be written because the buffer has been modified?
-    iter->blob.buf[iter->next] = 0;   // automatic TE for the current or new scope
-
-    tsch_iter_t written = tm;
-    written.next = written.idx;
-    written.val = written.idx;
-    written.lc = 0;
-    written.vlen = 0;
-    if( !tsch_iter_next( &written ) )
-    {
-        tm.blob.buf[tm.idx] = 0;
-        *iter = tm;
+        original.blob.buf[original.idx] = 0;
+        *iter = original;
         return 0;
     }
 
-    *iter = written;
+    if( len > 0 )
+    {
+        if( buf == NULL ) memset( iter->blob.buf + iter->next, 0, len );
+        else memcpy( iter->blob.buf + iter->next, buf, len );
+        iter->next += len;
+    }
+    iter->blob.buf[iter->next] = 0;   // automatic TE for the current or new scope
+
+    iter->tag = tag;
+    iter->lc = lc;
+    iter->vlen = (lc == 1 || lc == 2) ? len : 0;
+    iter->val = (lc == 1) ? iter->idx + tag_len
+        : (lc == 2) ? iter->idx + header_len : TSCH_NOTHING;
     return encoded_len + (lc == 3 ? 1 : 0);
 }
 

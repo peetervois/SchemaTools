@@ -81,6 +81,28 @@ bool test_buf( void )
     test( memcmp( small_storage, expected, sizeof(expected) ) == 0, LINE("failed append changed buffer") );
     test( memcmp( &limited, &before, sizeof(before) ) == 0, LINE("failed append changed iterator") );
 
+    uint8_t exact_storage[4] = { 0 };
+    tsch_blob_t exact_blob = { .buf = exact_storage, .len = sizeof(exact_storage) };
+    tsch_iter_t exact = TSCH_ITER_INIT( exact_blob );
+    test( !tsch_iter_next( &exact ) && tsch_iter_is_end( &exact ), LINE("exact-fit message TE missing") );
+    test( tsch_iter_write_uint( &exact, 1, 300 ) == 2, LINE("exact-fit TV append failed") );
+    test( exact.idx == 0 && exact.next == 3 && exact.val == 1 && exact.vlen == 2 &&
+        exact.tag == 1 && exact.lc == 1 && exact_storage[3] == 0,
+        LINE("exact-fit append produced incorrect iterator state") );
+
+    uint8_t short_storage[3] = { 0, 0xa5, 0x5a };
+    uint8_t short_expected[sizeof(short_storage)];
+    memcpy( short_expected, short_storage, sizeof(short_storage) );
+    tsch_blob_t short_blob = { .buf = short_storage, .len = sizeof(short_storage) };
+    tsch_iter_t short_iter = TSCH_ITER_INIT( short_blob );
+    test( !tsch_iter_next( &short_iter ) && tsch_iter_is_end( &short_iter ), LINE("short message TE missing") );
+    before = short_iter;
+    test( tsch_iter_write_uint( &short_iter, 1, 300 ) == 0, LINE("append without TE capacity must fail") );
+    test( memcmp( short_storage, short_expected, sizeof(short_storage) ) == 0,
+        LINE("capacity failure changed buffer") );
+    test( memcmp( &short_iter, &before, sizeof(before) ) == 0,
+        LINE("capacity failure changed iterator") );
+
     uint8_t wide_storage[32] = { 0 };
     tsch_blob_t wide_blob = { .buf = wide_storage, .len = sizeof(wide_storage) };
     tsch_iter_t wide = TSCH_ITER_INIT( wide_blob );
