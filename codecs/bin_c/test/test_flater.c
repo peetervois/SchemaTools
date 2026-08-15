@@ -317,6 +317,179 @@ bool test_flater( void )
             LINE( "" ) );
         STRCOMP( stringblob.buf, "thisisablob", LINE("") );
 
+        printf( "   -- Testing precise numeric conversions \n" );
+        uint8_t numeric_rows[] = {
+            0, 0, 9, 5, 0,       /* root VARIADIC */
+            1, 1, 3, 0, 10,      /* UINT */
+            2, 2, 4, 0, 15,      /* SINT */
+            3, 3, 5, 0, 20,      /* FLOAT */
+            4, 4, 2, 0, 0        /* BOOL */
+        };
+        tsch_schema_t numeric_schema = {
+            .rows = { .buf = numeric_rows, .len = sizeof(numeric_rows) }
+        };
+        uint8_t numeric_storage[64];
+        tsch_blob_t numeric_message = { .buf = numeric_storage, .len = sizeof(numeric_storage) };
+        tsch_iter_t numeric_iter;
+        tsch_flater_t numeric_flat;
+
+        tsch_format_buf( &numeric_message );
+        tsch_iter_init( &numeric_iter, numeric_message );
+        test( tsch_iter_write_uint( &numeric_iter, 1, UINT64_C(16777216) ) > 0, LINE( "" ) );
+        test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
+        tsch_flater_next( &numeric_flat );
+        float f32 = 0;
+        test( tsch_flater_read( &numeric_flat, &f32 ) == sizeof(f32) && f32 == 16777216.0f,
+            LINE( "exact UINT to float conversion failed" ) );
+
+        tsch_format_buf( &numeric_message );
+        tsch_iter_init( &numeric_iter, numeric_message );
+        test( tsch_iter_write_uint( &numeric_iter, 1, UINT64_C(16777217) ) > 0, LINE( "" ) );
+        test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
+        tsch_flater_next( &numeric_flat );
+        f32 = -1.0f;
+        test( tsch_flater_read( &numeric_flat, &f32 ) == 0 && f32 == -1.0f,
+            LINE( "inexact UINT to float conversion must fail without modifying output" ) );
+        double f64 = 0;
+        test( tsch_flater_read( &numeric_flat, &f64 ) == sizeof(f64) && f64 == 16777217.0,
+            LINE( "UINT that fits double exactly must be accepted" ) );
+
+        tsch_format_buf( &numeric_message );
+        tsch_iter_init( &numeric_iter, numeric_message );
+        test( tsch_iter_write_uint( &numeric_iter, 1, (UINT64_C(1) << 53) + 1 ) > 0, LINE( "" ) );
+        test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
+        tsch_flater_next( &numeric_flat );
+        f64 = -1;
+        test( tsch_flater_read( &numeric_flat, &f64 ) == 0 && f64 == -1,
+            LINE( "UINT exceeding double precision must fail" ) );
+
+        tsch_format_buf( &numeric_message );
+        tsch_iter_init( &numeric_iter, numeric_message );
+        test( tsch_iter_write_uint( &numeric_iter, 1, (UINT64_C(1) << 53) + 2 ) > 0, LINE( "" ) );
+        test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
+        tsch_flater_next( &numeric_flat );
+        test( tsch_flater_read( &numeric_flat, &f64 ) == sizeof(f64) &&
+            f64 == (double)((UINT64_C(1) << 53) + 2),
+            LINE( "large UINT with sufficient trailing zero bits must fit double" ) );
+
+        tsch_format_buf( &numeric_message );
+        tsch_iter_init( &numeric_iter, numeric_message );
+        test( tsch_iter_write_uint( &numeric_iter, 1, 256 ) > 0, LINE( "" ) );
+        test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
+        tsch_flater_next( &numeric_flat );
+        uint8_t narrow_uint = 0xa5;
+        test( tsch_flater_read( &numeric_flat, &narrow_uint ) == 0 && narrow_uint == 0xa5,
+            LINE( "UINT narrowing overflow must preserve output" ) );
+
+        tsch_format_buf( &numeric_message );
+        tsch_iter_init( &numeric_iter, numeric_message );
+        test( tsch_iter_write_sint( &numeric_iter, 2, 255 ) > 0, LINE( "" ) );
+        test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
+        tsch_flater_next( &numeric_flat );
+        int8_t narrow_sint = 42;
+        test( tsch_flater_read( &numeric_flat, &narrow_sint ) == 0 && narrow_sint == 42,
+            LINE( "SINT narrowing must not change sign" ) );
+
+        tsch_format_buf( &numeric_message );
+        tsch_iter_init( &numeric_iter, numeric_message );
+        double fractional = 42.5;
+        test( tsch_iter_write_typX( &numeric_iter, 3, (uint8_t*)&fractional, sizeof(fractional) ) > 0, LINE( "" ) );
+        test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
+        tsch_flater_next( &numeric_flat );
+        uint64_t integer_result = 99;
+        test( tsch_flater_read( &numeric_flat, &integer_result ) == 0 && integer_result == 99,
+            LINE( "fractional FLOAT to integer conversion must fail" ) );
+
+        tsch_format_buf( &numeric_message );
+        tsch_iter_init( &numeric_iter, numeric_message );
+        double whole = 42.0;
+        test( tsch_iter_write_typX( &numeric_iter, 3, (uint8_t*)&whole, sizeof(whole) ) > 0, LINE( "" ) );
+        test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
+        tsch_flater_next( &numeric_flat );
+        uint8_t whole_result = 0;
+        test( tsch_flater_read( &numeric_flat, &whole_result ) == sizeof(whole_result) && whole_result == 42,
+            LINE( "exact FLOAT to integer conversion failed" ) );
+
+        tsch_format_buf( &numeric_message );
+        tsch_iter_init( &numeric_iter, numeric_message );
+        double uint_overflow = 0x1p64;
+        test( tsch_iter_write_typX( &numeric_iter, 3, (uint8_t*)&uint_overflow, sizeof(uint_overflow) ) > 0,
+            LINE( "" ) );
+        test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
+        tsch_flater_next( &numeric_flat );
+        integer_result = 99;
+        test( tsch_flater_read( &numeric_flat, &integer_result ) == 0 && integer_result == 99,
+            LINE( "out-of-range FLOAT to UINT conversion must fail without modifying output" ) );
+
+        tsch_format_buf( &numeric_message );
+        tsch_iter_init( &numeric_iter, numeric_message );
+        uint64_t nan_bits = UINT64_C(0x7ff8000000000000);
+        double not_a_number;
+        memcpy( &not_a_number, &nan_bits, sizeof(not_a_number) );
+        test( tsch_iter_write_typX( &numeric_iter, 3, (uint8_t*)&not_a_number, sizeof(not_a_number) ) > 0,
+            LINE( "" ) );
+        test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
+        tsch_flater_next( &numeric_flat );
+        integer_result = 99;
+        test( tsch_flater_read( &numeric_flat, &integer_result ) == 0 && integer_result == 99,
+            LINE( "NaN to integer conversion must fail without modifying output" ) );
+
+        tsch_format_buf( &numeric_message );
+        tsch_iter_init( &numeric_iter, numeric_message );
+        test( tsch_iter_write_uint( &numeric_iter, 1, 2 ) > 0, LINE( "" ) );
+        test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
+        tsch_flater_next( &numeric_flat );
+        bool bool_result = true;
+        test( tsch_flater_read( &numeric_flat, &bool_result ) == 0 && bool_result,
+            LINE( "only integer values zero and one convert precisely to BOOL" ) );
+
+        tsch_format_buf( &numeric_message );
+        tsch_iter_init( &numeric_iter, numeric_message );
+        double imprecise_double = 0.1;
+        test( tsch_iter_write_typX( &numeric_iter, 3, (uint8_t*)&imprecise_double, sizeof(imprecise_double) ) > 0,
+            LINE( "" ) );
+        test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
+        tsch_flater_next( &numeric_flat );
+        f32 = -1;
+        test( tsch_flater_read( &numeric_flat, &f32 ) == 0 && f32 == -1,
+            LINE( "inexact double to float conversion must fail" ) );
+
+        tsch_format_buf( &numeric_message );
+        test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
+        uint32_t exact_float_integer = UINT32_C(16777216);
+        test( tsch_flater_write( &numeric_flat, 3, &exact_float_integer ) > 0,
+            LINE( "integer fitting float32 must use the lean float32 representation" ) );
+        tsch_iter_init( &numeric_iter, numeric_message );
+        test( tsch_iter_next( &numeric_iter ) && numeric_iter.vlen == sizeof(float),
+            LINE( "integer fitting float32 was not encoded as float32" ) );
+
+        tsch_format_buf( &numeric_message );
+        test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
+        uint32_t exact_double_integer = UINT32_C(16777217);
+        test( tsch_flater_write( &numeric_flat, 3, &exact_double_integer ) > 0,
+            LINE( "integer requiring float64 must use float64" ) );
+        tsch_iter_init( &numeric_iter, numeric_message );
+        test( tsch_iter_next( &numeric_iter ) && numeric_iter.vlen == sizeof(double),
+            LINE( "integer requiring float64 was not encoded as float64" ) );
+
+        tsch_format_buf( &numeric_message );
+        test( tsch_flater_init( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
+        uint64_t inexact_float_integer = (UINT64_C(1) << 53) + 1;
+        test( tsch_flater_write( &numeric_flat, 3, &inexact_float_integer ) == 0,
+            LINE( "integer not exactly representable as FLOAT must be rejected" ) );
+        tsch_iter_init( &numeric_iter, numeric_message );
+        test( !tsch_iter_next( &numeric_iter ) && tsch_iter_is_end( &numeric_iter ),
+            LINE( "failed numeric conversion must not append an item" ) );
+
+        uint8_t oversized_value[8] = { 0 };
+        tsch_size_t tsch_flater_write_any(
+            tsch_flater_t*, tsch_size_t, tsch_ntype_t, uint8_t*, tsch_size_t );
+        test( tsch_flater_write_any( &numeric_flat, 3, TSCH_FLOAT, oversized_value, 260 ) == 0,
+            LINE( "oversized numeric input length must not wrap" ) );
+        tsch_iter_init( &numeric_iter, numeric_message );
+        test( !tsch_iter_next( &numeric_iter ) && tsch_iter_is_end( &numeric_iter ),
+            LINE( "oversized numeric input must not append an item" ) );
+
         printf( "   -- Testing of adding a structure at the end \n" );
         tsch_flater_reset( &fl );
         bool ok = true;

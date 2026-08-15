@@ -213,6 +213,47 @@ The canonical device-information schema is
 values, `serial` is a TV `UINT`, slices are requested through `info.slice`, and binary
 schema rows are carried by the `info.schbin` variadic.
 
+## Numeric conversions
+
+`tsch_flater_read()` and `tsch_flater_write()` use the schema type together with the C
+pointer type selected by `_Generic`. They convert between `BOOL`, `UINT`, `SINT` and
+`FLOAT` only when the source value is represented exactly by the destination. A
+conversion that would overflow, change sign, discard a fractional part or round a value
+fails instead of silently changing it.
+
+| Conversion | Exactness rule |
+| ---------- | -------------- |
+| `UINT` to a narrower `UINT` | The value must fit all destination bits. |
+| `SINT` to a narrower `SINT` | The value must be within the destination's signed range. |
+| `UINT` to `SINT` | The value must be no greater than the destination's signed maximum. |
+| `SINT` to `UINT` | The value must be non-negative and fit the destination. |
+| Integer to `FLOAT` | Every significant integer bit must fit the IEEE significand and exponent. |
+| `FLOAT` to integer | The value must be finite, integral and within the destination range. |
+| float32 to float64 | Every finite float32 value is represented exactly. |
+| float64 to float32 | The value must survive conversion to float32 without numeric change. |
+| `BOOL` to numeric | False becomes zero and true becomes one. |
+| Numeric to `BOOL` | Only the exact values zero and one are accepted. |
+
+The integer wire representation has no fixed width. Reading a schema `UINT` or `SINT`
+into an 8-, 16-, 32- or 64-bit C integer therefore performs a range check, not a wire-size
+check. For example, a schema `UINT` containing 255 can be read into `uint8_t`, while 256
+cannot. A failed read returns zero and leaves the destination object unchanged.
+
+A schema `FLOAT` is a TLV value containing either an IEEE float32 or float64. When an
+integer is written to a schema `FLOAT`, the writer uses float32 if it is exact, otherwise
+float64 if that is exact, and rejects the value if neither is exact. For example,
+`2^24` fits float32, `2^24 + 1` requires float64, `2^53 + 1` fits neither, and
+`2^53 + 2` fits float64 because its low bit matches the float64 spacing at that
+magnitude.
+
+Converting a `FLOAT` to an integer rejects NaN, infinity, fractional values and range
+overflow before performing the C cast. A failed write returns zero and does not append
+an item, so the existing message and its terminating TE remain unchanged.
+
+A schema `FLAG` is handled as the exact boolean value true when read. Writing a `FLAG`
+succeeds only when the supplied value converts exactly to true; false, zero and other
+numeric values do not append a flag.
+
 ## License
 
 Copyright (C) 2020 by Tauria Ltd tauria@tauria.ee

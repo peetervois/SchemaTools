@@ -387,6 +387,9 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  * It does know if BLOB or UTF-8 is read and will call relevant methods.
  * Passing a value pointer type not listed by tsch_flater_read_select produces
  * a compile-time error.
+ * Numeric conversion succeeds only when the value is represented exactly by
+ * the destination type. Overflow, fractional FLOAT-to-integer conversion and
+ * loss of floating-point precision are rejected without modifying the output.
  *
  * The terminating 0 will be attended by the macros to the flater_rd function call.
  *
@@ -441,6 +444,9 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  * It does know if BLOB or UTF-8 is written and will call relevant methods.
  * Passing a value pointer type not listed by tsch_flater_write_select produces
  * a compile-time error.
+ * Numeric conversion succeeds only when the value is represented exactly by
+ * the schema type. Integer-to-FLOAT conversion uses float32 when exact, then
+ * float64 when exact, and otherwise fails without appending an item.
  *
  * The name is resolved in the current schema scope and the value is appended at the
  * end of the corresponding message scope. If the name or end is not found, writing fails.
