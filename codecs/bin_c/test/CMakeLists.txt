@@ -32,7 +32,7 @@ if( GCOVR_EXECUTABLE )
     get_filename_component( REPOSITORY_ROOT "${CMAKE_SOURCE_DIR}/../../.." REALPATH )
     get_filename_component( CODEC_SOURCE_DIR "${CMAKE_SOURCE_DIR}/../src" REALPATH )
     add_custom_target( coverage
-        COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR} --output-on-failure
+        COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR} --output-on-failure -V
         COMMAND ${CMAKE_COMMAND} -E rm -rf ${CMAKE_SOURCE_DIR}/reports/bin_c_test
         COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_SOURCE_DIR}/reports/bin_c_test
         COMMAND ${GCOVR_EXECUTABLE}

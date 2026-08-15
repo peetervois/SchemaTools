@@ -140,22 +140,30 @@ bool read_device_info(
     tsch_flater_t root;
     tsch_flater_t info_item;
     tsch_flater_t info;
+    bool rv = true;
 
-    if (!tsch_flater_init(&root, schema, message)) return false;
-    if (tsch_flater_go_to(
-            &info_item,
-            &root,
-            TSCH_NAM_DEVICE_INFO__info)->idx == 0) return false;
-    if (!tsch_flater_enter_scope(&info, &info_item)) return false;
+    if (rv) { rv = tsch_flater_init(&root, schema, message); }
+    if (rv) {
+        rv = tsch_flater_go_to(
+                 &info_item,
+                 &root,
+                 TSCH_NAM_DEVICE_INFO__info)->idx != 0;
+    }
+    if (rv) { rv = tsch_flater_enter_scope(&info, &info_item); }
+    if (rv) {
+        rv = tsch_flater_read(
+                 &info,
+                 message_length,
+                 TSCH_NAM_DEVICE_INFO__info_msglen) != 0;
+    }
+    if (rv) {
+        rv = tsch_flater_read(
+                 &info,
+                 device_name,
+                 TSCH_NAM_DEVICE_INFO__info_name) != 0;
+    }
 
-    return tsch_flater_read(
-               &info,
-               message_length,
-               TSCH_NAM_DEVICE_INFO__info_msglen) != 0 &&
-           tsch_flater_read(
-               &info,
-               device_name,
-               TSCH_NAM_DEVICE_INFO__info_name) != 0;
+    return rv;
 }
 ```
 
@@ -172,39 +180,43 @@ bool write_device_info(tsch_schema_t *schema, tsch_blob_t response)
     tsch_format_buf(&response);
 
     tsch_flater_t root;
-    if (!tsch_flater_init(&root, schema, response)) return false;
+    bool rv = true;
+    if (rv) { rv = tsch_flater_init(&root, schema, response); }
 
-    bool ok = TSCH_FLATER_WRITE_SCOPE(
+    if (rv) { rv = TSCH_FLATER_WRITE_SCOPE(
         &root,
         TSCH_NAM_DEVICE_INFO__info)
     {
         uint32_t message_length = 256;
-        if (tsch_flater_write(
-                sfl,
-                TSCH_NAM_DEVICE_INFO__info_msglen,
-                &message_length) == 0) return false;
+        bool rv = true;
+        if (rv) { rv = tsch_flater_write(
+                           sfl,
+                           TSCH_NAM_DEVICE_INFO__info_msglen,
+                           &message_length) != 0; }
 
-        bool slice_ok = TSCH_FLATER_WRITE_SCOPE(
+        if (rv) { rv = TSCH_FLATER_WRITE_SCOPE(
             sfl,
             TSCH_NAM_DEVICE_INFO__info_schurl)
         {
             uint32_t origin = 0;
-            if (tsch_flater_write(
-                    sfl,
-                    TSCH_NAM_DEVICE_INFO__info_slice_orig,
-                    &origin) == 0) return false;
-            return tsch_flater_write(
-                       sfl,
-                       TSCH_NAM_DEVICE_INFO__info_slice_data,
-                       "https://example.com/device.schema") != 0;
+            bool rv = true;
+            if (rv) { rv = tsch_flater_write(
+                               sfl,
+                               TSCH_NAM_DEVICE_INFO__info_slice_orig,
+                               &origin) != 0; }
+            if (rv) { rv = tsch_flater_write(
+                               sfl,
+                               TSCH_NAM_DEVICE_INFO__info_slice_data,
+                               "https://example.com/device.schema") != 0; }
+            return rv;
         }
         TSCH_FLATER_CLOSE_SCOPE;
 
-        return slice_ok;
+        return rv;
     }
-    TSCH_FLATER_CLOSE_SCOPE;
+    TSCH_FLATER_CLOSE_SCOPE; }
 
-    return ok;
+    return rv;
 }
 ```
 
