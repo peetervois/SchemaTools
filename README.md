@@ -27,29 +27,29 @@ Its wire format is specified in [`codecs/README.md`](codecs/README.md).
 SchemaTools contains set of utils to work with schema:
 
 ```
-[!] Schema Checker (Python3)
-[!] Flat tree compiler,
-[!] Flat tree export for C,
-[!] Flat tree export for PHP,
-[!] Flat tree export for javascript
+[x] Schema Checker (Python3)
+[x] Flat tree compiler,
+[x] Flat tree export for C,
+[x] Flat tree export for PHP,
+[x] Flat tree export for javascript & Python in json
 
-[!] Python dict validator in Python3
-[ ] Binary codec for Python3
-[ ] Binary <-> dict for Python3
+[x] Python dict validator in Python3
+[x] Binary codec for Python3
+[x] Binary <-> dict for Python3
 
-[!] Binary codec for C
-[!] Binary validator for C
+[x] Binary codec for C
+[x] Binary validator for C
 
-[!] Binary codec for PHP
-[ ] Binary <-> object converter for PHP
-[!] Binary validator for PHP
+[x] Binary codec for PHP
+[x] Binary <-> object converter for PHP
+[ ] Binary validator for PHP
 
-[!] Binary codec for javascript
-[!] Binary <-> JSON for javascript
+[x] Binary codec for javascript
+[x] Binary <-> JSON for javascript
 [ ] JSON validator in javascript
 ```
  
- It is work in progress: (56%) 9/16.
+ It is work in progress: (87%) 14/16.
  
 ## How to use
 
