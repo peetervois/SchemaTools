@@ -229,6 +229,18 @@ bool tsch_iter_is_end( tsch_iter_t *iter )
 ;
 
 /**
+ * Return true when every supplied iterator points at a decoded TE.
+ * The argument list must be terminated with NULL and must contain at least
+ * one iterator.
+ *
+ * @arg iter - first iterator to check
+ * @arg ... - additional tsch_iter_t pointers followed by NULL
+ * @return true if every supplied iterator points at TE
+ */
+bool tsch_iter_is_end_multiple( tsch_iter_t *iter, ... )
+;
+
+/**
  * Format the end of the buffer
  *
  * @param iter : tsch_iter_t - the iterator
@@ -371,8 +383,12 @@ tsch_size_t tsch_tlv_size( tsch_size_t tag, tsch_size_t vlen )
 /**
  * Open new scope on the binary stream. Scopes are COLLECTION or VARIADIC
  *
- * @arg iter - the iterator positioned at the TE where the collection is appended
+ * @arg iter - a clean iterator on an empty formatted scope, or one positioned at
+ *             the TE where the collection is appended
  * @arg tag - the tag of the scope
+ *
+ * On success the iterator remains on the TC item so it can be passed to
+ * tsch_iter_enter_scope().
  *
  * @return false on failure
  * @return true on success
@@ -382,14 +398,17 @@ bool tsch_iter_write_scope( tsch_iter_t *iter, tsch_size_t tag )
 
 /**
  * Close an independently managed scope after it reaches TE by supplying the
- * automatic TE used by its parent iterator.
+ * automatic TE used by its parent iterator. When parent is not NULL, it must
+ * still point at the TC from which iter was created; it is advanced to the TE
+ * following the closed child. On success iter is invalidated.
  *
  * @arg iter - the independently managed scope iterator
+ * @arg parent - iterator on the enclosing TC, or NULL when it is not retained
  *
  * @return false on failure
  * @return true on success
  */
-bool tsch_iter_write_end( tsch_iter_t *iter )
+bool tsch_iter_write_end( tsch_iter_t *iter, tsch_iter_t *parent )
 ;
 
 /**
@@ -402,7 +421,7 @@ bool tsch_iter_read_bool( tsch_iter_t *iter, bool *value )
 ;
 
 /**
- * Append a BOOL as a TV item.
+ * Append a BOOL as a TV item and advance the iterator to the new automatic TE.
  *
  * @arg iter - the iterator
  * @arg value - pointer to the value; NULL is rejected
@@ -413,14 +432,14 @@ bool tsch_iter_read_bool( tsch_iter_t *iter, bool *value )
 bool tsch_iter_write_bool( tsch_iter_t *iter, tsch_size_t tag, bool *value )
 ;
 
-/** Append a TF item. */
+/** Append a TF item and advance the iterator to the new automatic TE. */
 bool tsch_iter_write_flag( tsch_iter_t *iter, tsch_size_t tag );
 
-/** Append or read an unsigned TV value. */
+/** Append an unsigned TV value and advance to TE, or read an unsigned TV value. */
 tsch_size_t tsch_iter_write_uint( tsch_iter_t *iter, tsch_size_t tag, uint64_t value );
 tsch_size_t tsch_iter_read_uint( tsch_iter_t *iter, uint8_t *value, tsch_size_t size );
 
-/** Append or read a signed TV value. */
+/** Append a signed TV value and advance to TE, or read a signed TV value. */
 tsch_size_t tsch_iter_write_sint( tsch_iter_t *iter, tsch_size_t tag, int64_t value );
 tsch_size_t tsch_iter_read_sint( tsch_iter_t *iter, uint8_t *value, tsch_size_t size );
 
@@ -457,6 +476,7 @@ tsch_size_t tsch_iter_read_blob( tsch_iter_t *iter, tsch_blob_t *value )
  * When value is NULL, and length is 0 a null item will be written.
  * When value is NULL and length is >0 the appended value is filled with 0x00.
  * The buffer and iterator remain unchanged when the complete item does not fit.
+ * On success the iterator advances to the new automatic TE.
  *
  * @arg iter - the iterator
  * @arg tag - the tag value
@@ -472,6 +492,7 @@ tsch_size_t tsch_iter_write_typX( tsch_iter_t *iter, tsch_size_t tag, uint8_t *v
 /**
  * Append the complete blob at the end of the message.
  * The output and iterator remain unchanged if it does not fit.
+ * On success the iterator advances to the new automatic TE.
  *
  * @arg iter - the iterator
  * @arg tag - the tag value

@@ -9,20 +9,18 @@ bool test_buf( void )
     tsch_format_buf( &message );
 
     tsch_iter_t root = TSCH_ITER_INIT( message );
-    test( !tsch_iter_next( &root ) && tsch_iter_is_end( &root ), LINE("empty message must end at TE") );
-
     test( tsch_iter_write_flag( &root, 1 ), LINE("writing TF failed") );
     uint32_t u32 = 300;
-    test( tsch_iter_next( &root ) == false && tsch_iter_is_end( &root ), LINE("root must advance to TE") );
+    test( tsch_iter_is_end( &root ), LINE("TF write must advance to TE") );
     test( tsch_iter_write( &root, 2, &u32 ) > 0, LINE("writing unsigned TV failed") );
     int32_t s32 = -65;
-    test( !tsch_iter_next( &root ) && tsch_iter_is_end( &root ), LINE("root must advance to TE") );
+    test( tsch_iter_is_end( &root ), LINE("UINT write must advance to TE") );
     test( tsch_iter_write( &root, 3, &s32 ) > 0, LINE("writing signed TV failed") );
     tsch_blob_t blob = { .buf = (uint8_t *)"abc", .len = 3 };
-    test( !tsch_iter_next( &root ) && tsch_iter_is_end( &root ), LINE("root must advance to TE") );
+    test( tsch_iter_is_end( &root ), LINE("SINT write must advance to TE") );
     test( tsch_iter_write( &root, 4, &blob ) == 3, LINE("writing TLV failed") );
 
-    test( !tsch_iter_next( &root ) && tsch_iter_is_end( &root ), LINE("root must advance to TE") );
+    test( tsch_iter_is_end( &root ), LINE("TLV write must advance to TE") );
     test( tsch_iter_write_scope( &root, 5 ), LINE("writing TC failed") );
     tsch_iter_t child;
     test( tsch_iter_enter_scope( &child, &root ), LINE("entering TC failed") );
@@ -32,16 +30,39 @@ bool test_buf( void )
     test( !tsch_iter_next( &child ) && tsch_iter_is_end( &child ), LINE("new child must point to TE") );
     bool boolean = true;
     test( tsch_iter_write( &child, 1, &boolean ) > 0, LINE("writing BOOL TV failed") );
-    test( !tsch_iter_next( &child ) && tsch_iter_is_end( &child ), LINE("child must end at TE") );
+    test( tsch_iter_is_end( &child ), LINE("BOOL write must stop at child TE") );
     test( tsch_iter_write_scope( &child, 2 ), LINE("writing nested TC failed") );
     tsch_iter_t grandchild;
     test( tsch_iter_enter_scope( &grandchild, &child ), LINE("entering nested TC failed") );
     test( !tsch_iter_next( &grandchild ) && tsch_iter_is_end( &grandchild ), LINE("new grandchild must point to TE") );
     uint8_t u8 = 7;
     test( tsch_iter_write( &grandchild, 1, &u8 ) > 0, LINE("writing nested TV failed") );
-    test( !tsch_iter_next( &grandchild ) && tsch_iter_write_end( &grandchild ), LINE("grandchild must close at TE") );
-    test( !tsch_iter_next( &child ) && tsch_iter_is_end( &child ), LINE("child next must skip nested TC") );
-    test( tsch_iter_write_end( &child ), LINE("child must close at TE") );
+    tsch_iter_t wrong_parent = root;
+    tsch_iter_t grandchild_before = grandchild;
+    tsch_iter_t wrong_parent_before = wrong_parent;
+    grandchild.blob.buf[grandchild.next] = 0xa5;
+    test( !tsch_iter_write_end( &grandchild, &wrong_parent ),
+        LINE("closing with unrelated parent must fail") );
+    test( memcmp( &grandchild, &grandchild_before, sizeof(grandchild) ) == 0 &&
+        memcmp( &wrong_parent, &wrong_parent_before, sizeof(wrong_parent) ) == 0 &&
+        grandchild.blob.buf[grandchild.next] == 0xa5,
+        LINE("failed scope close must preserve both iterators and buffer") );
+    test( tsch_iter_is_end( &grandchild ) && tsch_iter_write_end( &grandchild, &child ),
+        LINE("grandchild must close at TE") );
+    test( !tsch_iter_is_ok( &grandchild ) && tsch_iter_is_end( &child ),
+        LINE("closing grandchild must invalidate it and advance child") );
+    test( tsch_iter_write_end( &child, &root ), LINE("child must close at TE") );
+    test( !tsch_iter_is_ok( &child ) && tsch_iter_is_end( &root ),
+        LINE("closing child must invalidate it and advance root") );
+
+    tsch_iter_t another_end = root;
+    test( tsch_iter_is_end_multiple( &root, &another_end, NULL ),
+        LINE("multiple end check rejected valid iterators") );
+    another_end.tag = 1;
+    test( !tsch_iter_is_end_multiple( &root, &another_end, NULL ),
+        LINE("multiple end check accepted a non-TE iterator") );
+    test( !tsch_iter_is_end_multiple( NULL ),
+        LINE("multiple end check must require at least one iterator") );
 
     tsch_iter_reset( &root );
     test( tsch_iter_next( &root ) && root.tag == 1 && root.lc == 0, LINE("TF decoding failed") );
@@ -86,9 +107,8 @@ bool test_buf( void )
     tsch_iter_t exact = TSCH_ITER_INIT( exact_blob );
     test( !tsch_iter_next( &exact ) && tsch_iter_is_end( &exact ), LINE("exact-fit message TE missing") );
     test( tsch_iter_write_uint( &exact, 1, 300 ) == 2, LINE("exact-fit TV append failed") );
-    test( exact.idx == 0 && exact.next == 3 && exact.val == 1 && exact.vlen == 2 &&
-        exact.tag == 1 && exact.lc == 1 && exact_storage[3] == 0,
-        LINE("exact-fit append produced incorrect iterator state") );
+    test( exact.idx == 3 && exact.next == 4 && tsch_iter_is_end( &exact ) && exact_storage[3] == 0,
+        LINE("exact-fit append must finish at TE") );
 
     uint8_t short_storage[3] = { 0, 0xa5, 0x5a };
     uint8_t short_expected[sizeof(short_storage)];
@@ -103,13 +123,25 @@ bool test_buf( void )
     test( memcmp( &short_iter, &before, sizeof(before) ) == 0,
         LINE("capacity failure changed iterator") );
 
+    uint8_t populated_storage[] = { 0x05, 0x01, 0x00, 0xa5 };
+    uint8_t populated_expected[sizeof(populated_storage)];
+    memcpy( populated_expected, populated_storage, sizeof(populated_storage) );
+    tsch_blob_t populated_blob = { .buf = populated_storage, .len = sizeof(populated_storage) };
+    tsch_iter_t populated = TSCH_ITER_INIT( populated_blob );
+    before = populated;
+    test( tsch_iter_write_uint( &populated, 2, 1 ) == 0,
+        LINE("clean iterator must not append before finding the existing end") );
+    test( memcmp( populated_storage, populated_expected, sizeof(populated_storage) ) == 0 &&
+        memcmp( &populated, &before, sizeof(before) ) == 0,
+        LINE("failed clean-iterator write changed input or iterator") );
+
     uint8_t wide_storage[32] = { 0 };
     tsch_blob_t wide_blob = { .buf = wide_storage, .len = sizeof(wide_storage) };
     tsch_iter_t wide = TSCH_ITER_INIT( wide_blob );
     test( !tsch_iter_next( &wide ) && tsch_iter_is_end( &wide ), LINE("wide message TE missing") );
     uint64_t u64 = UINT64_MAX;
     test( tsch_iter_write( &wide, 1, &u64 ) == 10, LINE("UINT64 TV write failed") );
-    test( !tsch_iter_next( &wide ) && tsch_iter_is_end( &wide ), LINE("wide UINT must be followed by TE") );
+    test( tsch_iter_is_end( &wide ), LINE("wide UINT write must advance to TE") );
     int64_t s64 = INT64_MIN;
     test( tsch_iter_write( &wide, 2, &s64 ) == 10, LINE("SINT64 TV write failed") );
     tsch_iter_reset( &wide );
@@ -149,6 +181,14 @@ bool test_buf( void )
     tsch_iter_t missing_scope;
     test( !tsch_iter_enter_scope( &missing_scope, &malformed ),
         LINE("scope entry must require readable or writable child storage") );
+
+    uint8_t detached_storage[3] = { 0, 0xa5, 0 };
+    tsch_blob_t detached_blob = { .buf = detached_storage, .len = sizeof(detached_storage) };
+    tsch_iter_t detached = TSCH_ITER_INIT( detached_blob );
+    test( !tsch_iter_next( &detached ) && tsch_iter_write_end( &detached, NULL ),
+        LINE("scope close without retained parent failed") );
+    test( !tsch_iter_is_ok( &detached ) && detached_storage[1] == 0,
+        LINE("standalone scope close must invalidate child and supply parent TE") );
 
     return true;
 }

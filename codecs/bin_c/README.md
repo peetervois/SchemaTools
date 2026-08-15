@@ -61,16 +61,25 @@ bool handle(tsch_blob_t request, tsch_blob_t response)
     tsch_format_buf(&response);
     tsch_iter_init(&output, response);
 
-    /*
-     * Advance input and decode the requested fields.
-     * Append accepted fields to output in schema order.
-     * Open every collection with tsch_iter_write_scope() and close it with
-     * tsch_iter_write_end(). Do not overwrite or erase request elements.
-     */
+    bool rv = true;
 
-    return tsch_iter_is_ok(&input) && tsch_iter_is_ok(&output);
+    while (rv && tsch_iter_next(&input))
+    {
+        if (input.tag == 1)
+        {
+            uint32_t value;
+            if (rv) { rv = tsch_iter_read(&input, &value) != 0; }
+            if (rv) { rv = tsch_iter_write(&output, input.tag, &value) != 0; }
+        }
+        /* Unknown input items are intentionally skipped. */
+    }
+    if (rv) { rv = tsch_iter_is_end_multiple(&input, &output, NULL); }
+    return rv;
 }
 ```
+
+For schema-generated messages, every nonzero tag is unique within its scope; the schema
+therefore determines the item form and dispatch code does not need a second `lc` check.
 
 Writes are append-only. A write that does not fit leaves the output buffer and iterator
 unchanged. Keep input and output storage non-overlapping.
@@ -84,8 +93,16 @@ retained in either iterator. `tsch_iter_next()` uses a temporary nesting depth o
 skipping nested TC items.
 
 While writing, the current automatic TE is the append position. An appended item replaces
-that TE and supplies the next one. After finishing a child, `tsch_iter_write_end()` supplies
-the automatic TE at which its parent can continue appending.
+that TE and supplies the next one. Primitive writes leave the iterator on this new TE, so
+primitive items can be appended consecutively without calling `tsch_iter_next()`. A TC write
+stays on the TC header so a child iterator can be initialized from it. The child iterator
+can be written immediately after entering an empty formatted scope; no initial
+`tsch_iter_next()` is needed. Reading still starts with `tsch_iter_next()`, so its first item
+is not skipped. The child cannot advance past its own TE. After finishing a child,
+`tsch_iter_write_end()` supplies the
+automatic TE at which its parent can continue appending. Pass the parent as
+`tsch_iter_write_end(&child, &parent)` to advance it to that TE; pass `NULL` if no parent
+iterator was retained. A successfully closed child is invalidated.
 
 At the root, message framing belongs to the application. A bounded message may end at
 `blob.len`; a TE may also be present when the encoding or transport uses one. Nested

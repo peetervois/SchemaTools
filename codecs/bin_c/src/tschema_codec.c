@@ -30,6 +30,7 @@
  */
 
 #include "tschema_codec.h"
+#include <stdarg.h>
 #include <string.h>
 
 /**
@@ -87,6 +88,25 @@ tsch_iter_t* tsch_iter_reset( tsch_iter_t *iter )
 bool tsch_iter_is_end( tsch_iter_t *iter )
 {
     return (iter->tag == 0) && (iter->lc == 0) && (iter->val == TSCH_NOTHING);
+}
+
+/**
+ * Return true when every iterator in a NULL-terminated argument list points at TE.
+ */
+bool tsch_iter_is_end_multiple( tsch_iter_t *iter, ... )
+{
+    if( iter == NULL ) return false;
+
+    bool rv = true;
+    va_list args;
+    va_start( args, iter );
+    while( rv && iter != NULL )
+    {
+        rv = tsch_iter_is_end( iter );
+        iter = va_arg( args, tsch_iter_t* );
+    }
+    va_end( args );
+    return rv;
 }
 
 /**
@@ -445,8 +465,13 @@ tsch_size_t tsch_tlv_size( tsch_size_t tag, tsch_size_t vlen )
 static tsch_size_t tsch_iter_append( tsch_iter_t *iter, tsch_size_t tag, uint8_t lc,
     const uint8_t *buf, tsch_size_t len )
 {
-    if( !tsch_iter_is_ok( iter ) ) return 0;
-    if( !tsch_iter_is_end( iter ) || (tag == 0 && lc == 0) || lc > 3 ||
+    if( iter == NULL ) return 0;
+    tsch_iter_t original = *iter;
+    tsch_iter_t position = original;
+    if( !tsch_iter_is_ok( &position ) ) return 0;
+    if( tsch_iter_is_clean( &position ) &&
+        (tsch_iter_next( &position ) || !tsch_iter_is_end( &position )) ) return 0;
+    if( !tsch_iter_is_end( &position ) || (tag == 0 && lc == 0) || lc > 3 ||
         tag > (TSCH_NOTHING >> 2) ) return 0;
 
     tsch_size_t txlc = (tag << 2) | lc;
@@ -455,11 +480,11 @@ static tsch_size_t tsch_iter_append( tsch_iter_t *iter, tsch_size_t tag, uint8_t
     tsch_size_t tag_len = tsch_vluint_len( txlc );
     tsch_size_t header_len = tag_len;
     if( lc == 2 ) header_len += tsch_vluint_len( len );
-    tsch_size_t available = iter->blob.len - iter->idx;
+    tsch_size_t available = position.blob.len - position.idx;
     if( header_len >= available || len >= available - header_len ) return 0;
     tsch_size_t encoded_len = header_len + len;  // one byte remains for automatic TE
 
-    tsch_iter_t original = *iter;
+    *iter = position;
     iter->next = iter->idx;
     iter->val = iter->idx;
     bool ok = tsch_iter_encode_vluint( iter, txlc );
@@ -484,6 +509,15 @@ static tsch_size_t tsch_iter_append( tsch_iter_t *iter, tsch_size_t tag, uint8_t
     iter->vlen = (lc == 1 || lc == 2) ? len : 0;
     iter->val = (lc == 1) ? iter->idx + tag_len
         : (lc == 2) ? iter->idx + header_len : TSCH_NOTHING;
+
+    /* Keep TC selected so the caller can enter it. Primitive writes advance only to
+     * this iterator's automatic TE; next() cannot cross that scope boundary. */
+    if( lc != 3 && (tsch_iter_next( iter ) || !tsch_iter_is_end( iter )) )
+    {
+        original.blob.buf[original.idx] = 0;
+        *iter = original;
+        return 0;
+    }
     return encoded_len + (lc == 3 ? 1 : 0);
 }
 
@@ -505,14 +539,35 @@ bool tsch_iter_write_scope( tsch_iter_t *iter, tsch_size_t tag )
  * Close a scope at TE and supply the automatic TE for its parent.
  *
  * @arg iter - the independently managed scope iterator
+ * @arg parent - iterator on the enclosing TC, or NULL
  *
  * @return false on failure
  * @return true on success
  */
-bool tsch_iter_write_end( tsch_iter_t *iter )
+bool tsch_iter_write_end( tsch_iter_t *iter, tsch_iter_t *parent )
 {
     if( !tsch_iter_is_ok( iter ) || !tsch_iter_is_end( iter ) || iter->next >= iter->blob.len ) return false;
+
+    tsch_iter_t advanced_parent;
+    if( parent != NULL )
+    {
+        if( parent == iter || !tsch_iter_is_ok( parent ) || parent->lc != 3 ||
+            parent->blob.buf + parent->next != iter->blob.buf ||
+            parent->blob.len - parent->next != iter->blob.len ) return false;
+
+        advanced_parent = *parent;
+        advanced_parent.idx = parent->next + iter->next;
+        advanced_parent.next = advanced_parent.idx + 1;
+        advanced_parent.val = TSCH_NOTHING;
+        advanced_parent.tag = 0;
+        advanced_parent.vlen = 0;
+        advanced_parent.lc = 0;
+        if( !tsch_iter_is_ok( &advanced_parent ) || !tsch_iter_is_end( &advanced_parent ) ) return false;
+    }
+
     iter->blob.buf[iter->next] = 0;   // automatic TE for the parent scope
+    if( parent != NULL ) *parent = advanced_parent;
+    *iter = (tsch_iter_t){ 0 };
     return true;
 }
 

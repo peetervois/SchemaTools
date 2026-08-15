@@ -18,25 +18,22 @@ bool test_flater( void )
         tsch_iter_t slice;
         uint32_t u32;
 
-        test( !tsch_iter_next( &iter ), LINE( "" ) );
         test( tsch_iter_write_scope( &iter, 0 ), LINE( "" ) );
         test( tsch_iter_enter_scope( &info, &iter ), LINE( "" ) );
-        test( !tsch_iter_next( &info ), LINE( "" ) );
         u32 = 100;
         test( tsch_iter_write( &info, 1, &u32 ), LINE("") );
-        test( !tsch_iter_next( &info ), LINE( "" ) );
+        test( tsch_iter_is_end( &info ), LINE( "" ) );
         test( tsch_iter_write_scope( &info, 4 ), LINE( "" ) );
         test( tsch_iter_enter_scope( &slice, &info ), LINE( "" ) );
-        test( !tsch_iter_next( &slice ), LINE( "" ) );
         u32 = 0;
         test( tsch_iter_write( &slice, 2, &u32 ), LINE("") );
-        test( !tsch_iter_next( &slice ), LINE( "" ) );
+        test( tsch_iter_is_end( &slice ), LINE( "" ) );
         test( tsch_iter_write( &slice, 1, "thisisablob"), LINE(""));
-        test( !tsch_iter_next( &slice ), LINE( "" ) );
-        test( tsch_iter_write_end( &slice ), LINE( "" ) );
-        test( !tsch_iter_next( &info ), LINE( "" ) );
-        test( tsch_iter_write_end( &info ), LINE( "" ) );
-        test( !tsch_iter_next( &iter ), LINE( "" ) );
+        test( tsch_iter_is_end( &slice ), LINE( "" ) );
+        test( tsch_iter_write_end( &slice, &info ), LINE( "" ) );
+        test( !tsch_iter_is_ok( &slice ) && tsch_iter_is_end( &info ), LINE( "" ) );
+        test( tsch_iter_write_end( &info, &iter ), LINE( "" ) );
+        test( !tsch_iter_is_ok( &info ) && tsch_iter_is_end( &iter ), LINE( "" ) );
         HEXCOMP( buf,
             "03,05,64,13,09,00,06,0b,74,68,69,73,69,73,61,62,6c,6f,62,00,00,00",
             LINE("") );

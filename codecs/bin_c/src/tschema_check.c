@@ -978,15 +978,17 @@ bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_
     if( (fl_ini.idx == 0) || (fl_ini.row.sub == 0) ) return false;
 
     bool rv = tsch_iter_write_scope( &fl_ini.iter, fl_ini.row.item );
+    tsch_iter_t scope_item = fl_ini.iter;
     tsch_flater_t fl = tsch_flater_clone( &fl_ini );
     rv = rv && writer( &fl );
     rv = rv && tsch_flater_go_to_end( &fl ) && tsch_iter_is_end( &fl.iter );
-    rv = rv && tsch_iter_write_end( &fl.iter );
+    tsch_iter_t parent_end = fl_ini.iter;
+    rv = rv && tsch_iter_write_end( &fl.iter, &parent_end );
 
     // verify if the scope is collection and repeated tag is inserted into message
     if( rv && (fl_ini.row.ntype == TSCH_COLLECTION) )
     {
-        tsch_iter_t a = fl_ini.iter;
+        tsch_iter_t a = scope_item;
         a.next = a.idx;
         a.val = a.idx;
         a.lc = 0;
