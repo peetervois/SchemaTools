@@ -82,16 +82,6 @@ class Iterator
     }
 
     /**
-     * Return true if the character is EOF (End of File)
-     *
-     * @return boolean
-     */
-    function is_eof()
-    {
-        return ($this->p_lc == 3) && ($this->p_tag != 0);
-    }
-
-    /**
      * Return true if the characer is EOS (End of Scope) or EOF (End of File)
      *
      * @return boolean
@@ -180,7 +170,7 @@ class Iterator
         if ($this->p_ebuf <= 0)
             throw new \Exception("No buffer attached");
         $ti = $this->clone();
-        while ((! $ti->is_eof()) && ($ti->is_ok())) {
+        while ((! $ti->is_end()) && ($ti->is_ok())) {
             $ti->exit_scope();
         }
         if ($ti->is_ok()) {
@@ -279,7 +269,7 @@ class Iterator
      */
     function next()
     {
-        if (! $this->is_ok() || $this->is_end() || $this->is_eof()) { return false; }
+        if (! $this->is_ok() || $this->is_end()) { return false; }
         $pos = $this->p_next;
         $depth = ($this->is_scope()) ? 1 : 0;
         while ($depth > 0) {
@@ -303,7 +293,7 @@ class Iterator
             }
             $pos = $scan->p_next;
         }
-        if ($pos >= $this->p_ebuf) { return false; }
+        if ($pos >= $this->p_ebuf) { $this->p_ebuf = -1; return false; }
         $this->p_idx = $pos;
         $this->p_next = $pos;
         $this->p_val = $pos;
@@ -375,9 +365,6 @@ class Iterator
         }
         if (! $this->is_ok()) {
             $rv = false;
-        } else if ($this->is_eof()) {
-            // stay at eof
-            $rv = true;
         } else if ($this->p_scope == 0) {
             // A root iterator may finish at the message TE.
             $rv = true;
@@ -439,9 +426,9 @@ class Iterator
         $k = $tag;
         $k <<= 2;
         $k += 3;
-        $is_eof = $this->is_eof() || $this->is_end();
+        $at_end = $this->is_end();
 
-        if ($is_eof) {
+        if ($at_end) {
             // prepare for adding to the end of the file, clean the iter
             $this->p_next = $this->p_idx;
             $this->p_val = $this->p_idx;
@@ -451,7 +438,7 @@ class Iterator
 
         if (! $this->encode_vluint($k) || ($this->p_next >= $this->p_ebuf)) {
             $this->p_next = $this->p_idx;
-            if ($is_eof && ($this->p_next < $this->p_ebuf))
+            if ($at_end && ($this->p_next < $this->p_ebuf))
                 $this->format();
             return false;
         }
@@ -489,9 +476,9 @@ class Iterator
         // TE is the single zero byte in simple-TLV.  The old PHP codec
         // emitted the obsolete LC=3/tag=0 form (0x03).
         $k = 0;
-        $is_eof = $this->is_eof() || $this->is_end();
+        $at_end = $this->is_end();
 
-        if ($is_eof) {
+        if ($at_end) {
             // prepare for adding to the end of the file, clean the iter
             $this->p_next = $this->p_idx;
             $this->p_val = $this->p_idx;
@@ -501,11 +488,11 @@ class Iterator
 
         if (! $this->encode_vluint($k) || ($this->p_next >= $this->p_ebuf)) {
             $this->p_next = $this->p_idx;
-            if ($is_eof && ($this->p_next < $this->p_ebuf))
+            if ($at_end && ($this->p_next < $this->p_ebuf))
                 $this->format();
             return false;
         }
-        if ($is_eof && ($this->p_next < $this->p_ebuf))
+        if ($at_end && ($this->p_next < $this->p_ebuf))
             $this->format();
         $this->p_val = - 1;
         $this->p_lc = 0;
@@ -692,13 +679,13 @@ class Iterator
             return $this->write_bool($tag, $value);
         }
         if ($this->is_complete() && $this->p_writable) { $this->next(); }
-        $is_eof = $this->is_eof() || $this->is_end();
+        $at_end = $this->is_end();
         $cpy = $this->clone();
-        $finalize = function (int $rv) use ($is_eof, $cpy) {
+        $finalize = function (int $rv) use ($at_end, $cpy) {
             if (! $rv) {
                 $this->copy_from($cpy);
             }
-            if ($is_eof && ($this->p_next < $this->p_ebuf)) {
+            if ($rv && $at_end && ($this->p_next < $this->p_ebuf)) {
                 $this->format();
             }
             return $rv;
@@ -732,7 +719,7 @@ class Iterator
             return $str;
         };
 
-        if ($is_eof) {
+        if ($at_end) {
             // prepare for adding to the end of the file, clean the iter
             $this->p_next = $this->p_idx;
             $this->p_val = $this->p_idx;
@@ -759,6 +746,9 @@ class Iterator
                 $tag += (($format == "UINT") || ($format == "SINT")) ? 1 : 2;
             }
             $this->p_lc = $tag & 3;
+            $headerLength = $this->vluint_len($tag);
+            if (($tag & 3) == 2) { $headerLength += $this->vluint_len($len); }
+            if (($headerLength + $len) >= ($this->p_ebuf - $this->p_next)) { return $finalize(0); }
             // write the tag
             if (! $this->encode_vluint($tag))
                 return $finalize(0);
@@ -899,7 +889,7 @@ class Iterator
         $last_scope = $clone->p_tag;
         
         $clone->next();
-        while( !$clone->is_eof() ){
+        while( !$clone->is_end() ){
             if($clone->p_tag){
                 
                 if($clone->is_scope() ){    

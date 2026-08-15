@@ -198,7 +198,7 @@ class Flaterator
         $this->reset();
         if (! is_null($this->p_iter)) {
             $this->p_iter->exit_scope();
-            if ((! $this->p_iter->is_eof()) && (! $this->p_iter->is_end())) {
+            if (! $this->p_iter->is_end()) {
                 $this->reset();
                 throw new \Exception("Advancing to EOF failed.");
             }
@@ -497,7 +497,7 @@ class Flaterator
         
         
         $clone->next();
-        while( !$clone->is_eof() )
+        while( !$clone->is_end() )
         {
             echo $clone->tag() . " " . $clone->vlen() . "\n";
             if($clone->is_end()){
