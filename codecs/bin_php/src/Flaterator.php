@@ -111,7 +111,11 @@ class Flaterator
         }
         // from this on, the id is either simple string or number
 
-        if (($this->p_idx > 0) && ($this->p_schema[$this->p_idx]["sub"] > 0) && ($this->p_scope != $this->p_idx)) {
+        if (($this->p_idx > 0) && $this->is_tag($id) && ((is_null($this->p_iter)) || ((! $this->p_iter->is_end()) && ($this->p_iter->tag() == $this->p_schema[$this->p_idx]["item"])))) {
+            return $this;
+        }
+
+        if (($this->p_idx > 0) && ($this->p_schema[$this->p_idx]["sub"] > 0) && (($this->p_scope != $this->p_idx) || ((! is_null($this->p_iter)) && $this->p_iter->is_scope()))) {
             // the iterator has been stopping on the scope
             // in this case we advance the scope pointer
             $this->p_scope = $this->p_idx;
@@ -137,7 +141,7 @@ class Flaterator
         while ($this->p_idx > 0) {
             if ($comp($id)) {
                 // the item was found from schema, find it from the binary too
-                if ((is_null($this->p_iter)) || $this->p_iter->go_to_tag($this->p_schema[$this->p_idx]["item"])) {
+                if ((is_null($this->p_iter)) || ((! $this->p_iter->is_end()) && ($this->p_iter->tag() == $this->p_schema[$this->p_idx]["item"])) || $this->p_iter->go_to_tag($this->p_schema[$this->p_idx]["item"])) {
                     break;
                 }
                 $this->p_idx = 0;
@@ -194,7 +198,7 @@ class Flaterator
         $this->reset();
         if (! is_null($this->p_iter)) {
             $this->p_iter->exit_scope();
-            if (! $this->p_iter->is_eof()) {
+            if ((! $this->p_iter->is_eof()) && (! $this->p_iter->is_end())) {
                 $this->reset();
                 throw new \Exception("Advancing to EOF failed.");
             }
@@ -328,27 +332,13 @@ class Flaterator
         $rv = true;
         $fl = $this->clone();
 
-        // first try to understand if we are overwriting or adding
-        $over = ! $fl->p_iter->is_eof();  
-
-        if (($over) && (! is_null($id))) {
-            // index has been provided, try to go to the position
-            $fl->go_to($id);
-        }
-        // check if we have a valid index in flat tree
-        $over = $over && ($fl->p_idx > 0);
-        // we do not support overwriting of entire structures
-        $over = $over && ($fl->get()["sub"] == 0);
-        // and if value is array then it is request towrite structure
-        $over = $over && (! is_array($value));
-
-        if ((! $over) && is_string($id)) {
+        if (is_string($id)) {
             // check if the string is relational
             // like name1.name2.name3
             $id = explode(".", $id); // even if only one element is added    
         }
 
-        if ((! $over) && is_array($id)) {
+        if (is_array($id)) {
             // the argument is relational array
             // like [ "name1", "name2", "name3" ]
             for ($i = count($id) - 1; $i >= 0; $i --) {
@@ -358,13 +348,8 @@ class Flaterator
             }
         }
 
-        if ($over) {
-            // The situation is overwriting situation
-            // write value in place with type verifications
-            $rv = $rv && $fl->p_iter->write( $fl->get()["item"], $value, $fl->get()["type"] );
-            // done
-        } else if (! $over) {
-            // Only successful option is to add to the end of message
+        {
+            // Only successful option is to append to the message.
             // The value is turned into array in any case
             $fl->go_eof();
             // produce only flat tree iterator
@@ -384,9 +369,7 @@ class Flaterator
                     if ($mit->get()["type"] != "BOOL") {
                         throw new \Exception(" the key {$a} is not BOOL in schema");
                     }
-                    $rv = $rv && ! $fl->p_iter->next();
                     $rv = $rv && $fl->p_iter->write($mit->get()["item"], Null, "BOOL");
-                    $rv = $rv && ! $fl->p_iter->next();
                     // done
                 } else if (is_array($a)) {   
                     if (! (array_values($a)!==$a)) {
@@ -416,23 +399,15 @@ class Flaterator
                                     throw nex\Exception("{$k[$i]} is not a scope in schema");
                                 }
                                 // it is also a scope
-                                $rv = $rv && ! $fl->p_iter->next();
                                 $rv = $rv && $fl->p_iter->write_scope($mit->get()["item"]);
-                                $rv = $rv && $fl->p_iter->enter_scope();
-                                $rv = $rv && ! $fl->p_iter->next();
                                 $rv = $rv && $primitives($a[$k[$i]], $fl, $mit);
-                                $rv = $rv && ! $fl->p_iter->next();
                                 $rv = $rv && $fl->p_iter->write_end();
-                                $rv = $rv && $fl->p_iter->exit_scope();
-                                $rv = $rv && ! $fl->p_iter->next();
                             } else {
                                 // the item is not a scope
                                 if ($mit->get()["sub"] > 0) {
                                     throw nex\Exception("{$k[$i]} is not a primitive in schema");
                                 }
-                                $rv = $rv && ! $fl->p_iter->next();
                                 $rv = $rv && $fl->p_iter->write($mit->get()["item"], $a[$k[$i]], $mit->get()["type"]);
-                                $rv = $rv && ! $fl->p_iter->next();
                             }
                         }
                         // done

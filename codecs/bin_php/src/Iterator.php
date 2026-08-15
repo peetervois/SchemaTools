@@ -49,7 +49,7 @@ class Iterator
         if (is_int($message) && ($message > 0)) {
             // start of empty buffer with length
             $msg = str_repeat(chr(0), $message);
-            $msg[0] = chr(7);
+            $msg[0] = chr(0);
             $this->p_msg = &$msg;
         } else if (is_string($message)) {
             // it is preallocated memory
@@ -76,6 +76,7 @@ class Iterator
         $this->p_vlen = 0;
         $this->p_scope = 0;
         $this->p_lc = 0;
+        $this->p_writable = true;
 
         return $this;
     }
@@ -87,10 +88,7 @@ class Iterator
      */
     function is_eof()
     {
-        if (($this->p_lc == 3) && ($this->p_tag != 0)) {
-            return true;
-        }
-        return false;
+        return ($this->p_lc == 3) && ($this->p_tag != 0);
     }
 
     /**
@@ -100,10 +98,7 @@ class Iterator
      */
     function is_end()
     {
-        if ($this->p_lc == 3) {
-            return true;
-        }
-        return false;
+        return ($this->p_tag == 0) && ($this->p_lc == 0) && ($this->p_val == -1);
     }
 
     /**
@@ -111,7 +106,7 @@ class Iterator
      */
     function format()
     {
-        $this->p_msg[$this->p_next] = chr(7);
+        $this->p_msg[$this->p_next] = chr(0);
     }
 
     /**
@@ -165,27 +160,13 @@ class Iterator
     }
 
     /**
-     * Return size of the stuffing when the iter is stuffing, otherwise 0
-     *
-     * @return number
-     */
-    function is_stuffing()
-    {
-        if (! $this->is_ok())
-            throw new \Exception("The iterator is not ok");
-        if ($this->p_tag != 0)
-            return 0;
-        return $this->p_next - $this->p_idx;
-    }
-
-    /**
      * Return if the iterator is at start of scope
      *
      * @return boolean
      */
     function is_scope()
     {
-        return (($this->p_lc & 3) == 1);
+        return ($this->p_lc == 3) && ($this->p_tag >= 0);
     }
 
     /**
@@ -286,7 +267,7 @@ class Iterator
      * Decodes from binary buffer next TLV item
      * and stores info inside iter element.
      *
-     * It does not skip over stuffing.
+     * It skips nested collections and stops at TE.
      *
      * It stays onto the current scope and jumps over the subscope. Also it stays
      * into end of scope or end of file tag.
@@ -298,91 +279,53 @@ class Iterator
      */
     function next()
     {
-        $tag = 0;
-        $len = 0;
-        $sco = $this->p_scope; // store the scope, since we have to skip it over
-        $rv = true;
-
-        if (! $this->is_ok()) {
-            throw new \Exception("Iterator is not ok");
+        if (! $this->is_ok() || $this->is_end() || $this->is_eof()) { return false; }
+        $pos = $this->p_next;
+        $depth = ($this->is_scope()) ? 1 : 0;
+        while ($depth > 0) {
+            $scan = $this->clone();
+            $scan->p_idx = $pos;
+            $scan->p_next = $pos;
+            $scan->p_val = $pos;
+            $raw = $scan->decode_vluint();
+            if (($raw < 0) || ($raw == 0)) {
+                if ($raw == 0) { $depth--; $pos = $scan->p_next; continue; }
+                $this->p_ebuf = -1; return false;
+            }
+            $lc = $raw & 3;
+            if ($lc == 3) { $depth++; }
+            else if ($lc == 1) {
+                do { if ($scan->p_next >= $scan->p_ebuf) { $this->p_ebuf = -1; return false; } } while ((ord($scan->p_msg[$scan->p_next++]) & 0x80) != 0);
+            } else if ($lc == 2) {
+                $len = $scan->decode_vluint();
+                if (($len < 0) || ($len > $scan->p_ebuf - $scan->p_next)) { $this->p_ebuf = -1; return false; }
+                $scan->p_next += $len;
+            }
+            $pos = $scan->p_next;
         }
-
-        do {
-            //
-            // This loop is used to recurse over all subscopes,
-            // while $sco < $this->p_scope
-            //
-            if (! $this->is_ok()) {
-                // iterator became invalid
-                $rv = false;
-                continue; // the while cycle handles the exit
-            }
-            if ($this->is_end()) {
-                if ($sco == $this->p_scope) {
-                    // echo "we do not step over end\n";
-                    // this also handles situation where ->p_scope == 0.
-                    $rv = false;
-                    continue; // the while cycle handles the exit
-                } else if ($this->is_eof()) {
-                    // echo "we do not step over end of file\n";
-                    $rv = false;
-                    continue; // the while cycle handles the exit
-                } else {
-                    // we exit from any subscopes
-                    $this->p_scope -= 1;
-                }
-            }
-            if ($this->is_scope()) {
-                // we skip over the scope
-                $this->p_scope += 1;
-            }
-            // advance the iterator
-            $this->p_idx = $this->p_next;
+        if ($pos >= $this->p_ebuf) { return false; }
+        $this->p_idx = $pos;
+        $this->p_next = $pos;
+        $this->p_val = $pos;
+        $raw = $this->decode_vluint();
+        if ($raw < 0) { $this->p_ebuf = -1; return false; }
+        if ($raw == 0) { $this->p_tag = 0; $this->p_lc = 0; $this->p_val = -1; $this->p_vlen = 0; $this->p_writable = true; return false; }
+        $this->p_lc = $raw & 3;
+        $this->p_tag = $raw >> 2;
+        $this->p_vlen = 0;
+        if ($this->p_lc == 1) {
             $this->p_val = $this->p_next;
-
-            // decode tag
-            $tag = $this->decode_vluint();
-            if (! $this->is_ok())
-                return false; // the iterator became invalid
-            $this->p_lc = $tag & 3;
-            $this->p_tag = $tag >> 2;
-
-            if ($this->is_end()) {
-                // end of scope
-                // we stay at the END marker
-                // when tag part of the END is not 0, then it is also end of file
-                $this->p_vlen = 0;
-                $this->p_tag = $this->p_tag != 0 ? 1 : 0;
-                $rv = ($sco < $this->p_scope);
-                continue; // the while cycle handles the exit
-            }
-
-            // decode length
-            $len = 0;
-            if ($this->p_lc == 2) {
-                $len = $this->decode_vluint();
-                if (! $this->is_ok())
-                    return false; // the iterator became invalid
-            }
+            do { if ($this->p_next >= $this->p_ebuf) { $this->p_ebuf = -1; return false; } } while ((ord($this->p_msg[$this->p_next++]) & 0x80) != 0);
+            $this->p_vlen = $this->p_next - $this->p_val;
+        } else if ($this->p_lc == 2) {
+            $len = $this->decode_vluint();
+            if (($len < 0) || ($len > $this->p_ebuf - $this->p_next)) { $this->p_ebuf = -1; return false; }
             $this->p_vlen = $len;
-
-            // verify length, end of buffer e.t.c
-            if ($len > 0) {
-                if ((($this->p_next + $len) <= $this->p_next) || (($this->p_next + $len) > $this->p_ebuf)) {
-                    // the buffer overflow is happening
-                    $this->p_val = - 1;
-                    $this->p_ebuf = - 1;
-                    return false; // the iterator became invalid
-                }
-                $this->p_val = $this->p_next;
-                $this->p_next += $len; // idx may now equal to exbuf
-            } else {
-                // there value is NULL
-                $this->p_val = - 1;
-            }
-        } while ($rv && ($sco < $this->p_scope));
-
-        return $rv;
+            $this->p_val = $this->p_next;
+            $this->p_next += $len;
+        } else { $this->p_val = -1; }
+        $this->p_writable = false;
+        return true;
     }
 
     /**
@@ -436,9 +379,8 @@ class Iterator
             // stay at eof
             $rv = true;
         } else if ($this->p_scope == 0) {
-            // eos at scope 0 is disabled
-            $rv = false;
-            $this->p_ebuf = - 1;
+            // A root iterator may finish at the message TE.
+            $rv = true;
         } else if ($this->is_end()) {
             // advance the iterator
             $this->p_idx = $this->p_next;
@@ -450,28 +392,6 @@ class Iterator
             $rv = false;
         }
         return $rv;
-    }
-
-    /**
-     * Advance the iterator to the next stuffing in the scope or next element
-     * after end of scope or to the EOF
-     *
-     * @return boolean
-     */
-    function go_to_stuffing()
-    {
-        while ($this->next()) {
-            if ($this->is_stuffing()) {
-                // stuffing has been found
-                return true;
-            }
-        }
-
-        if (! $this->is_ok())
-            return false;
-        else if ($this->is_eof())
-            return true; // EOF
-        return false; // EOS
     }
 
     /**
@@ -493,86 +413,6 @@ class Iterator
     }
 
     /**
-     * Turn the element pointed by iterator into stuffing.
-     * If the iterator is incomplete, then it creates new stuffing.
-     *
-     * @param int $len
-     * @return boolean
-     */
-    function write_stuffing(int $len)
-    {
-        // FIXME: check if the usage of this method matches what it does, like what happens with idx
-        if (! $this->is_ok())
-            throw new \Exception("The iterator is not ok");
-        $totlen = $this->p_next - $this->p_idx;
-        $cpy = $this->clone(); // copy the original iterator
-        $is_eof = $this->is_eof();
-        if (! $this->is_complete()) {
-            // the iterator is incomplete
-            $totlen = $len;
-        }
-        $finalize = function (bool $rv) use ($is_eof, $cpy) {
-            $this->p_tag = 0;
-            if (! $rv)
-                $this->copy_from($cpy);
-            if ($is_eof && ($this->p_next < $this->p_ebuf))
-                $this->format();
-            return $rv;
-        };
-        if ($totlen < 1)
-            return $finalize(false);
-        if ((($this->p_idx + $totlen) <= $this->p_idx) || (($this->p_idx + $totlen) > $this->p_ebuf))
-            return $finalize(false);
-        $this->p_next = $this->p_idx;
-        $this->p_val = $this->p_next;
-        $tlv = 0;
-        if ($totlen == 1) {
-            if (! $this->encode_vluint($tlv))
-                return $finalize(false);
-            $this->p_val = - 1;
-            $this->p_vlen = 0;
-        } else {
-            $tlv = 2;
-            if (! $this->encode_vluint($tlv))
-                return $finalize(false);
-            $tlv = $totlen - $this->p_next + $this->p_idx;
-            $xv = $tlv;
-            $lv = $this->vluint_len($xv);
-            ;
-            // find the amount of exact data
-            do {
-                $xv = $tlv - $lv;
-                $lv = $this->vluint_len($xv);
-            } while (($xv + $lv) != $tlv);
-            if (! $this->encode_vluint($xv))
-                return $finalize(false);
-            $this->p_val = $this->p_next;
-            $this->p_vlen = $xv;
-            for ($i = 0; $i < $xv; $i ++)
-                $this->p_msg[$this->p_val + $i] = chr(0);
-        }
-        $this->p_next = $this->p_idx + $totlen;
-        return $finalize(true);
-    }
-
-    /**
-     * Erase the current item, turn fully into stuffing
-     *
-     * @throws \Exception
-     * @return unknown
-     */
-    function erase()
-    {
-        if (! $this->is_ok())
-            throw new \Exception("The iterator is not ok");
-        if (! $this->is_complete())
-            throw new \Exception("only complete iterator can erase element");
-        if ($this->is_end())
-            throw new \Exception("EOF or EOS can not be erased");
-        return $this->write_stuffing($this->p_next - $this->p_idx);
-    }
-
-    /**
      * Open new scope on the binary stream.
      * Scopes are COLLECTION or VARIADIC
      *
@@ -585,14 +425,21 @@ class Iterator
     {
         if (! $this->is_ok())
             throw new \Exception("The iterator is not ok");
-        if ($this->is_complete())
+        if ($this->is_complete() && $this->p_writable && ! $this->is_end()) {
+            // Writing is append-only; the next TE is at the current end.
+            $this->p_idx = $this->p_next;
+            $this->p_val = $this->p_next;
+            $this->p_tag = 0;
+            $this->p_lc = 0;
+        }
+        if ($this->is_complete() && ! $this->is_end())
             throw new \Exception("scope can only be appended");
         if ($this->p_scope == - 1)
             throw new \Exception("no more scopes can be added");
         $k = $tag;
         $k <<= 2;
-        $k += 1;
-        $is_eof = $this->is_eof();
+        $k += 3;
+        $is_eof = $this->is_eof() || $this->is_end();
 
         if ($is_eof) {
             // prepare for adding to the end of the file, clean the iter
@@ -608,12 +455,15 @@ class Iterator
                 $this->format();
             return false;
         }
-        if ($is_eof && ($this->p_next < $this->p_ebuf))
-            $this->format();
-        $this->p_val = - 1;
-        $this->p_lc = 1;
+        // The child iterator starts immediately after TC.  Keep the current
+        // scope writable; the zero TE marker is supplied when the scope is
+        // closed rather than reserving it before the first child.
+        $this->p_idx = $this->p_next;
+        $this->p_val = $this->p_next;
+        $this->p_lc = 3;
         $this->p_scope += 1;
         $this->p_tag = $tag;
+        $this->p_writable = true;
         return true;
     }
 
@@ -626,12 +476,20 @@ class Iterator
     {
         if (! $this->is_ok())
             throw new \Exception("The iterator is not ok");
-        if ($this->is_complete())
+        if ($this->is_complete() && $this->p_writable && ! $this->is_end()) {
+            $this->p_idx = $this->p_next;
+            $this->p_val = $this->p_next;
+            $this->p_tag = 0;
+            $this->p_lc = 0;
+        }
+        if ($this->is_complete() && ! $this->is_end())
             throw new \Exception("End of scope can only be appended");
         if ($this->p_scope <= 0)
             throw new \Exception("Can not close root scope");
-        $k = 3;
-        $is_eof = $this->is_eof();
+        // TE is the single zero byte in simple-TLV.  The old PHP codec
+        // emitted the obsolete LC=3/tag=0 form (0x03).
+        $k = 0;
+        $is_eof = $this->is_eof() || $this->is_end();
 
         if ($is_eof) {
             // prepare for adding to the end of the file, clean the iter
@@ -650,9 +508,10 @@ class Iterator
         if ($is_eof && ($this->p_next < $this->p_ebuf))
             $this->format();
         $this->p_val = - 1;
-        $this->p_lc = 3;
+        $this->p_lc = 0;
         $this->p_scope -= 1;
         $this->p_tag = 0;
+        $this->p_val = -1;
         return true;
     }
 
@@ -669,10 +528,6 @@ class Iterator
             throw new \Exception("The iterator is not ok");
         if (! $this->is_complete())
             return false;
-        if ($this->is_stuffing()) {
-            $value = false;
-            return true;
-        }
         if ($this->p_vlen == 0) {
             $value = true;
             return true;
@@ -699,101 +554,45 @@ class Iterator
      */
     function write_bool(int $tag, $value = NULL)
     {
-        if (! $this->is_ok())
-            throw new \Exception("The iterator is not ok");
-        $val = 0;
-        if (is_null($value)) {
-            $val = 1;
-        } else {
-            if (! is_bool($value))
-                throw new \Exception("Argument must be of type NULL or bool.");
-            $val = $value ? 1 : 0;
-        }
-        $is_eof = $this->is_eof();
-        $cpy = $this->clone();
-        $finalize = function (bool $rv) use ($is_eof, $cpy) {
-            if (! $rv)
-                $this->copy_from($cpy);
-            if ($is_eof && ($this->p_next < $this->p_ebuf))
-                $this->format();
-            return $rv;
-        };
+        if (is_null($value)) { return $this->write($tag, NULL, "NULL") > 0; }
+        if (! is_bool($value)) { throw new \Exception("Argument must be of type NULL or bool."); }
+        return $this->write($tag, $value ? 1 : 0, "UINT") > 0;
+    }
 
-        if ($is_eof) {
-            // prepare for adding to the end of the file, clean the iter
-            $this->p_next = $this->p_idx;
-            $this->p_val = $this->p_idx;
-            $this->p_lc = 0;
-            $this->p_tag = 0;
+    /** Decode the compact simple-TLV integer payload without changing state. */
+    private function decoded_uint()
+    {
+        if (($this->p_lc != 1) || ($this->p_val < 0)) { return NULL; }
+        $value = 0;
+        $shift = 0;
+        for ($i = 0; $i < $this->p_vlen; $i++) {
+            $byte = ord($this->p_msg[$this->p_val + $i]);
+            if (($shift >= 64) || (($shift == 63) && (($byte & 0x7e) != 0))) { return NULL; }
+            $value |= (($byte & 0x7f) << $shift);
+            $shift += 7;
         }
+        return $value;
+    }
 
-        if (! $this->is_complete()) {
-            // Note if you want to append it in non space saving way, then
-            // before calling this method, do tsch_write( iter, &tag, &value, 1 )
-            if (is_null($value)) {
-                // Append the element in a space saving way.
-                $tlv = $tag << 2;
-                if (! $this->encode_vluint($tlv))
-                    return finalize(false);
-                $this->p_val = - 1;
-            } else {
-                // Write the item as uint8_t
-                if (! $this->write($tag, $val, "UINT-8"))
-                    return $finalize(false);
-            }
-            $this->p_tag = $tag;
-            return $finalize(true);
-        } else {
-            // the iterator already has been read, we are overwriting
-            if ($this->p_tag != $tag)
-                return finalize(false); // the tag must be the same here
-            $totlen = $this->p_next - $this->p_idx;
-            $tm = $this->clone();
-            $tm->p_next = $tm->p_idx;
-            $tm->p_val = $tm->p_next;
-            $tm->p_ebuf = $this->p_next;
-            $bytes = $this->vluint_len($tag << 2);
-            if ($totlen < $bytes) {
-                return $finalize(false); // can not encode, not enough space in it
-            } else if ($totlen <= ($bytes + 1)) {
-                // only true value can be encoded
-                if ($val == true) {
-                    $tlv = $tag << 2;
-                    if (! $tm->encode_vluint($tlv))
-                        return $finalize(false);
-                    // append the single byte, length 0
-                    if ($totlen > $bytes) {
-                        $tm->p_msg[$tm->p_next] = chr(0);
-                        $tm->p_next ++;
-                    }
-                    $this->p_tag = $tag;
-                } else // val == false
-                {
-                    if (! $tm->write_stuffing($totlen))
-                        return $finalize(false);
-                    $this->p_tag = 0;
-                }
-                return $finalize(true);
-            } else {
-                // full TLV has to be written
-                $tlv = $tag << 2;
-                $tlv += 2; // encode the len too
-                if (! $tm->encode_vluint($tlv))
-                    return $finalize(false);
-                $tlv = $totlen - $bytes - 1; // now: tlv is length
-                if (! $tm->encode_vluint($tlv))
-                    return $finalize(false);
-                while ($tm->p_next < $tm->p_ebuf) {
-                    $tm->p_msg[$tm->p_next] = chr($val);
-                    $tm->p_next ++;
-                    $val = 0;
-                }
-                $this->p_tag = $tag;
-                return $finalize(true);
-            }
+    /** Decode the signed two's-complement base-128 simple-TLV payload. */
+    private function decoded_sint()
+    {
+        if (($this->p_lc != 1) || ($this->p_val < 0) || ($this->p_vlen == 0)) { return NULL; }
+        $value = 0;
+        $shift = 0;
+        $byte = 0;
+        for ($i = 0; $i < $this->p_vlen; $i++) {
+            $byte = ord($this->p_msg[$this->p_val + $i]);
+            if ($shift > 63) { return NULL; }
+            $payload = $byte & 0x7f;
+            if ($shift == 63) {
+                if (($payload != 0) && ($payload != 0x7f)) { return NULL; }
+                $value |= (($payload & 1) << 63);
+            } else { $value |= ($payload << $shift); }
+            $shift += 7;
         }
-
-        // return $finalize( true );
+        if (($shift < 64) && (($byte & 0x40) != 0)) { $value |= (-1 << $shift); }
+        return $value;
     }
 
     /**
@@ -801,9 +600,7 @@ class Iterator
      *
      * format codes:
      * BOOL
-     * SINT-8 SINT-16 SINT-32 SINT-64 SINT
-     * UINT-8 UINT-16 UINT-32 UINT-64 UINT
-     * FLOAT-32 FLOAT-64 FLOAT
+     * SINT UINT FLOAT
      * UTF8 BLOB
      *
      * @param any $value
@@ -817,126 +614,26 @@ class Iterator
         if (! $this->is_ok())
             throw new \Exception("The iterator is not ok");
         switch ($format) {
-            // FIXME: in general we shall have machine dependent checkings
+            // PHP's pack/unpack formats are selected explicitly below.
             case "BOOL":
                 {
                     return $this->read_bool($value) ? 1 : 0;
                     break;
                 }
-            case "UINT-8":
-                {
-                    if ($this->p_vlen != 1)
-                        return 0;
-                    $res = unpack("C", $this->p_msg, $this->p_val);
-                    if ($res == false)
-                        return 0;
-                    $value = $res[1];
-                    break;
-                }
-            case "SINT-8":
-                {
-                    if ($this->p_vlen != 1)
-                        return 0;
-                    $res = unpack("c", $this->p_msg, $this->p_val);
-                    if ($res == false)
-                        return 0;
-                    $value = $res[1];
-                    break;
-                }
-            case "UINT-16":
-                {
-                    if ($this->p_vlen != 2)
-                        return 0;
-                    $res = unpack("v", $this->p_msg, $this->p_val);
-                    if ($res == false)
-                        return 0;
-                    $value = $res[1];
-                    break;
-                }
-            case "SINT-16":
-                {
-                    if ($this->p_vlen != 2)
-                        return 0;
-                    $res = unpack("v", $this->p_msg, $this->p_val);
-                    if ($res == false)
-                        return 0;
-                    $value = $res[1];
-                    if ($value >= (1 << 15))
-                        $value -= (1 << 16);
-                    break;
-                }
-            case "UINT-32":
-                {
-                    if ($this->p_vlen != 4)
-                        return 0;
-                    $res = unpack("V", $this->p_msg, $this->p_val);
-                    if ($res == false)
-                        return 0;
-                    $value = $res[1];
-                    break;
-                }
-            case "SINT-32":
-                {
-                    if ($this->p_vlen != 4)
-                        return 0;
-                    $res = unpack("V", $this->p_msg, $this->p_val);
-                    if ($res == false)
-                        return 0;
-                    $value = $res[1];
-                    if ($value >= (1 << 31))
-                        $value -= (1 << 32);
-                    break;
-                }
-            case "UINT-64":
-                {
-                    if ($this->p_vlen != 8)
-                        return 0;
-                    $res = unpack("P", $this->p_msg, $this->p_val);
-                    if ($res == false)
-                        return 0;
-                    $value = $res[1];
-                    break;
-                }
-            case "SINT-64":
-                {
-                    if ($this->p_vlen != 8)
-                        return 0;
-                    $res = unpack("P", $this->p_msg, $this->p_val);
-                    if ($res == false)
-                        return 0;
-                    $value = $res[1];
-                    if ($value >= (1 << 63))
-                        $value -= (1 << 64); // FIXME: it may have overflow of (1<<64)
-                    break;
-                }
-            case "FLOAT-32":
-                {
-                    if ($this->p_vlen != 4)
-                        return 0;
-                    $res = unpack("g", $this->p_msg, $this->p_val);
-                    if ($res == false)
-                        return 0;
-                    $value = $res[1];
-                    break;
-                }
-            case "FLOAT-64":
-                {
-                    if ($this->p_vlen != 8)
-                        return 0;
-                    $res = unpack("e", $this->p_msg, $this->p_val);
-                    if ($res == false)
-                        return 0;
-                    $value = $res[1];
-                    break;
-                }
-            case "SINT":
             case "UINT":
+                $decoded = $this->decoded_uint();
+                if (is_null($decoded)) { return 0; }
+                $value = $decoded;
+                return $this->p_vlen;
+            case "SINT":
+                $decoded = $this->decoded_sint();
+                if (is_null($decoded)) { return 0; }
+                $value = $decoded;
+                return $this->p_vlen;
             case "FLOAT":
-                {
-                    if ($this->p_vlen <= 0)
-                        return 0;
-                    return $this->read($value, $format . "-" . $this->p_vlen);
-                }
+                if (($this->p_lc != 2) || (($this->p_vlen != 4) && ($this->p_vlen != 8))) { return 0; }
+                $value = ($this->p_vlen == 4) ? unpack("g", $this->p_msg, $this->p_val)[1] : unpack("e", $this->p_msg, $this->p_val)[1];
+                return $this->p_vlen;
             case "UTF8":
                 {
                     if ($this->p_vlen <= 0)
@@ -969,19 +666,15 @@ class Iterator
      * When the iter already
      * contains an element, it does verify it the tags match and the lengths match.
      * When value is NULL, and format is ZERO a null item will be written.
-     * When value is NULL and type is numeric (e.g. SINT-8) then entire value field
-     * is replaced with 0x00.
+     * Numeric values use the generic PHP integer or float representation.
      * When value is integer and format is BLOB or UTF8, then integer length of
      * the zeroed blob is written.
      *
      * format codes:
      * BOOL
-     * SINT-8 SINT-16 SINT-32 SINT-64
-     * UINT-8 UINT-16 UINT-32 UINT-64
-     * FLOAT-32 FLOAT-64
+     * SINT UINT FLOAT
      * UTF8 BLOB
-     * ZERO - turning the existing value field to \x00-s
-     * NULL - nullification/stuffing (removing) the length-value filed.
+     * NULL - append a tag-only field.
      *
      * @param int $tag
      *            - the tag of the data item
@@ -998,7 +691,8 @@ class Iterator
         if ($format == "BOOL") {
             return $this->write_bool($tag, $value);
         }
-        $is_eof = $this->is_eof();
+        if ($this->is_complete() && $this->p_writable) { $this->next(); }
+        $is_eof = $this->is_eof() || $this->is_end();
         $cpy = $this->clone();
         $finalize = function (int $rv) use ($is_eof, $cpy) {
             if (! $rv) {
@@ -1012,45 +706,17 @@ class Iterator
         $write_val = function ($value, string $format) {
             $str = '';
             switch ($format) {
-                case "SINT-8":
-                case "UINT-8":
-                    if (is_null($value))
-                        $str = str_repeat(chr(0), 1);
-                    else
-                        $str = pack("C", $value);
+                case "UINT":
+                    if (! is_int($value) || ($value < 0)) { return $str; }
+                    do { $byte = $value & 0x7f; $value = intdiv($value, 128); if ($value > 0) { $byte |= 0x80; } $str .= chr($byte); } while ($value > 0);
                     break;
-                case "SINT-16":
-                case "UINT-16":
-                    if (is_null($value))
-                        $str = str_repeat(chr(0), 2);
-                    else
-                        $str = pack("v", $value);
+                case "SINT":
+                    if (! is_int($value)) { return $str; }
+                    do { $byte = $value & 0x7f; $value = $value >> 7; $more = !(($value == 0 && (($byte & 0x40) == 0)) || ($value == -1 && (($byte & 0x40) != 0))); if ($more) { $byte |= 0x80; } $str .= chr($byte); } while ($more);
                     break;
-                case "SINT-32":
-                case "UINT-32":
-                    if (is_null($value))
-                        $str = str_repeat(chr(0), 4);
-                    else
-                        $str = pack("V", $value);
-                    break;
-                case "SINT-64":
-                case "UINT-64":
-                    if (is_null($value))
-                        $str = str_repeat(chr(0), 8);
-                    else
-                        $str = pack("P", $value);
-                    break;
-                case "FLOAT-32":
-                    if (is_null($value))
-                        $str = str_repeat(chr(0), 4);
-                    else
-                        $str = pack("g", $value);
-                    break;
-                case "FLOAT-64":
-                    if (is_null($value))
-                        $str = str_repeat(chr(0), 8);
-                    else
-                        $str = pack("e", $value);
+                case "FLOAT":
+                    if (! is_float($value) && ! is_int($value)) { return $str; }
+                    $str = pack("e", (float)$value);
                     break;
                 case "UTF8":
                 case "BLOB":
@@ -1074,66 +740,12 @@ class Iterator
             $this->p_tag = 0;
         }
 
-        if ($this->is_complete()) {
-            // we are overwriting the meomry
-            if ($this->p_tag != $tag)
-                return $finalize(0);
-            if (! is_null($value)) {
-                // simple overwrite of the value
-                $str = $write_val($value, $format);
-                $len = strlen($str);
-                if (($format == "UTF8")) {
-                    if (($len < $this->p_vlen)) {
-                        // fill reminder with 0
-                        $str .= str_repeat(chr(0), $this->p_vlen - $len);
-                    } else {
-                        // truncate overflowing part, and remove partial multibyte character at the end.
-                        $str = substr($str, 0, $this->p_vlen);
-                        // FIXME: the following disables haveing multibyte character to be the last even if it is complete.
-                        $v = 0;
-                        for ($i = $this->p_vlen - 1; ($i >= 0) && (ord($str[$i]) > 127) && ($v < (128 + 64)); $i --) {
-                            $v = ord($str[$i]);
-                            $str[$i] = chr(0);
-                        }
-                    }
-                    $len = $this->p_vlen;
-                }
-                if ($this->p_vlen != $len)
-                    return $finalize(0); // the length must match
-                for ($i = 0; $i < $len; $i ++)
-                    $this->p_msg[$this->p_val + $i] = $str[$i];
-                return $len;
-            } else if ($format == "ZERO") {
-                // we are zeroing the value field
-                for ($i = 0; $i < $this->p_vlen; $i ++)
-                    $this->p_msg[$this->p_val + $i] = chr(0);
-                return $this->p_vlen;
-            } else {
-                // we are turning the item to null in place
-                if ($this->p_vlen == 0)
-                    return $finalize(1); // it is already null
-                $tag <<= 2;
-                // start new iterator for overwriting
-                $tm = $this->clone();
-                $tm->p_next = $tm->p_idx;
-                $tm->p_val = $tm->p_next;
-                $tm->p_ebuf = $this->p_next;
-                $tm->p_lc = 0;
-                $tm->p_vlen = 0;
-                if (! $tm->encode_vluint($tag))
-                    return $finalize(0);
-                $this->p_next = $tm->p_next;
-                $this->p_val = - 1;
-                $this->p_vlen = 0;
-                $this->p_lc = 0;
-                // fill the remainder with stuffing
-                $stlen = $tm->p_ebuf - $tm->p_next;
-                $tm->p_idx = $tm->p_next;
-                if (! $tm->write_stuffing($stlen))
-                    return $finalize(0);
-                return $finalize(1);
-            }
-        } else if (! $this->is_clean()) {
+        if ($this->is_complete() && ! $this->is_end()) {
+            // Simple-TLV messages are append-only.  A decoded item is never
+            // rewritten in place; callers construct a separate response.
+            return $finalize(0);
+        }
+        if (! $this->is_clean()) {
             return $finalize(0); // if the iter is not clean we can not write
         } else {
             // we are appending to the stream
@@ -1143,8 +755,9 @@ class Iterator
             if (! is_null($value))
                 $str = $write_val($value, $format);
             $len = strlen($str);
-            if ($len > 0)
-                $tag += 2;
+            if ($len > 0) {
+                $tag += (($format == "UINT") || ($format == "SINT")) ? 1 : 2;
+            }
             $this->p_lc = $tag & 3;
             // write the tag
             if (! $this->encode_vluint($tag))
@@ -1153,11 +766,16 @@ class Iterator
                 // null value was requested
                 $this->p_val = - 1;
                 $this->p_vlen = 0;
+                $this->p_writable = true;
                 return $finalize(1);
             }
-            // write the len
-            if (! $this->encode_vluint($len))
-                return $finalize(0);
+            // TLV carries a length; TV carries its self-delimiting VLUINT
+            // directly after the tag.
+            if (($tag & 3) == 2) {
+                if (! $this->encode_vluint($len)) { return $finalize(0); }
+            } else {
+                $this->p_val = $this->p_next;
+            }
             // write the value
             if ((($this->p_next + $len) <= $this->p_next) || (($this->p_next + $len) > $this->p_ebuf))
                 return $finalize(0); // overflow
@@ -1170,6 +788,7 @@ class Iterator
             }
             $this->p_next += $len;
             $this->p_vlen = $len;
+            $this->p_writable = true;
             return $finalize($len);
         }
     }
@@ -1256,6 +875,8 @@ class Iterator
      * the iterator points to end of buffer.
      */
     private int $p_lc = 0;
+
+    private bool $p_writable = true;
 
     /**
      * Return current message decoded as HEX strings 
@@ -1355,6 +976,7 @@ class Iterator
         $this->p_vlen = $iter->p_vlen;
         $this->p_scope = $iter->p_scope;
         $this->p_lc = $iter->p_lc;
+        $this->p_writable = $iter->p_writable;
     }
 
     /**
