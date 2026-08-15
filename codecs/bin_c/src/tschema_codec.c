@@ -58,8 +58,13 @@ void tsch_format_buf( tsch_blob_t *blob )
 tsch_iter_t* tsch_iter_init( tsch_iter_t *iter, tsch_blob_t blob )
 {
     tsch_iter_t tm = TSCH_ITER_INIT( blob );
-    *iter = tm;
-    return iter;
+    tsch_iter_t *rv = NULL;
+    if( iter != NULL )
+    {
+        *iter = tm;
+        rv = iter;
+    }
+    return rv;
 }
 
 /**
@@ -95,17 +100,18 @@ bool tsch_iter_is_end( tsch_iter_t *iter )
  */
 bool tsch_iter_is_end_multiple( tsch_iter_t *iter, ... )
 {
-    if( iter == NULL ) return false;
-
-    bool rv = true;
+    bool rv = (iter != NULL);
     va_list args;
-    va_start( args, iter );
-    while( rv && iter != NULL )
+    if( rv )
     {
-        rv = tsch_iter_is_end( iter );
-        iter = va_arg( args, tsch_iter_t* );
+        va_start( args, iter );
+        while( (rv) && (iter != NULL) )
+        {
+            rv = tsch_iter_is_end( iter );
+            iter = va_arg( args, tsch_iter_t* );
+        }
+        va_end( args );
     }
-    va_end( args );
     return rv;
 }
 
@@ -117,8 +123,10 @@ bool tsch_iter_is_end_multiple( tsch_iter_t *iter, ... )
  */
 tsch_iter_t* tsch_iter_format( tsch_iter_t *iter )
 {
-    if( iter != NULL && iter->blob.buf != NULL && iter->next < iter->blob.len )
+    if( (iter != NULL) && (iter->blob.buf != NULL) && (iter->next < iter->blob.len) )
+    {
         iter->blob.buf[iter->next] = 0;
+    }
     return iter;
 }
 
@@ -139,15 +147,15 @@ void tsch_iter_invalidate( tsch_iter_t *iter )
  */
 bool tsch_iter_is_ok( const tsch_iter_t *iter )
 {
-    bool notok = false;
-    notok |= iter->blob.len == 0;   // there is no buffer pointed
-    notok |= iter->idx == TSCH_NOTHING;   // idx is pointing to nothing
-    notok |= iter->idx >= iter->blob.len;   // index is out of buffer
-    notok |= iter->next == TSCH_NOTHING;   // next is pointing to nothing
-    notok |= iter->next > iter->blob.len;   // next is pointing out of buffer
-    notok |= (iter->next == iter->idx) && (iter->val != iter->next);   // iter->val has incorrect value
-    notok |= iter->blob.buf == NULL;   // there is no buffer pointed
-    return !notok;
+    bool rv = (iter != NULL);
+    if( rv ) { rv = (iter->blob.len > 0); }
+    if( rv ) { rv = (iter->idx != TSCH_NOTHING); }
+    if( rv ) { rv = (iter->idx < iter->blob.len); }
+    if( rv ) { rv = (iter->next != TSCH_NOTHING); }
+    if( rv ) { rv = (iter->next <= iter->blob.len); }
+    if( rv ) { rv = !((iter->next == iter->idx) && (iter->val != iter->next)); }
+    if( rv ) { rv = (iter->blob.buf != NULL); }
+    return rv;
 }
 
 /**
@@ -176,8 +184,9 @@ bool tsch_iter_is_null( tsch_iter_t *iter )
  */
 bool tsch_iter_is_clean( tsch_iter_t *iter )
 {
-    if( !tsch_iter_is_ok( iter ) ) return false;
-    return (iter->next == iter->idx) && (iter->val == iter->next);
+    bool rv = tsch_iter_is_ok( iter );
+    if( rv ) { rv = (iter->next == iter->idx) && (iter->val == iter->next); }
+    return rv;
 }
 
 /**
@@ -199,11 +208,14 @@ bool tsch_iter_is_scope( tsch_iter_t *iter )
  */
 tsch_size_t tsch_iter_buff_free( tsch_iter_t *iter )
 {
-    if( iter->blob.len == 0 ) return 0;
-    tsch_iter_t ti = TSCH_ITER_INIT( iter->blob );
-    while( tsch_iter_next( &ti ) ) { }
-    if( !tsch_iter_is_ok( &ti ) || !tsch_iter_is_end( &ti ) ) return 0;
-    return ti.blob.len - ti.idx - 1;
+    tsch_size_t rv = 0;
+    if( (iter != NULL) && (iter->blob.len > 0) )
+    {
+        tsch_iter_t ti = TSCH_ITER_INIT( iter->blob );
+        while( tsch_iter_next( &ti ) ) { }
+        if( tsch_iter_is_ok( &ti ) && tsch_iter_is_end( &ti ) ) { rv = ti.blob.len - ti.idx - 1; }
+    }
+    return rv;
 }
 
 /**
@@ -219,31 +231,31 @@ tsch_size_t tsch_iter_decode_vluint( tsch_iter_t *iter )
     tsch_size_t rv = 0;
     uint8_t x = 0;
     uint8_t s = 0;
-    if( iter->next != iter->val ) return TSCH_NOTHING;
-    do
+    bool ok = (iter != NULL) && (iter->next == iter->val);
+    while( ok )
     {
-        if( !tsch_iter_is_ok( iter ) ) return TSCH_NOTHING;
-        if( iter->next >= iter->blob.len )
+        ok = tsch_iter_is_ok( iter );
+        if( ok && (iter->next >= iter->blob.len) )
         {
             tsch_iter_invalidate( iter );
-            return TSCH_NOTHING;
+            ok = false;
         }
-        x = iter->blob.buf[iter->next];
-        tsch_size_t payload = (tsch_size_t)x & 0x7f;
-        if( s < (sizeof(tsch_size_t) * 8) && payload <= (TSCH_NOTHING >> s) )
+        if( ok )
         {
-            rv |= payload << s;
-            s += 7;
+            x = iter->blob.buf[iter->next];
+            tsch_size_t payload = (tsch_size_t)x & 0x7f;
+            if( (s < (sizeof(tsch_size_t) * 8)) && (payload <= (TSCH_NOTHING >> s)) )
+            {
+                rv |= payload << s;
+                s += 7;
+            }
+            else { rv = TSCH_NOTHING; }
+            iter->next += 1;
+            ok = ((x & 0x80) == 0x80);
         }
-        else
-        {
-            rv = TSCH_NOTHING;
-        }
-        iter->next += 1;
     }
-    while( (x & 0x80) == 0x80 );
-    iter->val = iter->next;
-    if( rv == TSCH_NOTHING ) tsch_iter_invalidate( iter );
+    if( (iter != NULL) && (rv != TSCH_NOTHING) ) { iter->val = iter->next; }
+    if( (iter != NULL) && (rv == TSCH_NOTHING) ) { tsch_iter_invalidate( iter ); }
     return rv;
 }
 
@@ -260,18 +272,22 @@ bool tsch_iter_encode_vluint( tsch_iter_t *iter, tsch_size_t val )
 {
     tsch_size_t x = val;
     uint8_t b = 0;
-    if( tsch_iter_is_complete( iter ) ) return false;   // the iterator is complete already
-    do
+    bool ok = !tsch_iter_is_complete( iter );
+    bool done = false;
+    while( ok && !done )
     {
-        if( !tsch_iter_is_ok( iter ) || iter->next >= iter->blob.len ) return false;
-        b = (x & ~(tsch_size_t)0x7f) ? 0x80 : 0x00;
-        b |= x & 0x7f;
-        iter->blob.buf[iter->next++] = b;
-        x >>= 7;
+        ok = tsch_iter_is_ok( iter ) && (iter->next < iter->blob.len);
+        if( ok )
+        {
+            b = (x & ~(tsch_size_t)0x7f) ? 0x80 : 0x00;
+            b |= x & 0x7f;
+            iter->blob.buf[iter->next++] = b;
+            x >>= 7;
+            done = (x == 0);
+        }
     }
-    while( x );
-    iter->val = iter->next;
-    return true;
+    if( tsch_iter_is_ok( iter ) ) { iter->val = iter->next; }
+    return (ok) && (done);
 }
 
 /**
@@ -301,13 +317,12 @@ tsch_size_t tsch_vluint_len( tsch_size_t val )
  */
 bool tsch_iter_next( tsch_iter_t *iter )
 {
-    if( !tsch_iter_is_ok( iter ) || tsch_iter_is_end( iter ) ) return false;
-
-    tsch_size_t pos = iter->next;
-    if( iter->lc == 3 && iter->tag != TSCH_NOTHING )
+    bool ok = tsch_iter_is_ok( iter ) && !tsch_iter_is_end( iter );
+    tsch_size_t pos = ok ? iter->next : 0;
+    if( ok && (iter->lc == 3) && (iter->tag != TSCH_NOTHING) )
     {
         tsch_size_t depth = 1;
-        while( depth > 0 )
+        while( (ok) && (depth > 0) )
         {
             tsch_iter_t scan = *iter;
             scan.idx = pos;
@@ -318,95 +333,117 @@ bool tsch_iter_next( tsch_iter_t *iter )
             scan.vlen = 0;
 
             tsch_size_t txlc = tsch_iter_decode_vluint( &scan );
-            if( txlc == TSCH_NOTHING ) { tsch_iter_invalidate( iter ); return false; }
-            if( txlc == 0 )
+            if( txlc == TSCH_NOTHING )
+            {
+                tsch_iter_invalidate( iter );
+                ok = false;
+            }
+            if( ok && (txlc == 0) )
             {
                 depth--;
                 pos = scan.next;
                 continue;
             }
 
-            uint8_t lc = txlc & 3;
-            if( lc == 3 ) depth++;
-            else if( lc == 1 )
+            if( ok )
             {
-                uint8_t byte;
-                do
+                uint8_t lc = txlc & 3;
+                if( lc == 3 ) { depth++; }
+                else if( lc == 1 )
                 {
-                    if( scan.next >= scan.blob.len ) { tsch_iter_invalidate( iter ); return false; }
-                    byte = scan.blob.buf[scan.next++];
+                    uint8_t byte = 0;
+                    do
+                    {
+                        if( scan.next >= scan.blob.len )
+                        {
+                            tsch_iter_invalidate( iter );
+                            ok = false;
+                        }
+                        if( ok ) { byte = scan.blob.buf[scan.next++]; }
+                    }
+                    while( (ok) && ((byte & 0x80) != 0) );
                 }
-                while( byte & 0x80 );
-            }
-            else if( lc == 2 )
-            {
-                tsch_size_t len = tsch_iter_decode_vluint( &scan );
-                if( len == TSCH_NOTHING || len > scan.blob.len - scan.next )
+                else if( lc == 2 )
                 {
-                    tsch_iter_invalidate( iter );
-                    return false;
+                    tsch_size_t len = tsch_iter_decode_vluint( &scan );
+                    if( (len == TSCH_NOTHING) || (len > scan.blob.len - scan.next) )
+                    {
+                        tsch_iter_invalidate( iter );
+                        ok = false;
+                    }
+                    if( ok ) { scan.next += len; }
                 }
-                scan.next += len;
+                pos = scan.next;
             }
-            pos = scan.next;
         }
     }
 
-    if( pos >= iter->blob.len )
+    if( ok && (pos >= iter->blob.len) )
     {
         iter->idx = iter->next = pos;
         iter->tag = TSCH_NOTHING;
         iter->val = pos;
         iter->vlen = 0;
         iter->lc = 0;
-        return false;
+        ok = false;
     }
 
-    iter->idx = pos;
-    iter->next = pos;
-    iter->val = pos;
-    tsch_size_t txlc = tsch_iter_decode_vluint( iter );
-    if( txlc == TSCH_NOTHING ) return false;
-
-    iter->lc = txlc & 3;
-    iter->tag = txlc >> 2;
-    iter->vlen = 0;
-
-    if( txlc == 0 )
+    if( ok )
     {
-        iter->val = TSCH_NOTHING;
-        return false;
-    }
-    if( iter->lc == 1 )
-    {
-        tsch_size_t value = iter->next;
-        uint8_t byte;
-        do
+        iter->idx = pos;
+        iter->next = pos;
+        iter->val = pos;
+        tsch_size_t txlc = tsch_iter_decode_vluint( iter );
+        ok = (txlc != TSCH_NOTHING);
+        if( ok )
         {
-            if( iter->next >= iter->blob.len ) { tsch_iter_invalidate( iter ); return false; }
-            byte = iter->blob.buf[iter->next++];
+            iter->lc = txlc & 3;
+            iter->tag = txlc >> 2;
+            iter->vlen = 0;
+            if( txlc == 0 )
+            {
+                iter->val = TSCH_NOTHING;
+                ok = false;
+            }
+            else if( iter->lc == 1 )
+            {
+                tsch_size_t value = iter->next;
+                uint8_t byte = 0;
+                do
+                {
+                    if( iter->next >= iter->blob.len )
+                    {
+                        tsch_iter_invalidate( iter );
+                        ok = false;
+                    }
+                    if( ok ) { byte = iter->blob.buf[iter->next++]; }
+                }
+                while( (ok) && ((byte & 0x80) != 0) );
+                if( ok )
+                {
+                    iter->val = value;
+                    iter->vlen = iter->next - value;
+                }
+            }
+            else if( iter->lc == 2 )
+            {
+                tsch_size_t len = tsch_iter_decode_vluint( iter );
+                if( (len == TSCH_NOTHING) || (len > iter->blob.len - iter->next) )
+                {
+                    tsch_iter_invalidate( iter );
+                    ok = false;
+                }
+                if( ok )
+                {
+                    iter->vlen = len;
+                    iter->val = iter->next;
+                    iter->next += len;
+                }
+            }
+            else { iter->val = TSCH_NOTHING; }
         }
-        while( byte & 0x80 );
-        iter->val = value;
-        iter->vlen = iter->next - value;
     }
-    else if( iter->lc == 2 )
-    {
-        tsch_size_t len = tsch_iter_decode_vluint( iter );
-        if( len == TSCH_NOTHING || len > iter->blob.len - iter->next )
-        {
-            tsch_iter_invalidate( iter );
-            return false;
-        }
-        iter->vlen = len;
-        iter->val = iter->next;
-        iter->next += len;
-    }
-    else
-    {
-        iter->val = TSCH_NOTHING;
-    }
-    return true;
+    return ok;
 }
 
 /**
@@ -417,14 +454,18 @@ bool tsch_iter_next( tsch_iter_t *iter )
  */
 bool tsch_iter_enter_scope( tsch_iter_t *scope, const tsch_iter_t *parent )
 {
-    if( scope == NULL || parent == NULL || !tsch_iter_is_ok( parent ) || parent->lc != 3 ||
-        parent->next >= parent->blob.len ) return false;
-    tsch_blob_t contents = {
-        .buf = parent->blob.buf + parent->next,
-        .len = parent->blob.len - parent->next
-    };
-    *scope = (tsch_iter_t)TSCH_ITER_INIT( contents );
-    return true;
+    bool rv = (scope != NULL) && (parent != NULL);
+    if( rv ) { rv = tsch_iter_is_ok( parent ); }
+    if( rv ) { rv = (parent->lc == 3) && (parent->next < parent->blob.len); }
+    if( rv )
+    {
+        tsch_blob_t contents = {
+            .buf = parent->blob.buf + parent->next,
+            .len = parent->blob.len - parent->next
+        };
+        *scope = (tsch_iter_t)TSCH_ITER_INIT( contents );
+    }
+    return rv;
 }
 
 /**
@@ -437,14 +478,16 @@ bool tsch_iter_enter_scope( tsch_iter_t *scope, const tsch_iter_t *parent )
  */
 bool tsch_iter_go_to_tag( tsch_iter_t *iter, tsch_size_t tag )
 {
+    bool rv = false;
     while( tsch_iter_next( iter ) )
     {
         if( iter->tag == tag )
         {
-            return true;
+            rv = true;
+            break;
         }
     }
-    return false;
+    return rv;
 }
 
 /**
@@ -457,10 +500,13 @@ bool tsch_iter_go_to_tag( tsch_iter_t *iter, tsch_size_t tag )
  */
 tsch_size_t tsch_tlv_size( tsch_size_t tag, tsch_size_t vlen )
 {
-    if( tag > (TSCH_NOTHING >> 2) ) return 0;
-    tsch_size_t rv = vlen;
-    rv += tsch_vluint_len( (tag << 2) | 2 );
-    rv += tsch_vluint_len( vlen );
+    tsch_size_t rv = 0;
+    if( tag <= (TSCH_NOTHING >> 2) )
+    {
+        rv = vlen;
+        rv += tsch_vluint_len( (tag << 2) | 2 );
+        rv += tsch_vluint_len( vlen );
+    }
     return rv;
 }
 
@@ -475,60 +521,66 @@ tsch_size_t tsch_tlv_size( tsch_size_t tag, tsch_size_t vlen )
 static tsch_size_t tsch_iter_append( tsch_iter_t *iter, tsch_size_t tag, uint8_t lc,
     const uint8_t *buf, tsch_size_t len )
 {
-    if( iter == NULL ) return 0;
-    tsch_iter_t original = *iter;
-    tsch_iter_t position = original;
-    if( !tsch_iter_is_ok( &position ) ) return 0;
-    if( tsch_iter_is_clean( &position ) &&
-        (tsch_iter_next( &position ) || !tsch_iter_is_end( &position )) ) return 0;
-    if( !tsch_iter_is_end( &position ) || (tag == 0 && lc == 0) || lc > 3 ||
-        tag > (TSCH_NOTHING >> 2) ) return 0;
-
+    tsch_size_t rv = 0;
+    bool ok = (iter != NULL);
+    bool changed = false;
+    tsch_iter_t original = {0};
+    tsch_iter_t position = {0};
+    if( ok )
+    {
+        original = *iter;
+        position = original;
+    }
+    if( ok ) { ok = tsch_iter_is_ok( &position ); }
+    if( ok && tsch_iter_is_clean( &position ) )
+    {
+        ok = !(tsch_iter_next( &position ) || !tsch_iter_is_end( &position ));
+    }
+    if( ok )
+    {
+        ok = tsch_iter_is_end( &position ) && !((tag == 0) && (lc == 0)) &&
+            (lc <= 3) && (tag <= (TSCH_NOTHING >> 2));
+    }
     tsch_size_t txlc = (tag << 2) | lc;
-    if( txlc == TSCH_NOTHING ) return 0;
-
+    if( ok ) { ok = (txlc != TSCH_NOTHING); }
     tsch_size_t tag_len = tsch_vluint_len( txlc );
     tsch_size_t header_len = tag_len;
-    if( lc == 2 ) header_len += tsch_vluint_len( len );
-    tsch_size_t available = position.blob.len - position.idx;
-    if( header_len >= available || len >= available - header_len ) return 0;
-    tsch_size_t encoded_len = header_len + len;  // one byte remains for automatic TE
-
-    *iter = position;
-    iter->next = iter->idx;
-    iter->val = iter->idx;
-    bool ok = tsch_iter_encode_vluint( iter, txlc );
-    if( ok && lc == 2 ) ok = tsch_iter_encode_vluint( iter, len );
-    if( !ok )
+    if( ok && (lc == 2) ) { header_len += tsch_vluint_len( len ); }
+    tsch_size_t available = ok ? position.blob.len - position.idx : 0;
+    if( ok ) { ok = (header_len < available) && (len < available - header_len); }
+    tsch_size_t encoded_len = header_len + len;
+    if( ok )
     {
-        original.blob.buf[original.idx] = 0;
-        *iter = original;
-        return 0;
+        *iter = position;
+        changed = true;
+        iter->next = iter->idx;
+        iter->val = iter->idx;
+        ok = tsch_iter_encode_vluint( iter, txlc );
+        if( ok && (lc == 2) ) { ok = tsch_iter_encode_vluint( iter, len ); }
     }
-
-    if( len > 0 )
+    if( ok && (len > 0) )
     {
-        if( buf == NULL ) memset( iter->blob.buf + iter->next, 0, len );
-        else memcpy( iter->blob.buf + iter->next, buf, len );
+        if( buf == NULL ) { memset( iter->blob.buf + iter->next, 0, len ); }
+        else { memcpy( iter->blob.buf + iter->next, buf, len ); }
         iter->next += len;
     }
-    iter->blob.buf[iter->next] = 0;   // automatic TE for the current or new scope
-
-    iter->tag = tag;
-    iter->lc = lc;
-    iter->vlen = (lc == 1 || lc == 2) ? len : 0;
-    iter->val = (lc == 1) ? iter->idx + tag_len
-        : (lc == 2) ? iter->idx + header_len : TSCH_NOTHING;
-
-    /* Keep TC selected so the caller can enter it. Primitive writes advance only to
-     * this iterator's automatic TE; next() cannot cross that scope boundary. */
-    if( lc != 3 && (tsch_iter_next( iter ) || !tsch_iter_is_end( iter )) )
+    if( ok )
+    {
+        iter->blob.buf[iter->next] = 0;
+        iter->tag = tag;
+        iter->lc = lc;
+        iter->vlen = ((lc == 1) || (lc == 2)) ? len : 0;
+        iter->val = (lc == 1) ? iter->idx + tag_len :
+            ((lc == 2) ? iter->idx + header_len : TSCH_NOTHING);
+        if( (lc != 3) && (tsch_iter_next( iter ) || !tsch_iter_is_end( iter )) ) { ok = false; }
+    }
+    if( !ok && changed )
     {
         original.blob.buf[original.idx] = 0;
         *iter = original;
-        return 0;
     }
-    return encoded_len + (lc == 3 ? 1 : 0);
+    if( ok ) { rv = encoded_len + ((lc == 3) ? 1 : 0); }
+    return rv;
 }
 
 /**
@@ -556,15 +608,17 @@ bool tsch_iter_write_scope( tsch_iter_t *iter, tsch_size_t tag )
  */
 bool tsch_iter_write_end( tsch_iter_t *iter, tsch_iter_t *parent )
 {
-    if( !tsch_iter_is_ok( iter ) || !tsch_iter_is_end( iter ) || iter->next >= iter->blob.len ) return false;
-
-    tsch_iter_t advanced_parent;
-    if( parent != NULL )
+    bool ok = tsch_iter_is_ok( iter );
+    tsch_iter_t advanced_parent = {0};
+    if( ok ) { ok = tsch_iter_is_end( iter ) && (iter->next < iter->blob.len); }
+    if( ok && (parent != NULL) )
     {
-        if( parent == iter || !tsch_iter_is_ok( parent ) || parent->lc != 3 ||
-            parent->blob.buf + parent->next != iter->blob.buf ||
-            parent->blob.len - parent->next != iter->blob.len ) return false;
-
+        ok = (parent != iter) && tsch_iter_is_ok( parent ) && (parent->lc == 3) &&
+            (parent->blob.buf + parent->next == iter->blob.buf) &&
+            (parent->blob.len - parent->next == iter->blob.len);
+    }
+    if( ok && (parent != NULL) )
+    {
         advanced_parent = *parent;
         advanced_parent.idx = parent->next + iter->next;
         advanced_parent.next = advanced_parent.idx + 1;
@@ -572,13 +626,15 @@ bool tsch_iter_write_end( tsch_iter_t *iter, tsch_iter_t *parent )
         advanced_parent.tag = 0;
         advanced_parent.vlen = 0;
         advanced_parent.lc = 0;
-        if( !tsch_iter_is_ok( &advanced_parent ) || !tsch_iter_is_end( &advanced_parent ) ) return false;
+        ok = tsch_iter_is_ok( &advanced_parent ) && tsch_iter_is_end( &advanced_parent );
     }
-
-    iter->blob.buf[iter->next] = 0;   // automatic TE for the parent scope
-    if( parent != NULL ) *parent = advanced_parent;
-    *iter = (tsch_iter_t){ 0 };
-    return true;
+    if( ok )
+    {
+        iter->blob.buf[iter->next] = 0;
+        if( parent != NULL ) { *parent = advanced_parent; }
+        *iter = (tsch_iter_t){ 0 };
+    }
+    return ok;
 }
 
 /**
@@ -590,9 +646,11 @@ bool tsch_iter_write_end( tsch_iter_t *iter, tsch_iter_t *parent )
 bool tsch_iter_read_bool( tsch_iter_t *iter, bool *value )
 {
     uint64_t decoded = 0;
-    if( value == NULL || tsch_iter_read_uint( iter, (uint8_t *)&decoded, sizeof(decoded) ) == 0 || decoded > 1 ) return false;
-    *value = decoded != 0;
-    return true;
+    bool rv = (value != NULL);
+    if( rv ) { rv = tsch_iter_read_uint( iter, (uint8_t *)&decoded, sizeof(decoded) ) != 0; }
+    if( rv ) { rv = (decoded <= 1); }
+    if( rv ) { *value = (decoded != 0); }
+    return rv;
 }
 
 /**
@@ -606,8 +664,9 @@ bool tsch_iter_read_bool( tsch_iter_t *iter, bool *value )
  */
 bool tsch_iter_write_bool( tsch_iter_t *iter, tsch_size_t tag, bool *value )
 {
-    if( value == NULL ) return false;
-    return tsch_iter_write_uint( iter, tag, *value ? 1 : 0 ) > 0;
+    bool rv = (value != NULL);
+    if( rv ) { rv = tsch_iter_write_uint( iter, tag, *value ? 1 : 0 ) > 0; }
+    return rv;
 }
 
 bool tsch_iter_write_flag( tsch_iter_t *iter, tsch_size_t tag )
@@ -638,19 +697,22 @@ tsch_size_t tsch_iter_write_uint( tsch_iter_t *iter, tsch_size_t tag, uint64_t v
 
 tsch_size_t tsch_iter_read_uint( tsch_iter_t *iter, uint8_t *value, tsch_size_t size )
 {
-    if( !tsch_iter_is_ok( iter ) || iter->lc != 1 || value == NULL || size == 0 || size > 8 ) return 0;
+    bool ok = tsch_iter_is_ok( iter ) && (iter->lc == 1) && (value != NULL) && (size > 0) && (size <= 8);
     uint64_t decoded = 0;
     uint8_t shift = 0;
-    for( tsch_size_t i = 0; i < iter->vlen; i++ )
+    for( tsch_size_t i = 0; (ok) && (i < iter->vlen); i++ )
     {
         uint8_t byte = iter->blob.buf[iter->val + i];
-        if( shift >= 64 || (shift == 63 && (byte & 0x7e) != 0) ) return 0;
-        decoded |= (uint64_t)(byte & 0x7f) << shift;
-        shift += 7;
+        if( (shift >= 64) || ((shift == 63) && ((byte & 0x7e) != 0)) ) { ok = false; }
+        if( ok )
+        {
+            decoded |= (uint64_t)(byte & 0x7f) << shift;
+            shift += 7;
+        }
     }
-    if( size < 8 && decoded >= ((uint64_t)1 << (size * 8)) ) return 0;
-    memcpy( value, &decoded, size );
-    return size;
+    if( ok && (size < 8) ) { ok = (decoded < ((uint64_t)1 << (size * 8))); }
+    if( ok ) { memcpy( value, &decoded, size ); }
+    return ok ? size : 0;
 }
 
 tsch_size_t tsch_iter_write_sint( tsch_iter_t *iter, tsch_size_t tag, int64_t value )
@@ -672,37 +734,37 @@ tsch_size_t tsch_iter_write_sint( tsch_iter_t *iter, tsch_size_t tag, int64_t va
 
 tsch_size_t tsch_iter_read_sint( tsch_iter_t *iter, uint8_t *value, tsch_size_t size )
 {
-    if( !tsch_iter_is_ok( iter ) || iter->lc != 1 || value == NULL || size == 0 || size > 8 ) return 0;
+    bool ok = tsch_iter_is_ok( iter ) && (iter->lc == 1) && (value != NULL) && (size > 0) && (size <= 8);
     uint64_t encoded = 0;
     uint8_t shift = 0;
     uint8_t byte = 0;
-    for( tsch_size_t i = 0; i < iter->vlen; i++ )
+    for( tsch_size_t i = 0; (ok) && (i < iter->vlen); i++ )
     {
         byte = iter->blob.buf[iter->val + i];
         uint8_t payload = byte & 0x7f;
-        if( shift > 63 ) return 0;
-        if( shift == 63 )
+        if( shift > 63 ) { ok = false; }
+        if( ok && (shift == 63) )
         {
-            if( payload != 0 && payload != 0x7f ) return 0;
-            encoded |= (uint64_t)(payload & 1) << 63;
+            ok = (payload == 0) || (payload == 0x7f);
+            if( ok ) { encoded |= (uint64_t)(payload & 1) << 63; }
         }
-        else
+        else if( ok )
         {
             encoded |= (uint64_t)payload << shift;
         }
         shift += 7;
     }
-    if( shift < 64 && (byte & 0x40) != 0 ) encoded |= UINT64_MAX << shift;
+    if( ok && (shift < 64) && ((byte & 0x40) != 0) ) { encoded |= UINT64_MAX << shift; }
     int64_t decoded;
     memcpy( &decoded, &encoded, sizeof(decoded) );
-    if( size < 8 )
+    if( ok && (size < 8) )
     {
         int64_t min = -((int64_t)1 << (size * 8 - 1));
         int64_t max = ((int64_t)1 << (size * 8 - 1)) - 1;
-        if( decoded < min || decoded > max ) return 0;
+        ok = (decoded >= min) && (decoded <= max);
     }
-    memcpy( value, &decoded, size );
-    return size;
+    if( ok ) { memcpy( value, &decoded, size ); }
+    return ok ? size : 0;
 }
 
 /**
@@ -717,12 +779,10 @@ tsch_size_t tsch_iter_read_sint( tsch_iter_t *iter, uint8_t *value, tsch_size_t 
  */
 tsch_size_t tsch_iter_read_typX( tsch_iter_t *iter, uint8_t *value, tsch_size_t len )
 {
-    if( !tsch_iter_is_ok( iter ) ) return 0;
-    if( iter->lc != 2 ) return 0;
-    if( value == NULL ) return 0;
-    if( iter->vlen != len ) return 0;
-    memcpy( (void*)value, (void*)&iter->blob.buf[iter->val], len );
-    return len;
+    bool ok = tsch_iter_is_ok( iter );
+    if( ok ) { ok = (iter->lc == 2) && (value != NULL) && (iter->vlen == len); }
+    if( ok ) { memcpy( (void*)value, (void*)&iter->blob.buf[iter->val], len ); }
+    return ok ? len : 0;
 }
 
 /**
@@ -739,14 +799,14 @@ tsch_size_t tsch_iter_read_typX( tsch_iter_t *iter, uint8_t *value, tsch_size_t 
  */
 tsch_size_t tsch_iter_read_blob( tsch_iter_t *iter, tsch_blob_t *value )
 {
-    if( !tsch_iter_is_ok( iter ) ) return 0;
-    if( iter->lc != 2 ) return 0;
-    if( value == NULL ) return 0;
-    if( iter->vlen > value->len ) return 0;
-
-    memcpy( (void*)value->buf, (void*)&iter->blob.buf[iter->val], iter->vlen );
-    memset( value->buf + iter->vlen, 0, value->len - iter->vlen );
-    return iter->vlen;
+    bool ok = tsch_iter_is_ok( iter );
+    if( ok ) { ok = (iter->lc == 2) && (value != NULL) && (iter->vlen <= value->len); }
+    if( ok )
+    {
+        memcpy( (void*)value->buf, (void*)&iter->blob.buf[iter->val], iter->vlen );
+        memset( value->buf + iter->vlen, 0, value->len - iter->vlen );
+    }
+    return ok ? iter->vlen : 0;
 }
 
 
@@ -766,8 +826,9 @@ tsch_size_t tsch_iter_read_blob( tsch_iter_t *iter, tsch_blob_t *value )
  */
 tsch_size_t tsch_iter_write_typX( tsch_iter_t *iter, tsch_size_t tag, uint8_t *value, tsch_size_t len )
 {
-    if( tsch_iter_append( iter, tag, 2, value, len ) == 0 ) return 0;
-    return iter->vlen == 0 ? 1 : iter->vlen;
+    tsch_size_t rv = tsch_iter_append( iter, tag, 2, value, len );
+    if( rv > 0 ) { rv = (iter->vlen == 0) ? 1 : iter->vlen; }
+    return rv;
 }
 
 /**
@@ -783,9 +844,11 @@ tsch_size_t tsch_iter_write_typX( tsch_iter_t *iter, tsch_size_t tag, uint8_t *v
  */
 tsch_size_t tsch_iter_write_blob( tsch_iter_t *iter, tsch_size_t tag, tsch_blob_t *value )
 {
-    if( !tsch_iter_is_ok( iter ) ) return 0;
-    if( value == NULL ) return 0;   // the value must be given
-    return tsch_iter_append( iter, tag, 2, value->buf, value->len ) > 0 ? value->len : 0;
+    bool ok = tsch_iter_is_ok( iter );
+    if( ok ) { ok = (value != NULL); }
+    tsch_size_t rv = 0;
+    if( ok && (tsch_iter_append( iter, tag, 2, value->buf, value->len ) > 0) ) { rv = value->len; }
+    return rv;
 }
 
 /**
@@ -801,12 +864,13 @@ tsch_size_t tsch_iter_write_blob( tsch_iter_t *iter, tsch_size_t tag, tsch_blob_
  */
 tsch_size_t tsch_iter_write_utf8( tsch_iter_t *iter, tsch_size_t tag, char *value )
 {
-    if( value == NULL ) return 0;
-
-    tsch_blob_t tmp = { .buf = (uint8_t*)value };
-    tmp.len = strlen( value );
-
-    return tsch_iter_write_blob( iter, tag, &tmp );
+    tsch_blob_t tmp = {0};
+    if( value != NULL )
+    {
+        tmp.buf = (uint8_t*)value;
+        tmp.len = strlen( value );
+    }
+    return (value != NULL) ? tsch_iter_write_blob( iter, tag, &tmp ) : 0;
 }
 
 /**
@@ -814,13 +878,11 @@ tsch_size_t tsch_iter_write_utf8( tsch_iter_t *iter, tsch_size_t tag, char *valu
  */
 tsch_size_t tsch_iter_vlen( tsch_iter_t *iter )
 {
-    if( !tsch_iter_is_ok( iter ) ) return 0;
-    if( iter->val == TSCH_NOTHING ) return 0;
-    if( tsch_iter_is_complete( iter ) )
-    {
-        return iter->vlen;
-    }
-    return 0;
+    tsch_size_t rv = 0;
+    bool ok = tsch_iter_is_ok( iter );
+    if( ok ) { ok = (iter->val != TSCH_NOTHING) && tsch_iter_is_complete( iter ); }
+    if( ok ) { rv = iter->vlen; }
+    return rv;
 }
 
 /**
