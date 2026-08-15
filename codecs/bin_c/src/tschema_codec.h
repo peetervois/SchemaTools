@@ -88,22 +88,14 @@ typedef struct
  * Produce result blob that references only slice of orig blob.
  *
  * @param result : tsch_blob_t* - the memory field of produced blob reference
- * @param orig : tsch_blob_t* - the memory fileld of original blob reference
+ * @param orig : const tsch_blob_t* - the memory field of original blob reference
  * @param offset : size_t - the offset in the original blob
  * @param len : size_t - the amount of bytes in resulting blob reference
- * @return
+ * @return result on success, NULL on invalid arguments or an out-of-range slice.
+ *         A zero-length slice is valid. On failure, result is cleared when it is not NULL.
  */
-tsch_blob_t* tsch_blob_slice( tsch_blob_t *result, tsch_blob_t *orig, tsch_size_t offset, tsch_size_t len );
+tsch_blob_t* tsch_blob_slice( tsch_blob_t *result, const tsch_blob_t *orig, tsch_size_t offset, tsch_size_t len );
 
-
-/**
- * Runtime formatting of the buffer.
- * When at the root leve, end of scope is found, it means
- * no more items placed into buffer.
- *
- * @arg blob : tsch_blob_t* - buffer to format
- */
-void tsch_format_buf( tsch_blob_t *blob );
 
 typedef struct
 {
@@ -133,13 +125,26 @@ typedef struct
 } tsch_iter_t;
 
 /**
- * Run-time initiation of the iterator
+ * Initialise an iterator that reads an existing message.
  *
  * @arg iter : tsch_iter_t* - pointer to the iterator to initialize
- * @arg blob : tsch_blob_t - buffer storage and capacity
+ * @arg blob : tsch_blob_t - message storage and length
  * @return tsch_iter_t* - pointer to the iter
  */
-tsch_iter_t* tsch_iter_init( tsch_iter_t *iter, tsch_blob_t blob )
+tsch_iter_t* tsch_iter_init_input( tsch_iter_t *iter, tsch_blob_t blob )
+;
+
+/**
+ * Initialise an iterator that appends a new message.
+ *
+ * The supplied storage must be writable and non-empty. The initializer writes
+ * the root TE at its beginning, so the returned iterator is ready for append.
+ *
+ * @arg iter : tsch_iter_t* - pointer to the iterator to initialize
+ * @arg blob : tsch_blob_t - writable message storage and capacity
+ * @return tsch_iter_t* - pointer to iter on success, NULL on invalid output storage
+ */
+tsch_iter_t* tsch_iter_init_output( tsch_iter_t *iter, tsch_blob_t blob )
 ;
 
 /**
@@ -241,15 +246,6 @@ bool tsch_iter_is_end_multiple( tsch_iter_t *iter, ... )
 ;
 
 /**
- * Format the end of the buffer
- *
- * @param iter : tsch_iter_t - the iterator
- * @return tsch_iter_t
- */
-tsch_iter_t* tsch_iter_format( tsch_iter_t *iter )
-;
-
-/**
  * Handle malformed input detected while iterating.
  *
  * The library provides a weak default implementation that invalidates the
@@ -278,26 +274,11 @@ bool tsch_iter_is_complete( tsch_iter_t *iter )
 ;
 
 /**
- * @return true if the value is null
- */
-bool tsch_iter_is_null( tsch_iter_t *iter )
-;
-
-/**
  * Check if the iterator has not parsed TLV
  *
  * @return true if the iterator is clean for write
  */
 bool tsch_iter_is_clean( tsch_iter_t *iter )
-;
-
-/**
- * Return if the iterator is at start of scope
- *
- * @param iter : tsch_iter_t*
- * @return bool
- */
-bool tsch_iter_is_scope( tsch_iter_t *iter )
 ;
 
 /**

@@ -4,11 +4,55 @@
 bool test_buf( void )
 {
     char errorbuf[500];
+    uint8_t slice_storage[] = { 1, 2, 3, 4 };
+    tsch_blob_t slice_source = { .buf = slice_storage, .len = sizeof(slice_storage) };
+    tsch_blob_t slice = { .buf = slice_storage, .len = 1 };
+    test( tsch_blob_slice( &slice, &slice_source, 1, 2 ) == &slice && slice.buf == &slice_storage[1] && slice.len == 2,
+        LINE("blob slice must reference the requested range") );
+    test( tsch_blob_slice( &slice, &slice_source, sizeof(slice_storage), 0 ) == &slice &&
+        slice.buf == &slice_storage[sizeof(slice_storage)] && slice.len == 0, LINE("empty blob slice must be valid") );
+    test( tsch_blob_slice( &slice, &slice_source, 3, 2 ) == NULL && slice.buf == NULL && slice.len == 0,
+        LINE("out-of-range blob slice must fail and clear result") );
+    slice.buf = slice_storage;
+    slice.len = sizeof(slice_storage);
+    test( tsch_blob_slice( &slice, NULL, 0, 0 ) == NULL && slice.buf == NULL && slice.len == 0,
+        LINE("null blob source must fail and clear result") );
+    test( tsch_blob_slice( NULL, &slice_source, 0, 1 ) == NULL, LINE("null blob result must fail") );
+
+    uint8_t free_storage[8] = { 0 };
+    tsch_blob_t free_blob = { .buf = free_storage, .len = sizeof(free_storage) };
+    tsch_iter_t free_iter;
+    test( tsch_iter_init_output( &free_iter, free_blob ) == &free_iter, LINE("output iterator initialization failed") );
+    test( tsch_iter_init_output( NULL, free_blob ) == NULL, LINE("null output iterator must fail initialization") );
+    tsch_blob_t empty_output = { 0 };
+    test( tsch_iter_init_output( &free_iter, empty_output ) == NULL, LINE("empty output storage must fail initialization") );
+    test( tsch_iter_init_output( &free_iter, free_blob ) == &free_iter, LINE("output iterator reinitialization failed") );
+    test( tsch_iter_buff_free( NULL ) == 0, LINE("null iterator must have no free buffer space") );
+    test( tsch_iter_buff_free( &free_iter ) == sizeof(free_storage) - 1, LINE("formatted buffer must reserve one byte for TE") );
+    test( !tsch_iter_next( &free_iter ) && tsch_iter_is_end( &free_iter ), LINE("free-space test buffer TE missing") );
+    test( tsch_iter_write_flag( &free_iter, 1 ), LINE("free-space test flag write failed") );
+    test( tsch_iter_buff_free( &free_iter ) == sizeof(free_storage) - 2, LINE("appended item must reduce free space by its encoded size") );
+    uint8_t malformed_storage[] = { 0x05, 0x80 };
+    tsch_blob_t malformed_free_blob = { .buf = malformed_storage, .len = sizeof(malformed_storage) };
+    tsch_iter_t malformed_free_iter = TSCH_ITER_INIT( malformed_free_blob );
+    test( tsch_iter_buff_free( &malformed_free_iter ) == 0, LINE("malformed buffer must not report free space") );
+
+    uint8_t sized_storage[140] = { 0 };
+    tsch_blob_t sized_blob = { .buf = sized_storage, .len = sizeof(sized_storage) };
+    tsch_iter_t sized_iter;
+    test( tsch_iter_init_output( &sized_iter, sized_blob ) == &sized_iter, LINE("TLV-size output initialization failed") );
+    test( tsch_tlv_size( 1, 0 ) == 2, LINE("empty one-byte-tag TLV must use tag and length bytes") );
+    test( tsch_tlv_size( 32, 128 ) == 132, LINE("multi-byte tag and length must be included in TLV size") );
+    test( tsch_tlv_size( TSCH_NOTHING >> 2, 0 ) == 6, LINE("largest encodable tag must use five tag bytes") );
+    test( tsch_tlv_size( (TSCH_NOTHING >> 2) + 1, 0 ) == 0, LINE("unencodable tag must have zero TLV size") );
+    test( !tsch_iter_next( &sized_iter ) && tsch_iter_is_end( &sized_iter ), LINE("TLV-size test buffer TE missing") );
+    test( tsch_iter_write_typX( &sized_iter, 32, NULL, 128 ) == 128, LINE("TLV-size test item write failed") );
+    test( tsch_tlv_size( 32, 128 ) == sized_iter.idx, LINE("TLV size must equal the emitted item size without TE") );
+
     uint8_t storage[128];
     tsch_blob_t message = { .buf = storage, .len = sizeof(storage) };
-    tsch_format_buf( &message );
-
-    tsch_iter_t root = TSCH_ITER_INIT( message );
+    tsch_iter_t root;
+    test( tsch_iter_init_output( &root, message ) == &root, LINE("message output initialization failed") );
     test( tsch_iter_write_flag( &root, 1 ), LINE("writing TF failed") );
     uint32_t u32 = 300;
     test( tsch_iter_is_end( &root ), LINE("TF write must advance to TE") );
@@ -94,7 +138,8 @@ bool test_buf( void )
     uint8_t expected[5];
     memcpy( expected, small_storage, sizeof(expected) );
     tsch_blob_t small = { .buf = small_storage, .len = sizeof(small_storage) };
-    tsch_iter_t limited = TSCH_ITER_INIT( small );
+    tsch_iter_t limited;
+    test( tsch_iter_init_output( &limited, small ) == &limited, LINE("limited output initialization failed") );
     test( !tsch_iter_next( &limited ) && tsch_iter_is_end( &limited ), LINE("small message TE missing") );
     tsch_iter_t before = limited;
     u32 = UINT32_MAX;
@@ -104,7 +149,8 @@ bool test_buf( void )
 
     uint8_t exact_storage[4] = { 0 };
     tsch_blob_t exact_blob = { .buf = exact_storage, .len = sizeof(exact_storage) };
-    tsch_iter_t exact = TSCH_ITER_INIT( exact_blob );
+    tsch_iter_t exact;
+    test( tsch_iter_init_output( &exact, exact_blob ) == &exact, LINE("exact output initialization failed") );
     test( !tsch_iter_next( &exact ) && tsch_iter_is_end( &exact ), LINE("exact-fit message TE missing") );
     test( tsch_iter_write_uint( &exact, 1, 300 ) == 2, LINE("exact-fit TV append failed") );
     test( exact.idx == 3 && exact.next == 4 && tsch_iter_is_end( &exact ) && exact_storage[3] == 0,
@@ -114,7 +160,8 @@ bool test_buf( void )
     uint8_t short_expected[sizeof(short_storage)];
     memcpy( short_expected, short_storage, sizeof(short_storage) );
     tsch_blob_t short_blob = { .buf = short_storage, .len = sizeof(short_storage) };
-    tsch_iter_t short_iter = TSCH_ITER_INIT( short_blob );
+    tsch_iter_t short_iter;
+    test( tsch_iter_init_output( &short_iter, short_blob ) == &short_iter, LINE("short output initialization failed") );
     test( !tsch_iter_next( &short_iter ) && tsch_iter_is_end( &short_iter ), LINE("short message TE missing") );
     before = short_iter;
     test( tsch_iter_write_uint( &short_iter, 1, 300 ) == 0, LINE("append without TE capacity must fail") );
@@ -137,7 +184,8 @@ bool test_buf( void )
 
     uint8_t wide_storage[32] = { 0 };
     tsch_blob_t wide_blob = { .buf = wide_storage, .len = sizeof(wide_storage) };
-    tsch_iter_t wide = TSCH_ITER_INIT( wide_blob );
+    tsch_iter_t wide;
+    test( tsch_iter_init_output( &wide, wide_blob ) == &wide, LINE("wide output initialization failed") );
     test( !tsch_iter_next( &wide ) && tsch_iter_is_end( &wide ), LINE("wide message TE missing") );
     uint64_t u64 = UINT64_MAX;
     test( tsch_iter_write( &wide, 1, &u64 ) == 10, LINE("UINT64 TV write failed") );
@@ -202,7 +250,8 @@ bool test_buf( void )
 
     uint8_t detached_storage[3] = { 0, 0xa5, 0 };
     tsch_blob_t detached_blob = { .buf = detached_storage, .len = sizeof(detached_storage) };
-    tsch_iter_t detached = TSCH_ITER_INIT( detached_blob );
+    tsch_iter_t detached;
+    test( tsch_iter_init_output( &detached, detached_blob ) == &detached, LINE("detached output initialization failed") );
     test( !tsch_iter_next( &detached ) && tsch_iter_write_end( &detached, NULL ),
         LINE("scope close without retained parent failed") );
     test( !tsch_iter_is_ok( &detached ) && detached_storage[1] == 0,

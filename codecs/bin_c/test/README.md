@@ -34,7 +34,8 @@ summary. `gcovr` uses the matching GCC `gcov` data and avoids the
 format-version mismatch between recent GCC and older `lcov` packages. Ordinary build
 and test targets remain available without `gcovr`; only the `coverage` target requires
 it. The `testit.sh` helper performs the clean build, test run and HTML generation in one
-step. The configured target compiles `test_buf.c`, `test_flater.c` and `testmain.c`.
+step. The configured target compiles `test_buf.c`, `test_flater.c`, `test_allitems.c`
+and `testmain.c`.
 
 Lean-format tests should cover all four LC forms, canonical and overflowing
 variable-length integers, zero-length TLV values, balanced and truncated collections,

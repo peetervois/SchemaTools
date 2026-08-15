@@ -40,11 +40,11 @@ if( GCOVR_EXECUTABLE )
             --root ${REPOSITORY_ROOT}
             --object-directory ${CMAKE_BINARY_DIR}
             --filter ${CODEC_SOURCE_DIR}
-            --filter ${CMAKE_SOURCE_DIR}
             --html-details
             --html-title "SchemaTools C codec coverage"
             --delete
             --output ${CMAKE_SOURCE_DIR}/reports/bin_c_test/index.html
+            ${CMAKE_BINARY_DIR}
         DEPENDS bin_c_test
         WORKING_DIRECTORY ${REPOSITORY_ROOT}
         COMMENT "Running C tests and generating the gcovr HTML coverage report"

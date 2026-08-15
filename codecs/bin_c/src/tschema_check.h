@@ -268,14 +268,24 @@ struct tsch_flaterator_s
 };
 
 /**
- * Initiate the flaterator structure
+ * Initialise a flaterator that reads an existing message.
  *
  * @param flat : tsch_flater_t* - the flaterator.
  * @param schema : tsch_schema_t* - the schema for verifications and automation.
- * @param msg : tsch_blob_t - message buffer and its capacity.
+ * @param msg : tsch_blob_t - message storage and length.
  * @return bool - true on success false on failure.
  */
-bool tsch_flater_init( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg );
+bool tsch_flater_init_input( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg );
+
+/**
+ * Initialise a flaterator that appends a new message.
+ *
+ * @param flat : tsch_flater_t* - the flaterator.
+ * @param schema : tsch_schema_t* - the schema for verifications and automation.
+ * @param msg : tsch_blob_t - writable message storage and capacity.
+ * @return bool - true on success false on failure.
+ */
+bool tsch_flater_init_output( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg );
 
 /**
  * Reset the flaterator to the beginning of its current scope.
@@ -339,14 +349,6 @@ bool tsch_flater_enter_scope( tsch_flater_t *scope, const tsch_flater_t *parent 
  * @return tsch_flater_t* - the same object as argument.
  */
 tsch_flater_t* tsch_flater_next( tsch_flater_t *flat );
-
-/**
- * Advance the root flaterator to its terminating TE.
- *
- * @param flat : tsch_flater_t* -the flaterator to advance.
- * @return tsch_flater_t* - the same object as argument.
- */
-tsch_flater_t* tsch_flater_go_eof( tsch_flater_t *flat );
 
 /**
  * Get the current decoded flat tree row.

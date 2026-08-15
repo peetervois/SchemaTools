@@ -59,9 +59,8 @@ bool handle(tsch_blob_t request, tsch_blob_t response)
     tsch_iter_t input;
     tsch_iter_t output;
 
-    tsch_iter_init(&input, request);
-    tsch_format_buf(&response);
-    tsch_iter_init(&output, response);
+    tsch_iter_init_input(&input, request);
+    tsch_iter_init_output(&output, response);
 
     bool rv = true;
 
@@ -142,7 +141,7 @@ bool read_device_info(
     tsch_flater_t info;
     bool rv = true;
 
-    if (rv) { rv = tsch_flater_init(&root, schema, message); }
+    if (rv) { rv = tsch_flater_init_input(&root, schema, message); }
     if (rv) {
         rv = tsch_flater_go_to(
                  &info_item,
@@ -169,19 +168,17 @@ bool read_device_info(
 
 ### Creating a message with scope callbacks
 
-Format the output buffer first. `TSCH_FLATER_WRITE_SCOPE` opens a schema-described
-COLLECTION or VARIADIC and supplies its child flaterator as `sfl` to the callback body.
+`tsch_flater_init_output()` formats the output buffer. `TSCH_FLATER_WRITE_SCOPE` opens a
+schema-described COLLECTION or VARIADIC and supplies its child flaterator as `sfl` to the callback body.
 Returning false, failing to close the scope, or running out of space rolls the scope write
 back. The scoped syntax uses GNU C nested functions and therefore requires `gnu11`.
 
 ```c
 bool write_device_info(tsch_schema_t *schema, tsch_blob_t response)
 {
-    tsch_format_buf(&response);
-
     tsch_flater_t root;
     bool rv = true;
-    if (rv) { rv = tsch_flater_init(&root, schema, response); }
+    if (rv) { rv = tsch_flater_init_output(&root, schema, response); }
 
     if (rv) { rv = TSCH_FLATER_WRITE_SCOPE(
         &root,

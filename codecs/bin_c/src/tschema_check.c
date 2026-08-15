@@ -40,7 +40,7 @@ bool tsch_schema_init( tsch_schema_t *schema, tsch_blob_t tlv )
     tsch_iter_t iter;
     bool rv = true;
 
-    (void)tsch_iter_init( &iter, tlv );
+    (void)tsch_iter_init_input( &iter, tlv );
     schema->rows.buf = NULL;
     schema->rows.len = 0;
     schema->names.buf = NULL;
@@ -55,22 +55,19 @@ bool tsch_schema_init( tsch_schema_t *schema, tsch_blob_t tlv )
             case 1:
             {
                 // names
-                schema->names.buf = &iter.blob.buf[iter.val];
-                schema->names.len = tsch_iter_vlen( &iter );
+                rv = tsch_blob_slice( &schema->names, &iter.blob, iter.val, tsch_iter_vlen( &iter ) ) != NULL;
                 break;
             }
             case 2:
             {
                 // descriptions
-                schema->descriptions.buf = &iter.blob.buf[iter.val];
-                schema->descriptions.len = tsch_iter_vlen( &iter );
+                rv = tsch_blob_slice( &schema->descriptions, &iter.blob, iter.val, tsch_iter_vlen( &iter ) ) != NULL;
                 break;
             }
             case 3:
             {
                 // rows
-                schema->rows.buf = &iter.blob.buf[iter.val];
-                schema->rows.len = tsch_iter_vlen( &iter );
+                rv = tsch_blob_slice( &schema->rows, &iter.blob, iter.val, tsch_iter_vlen( &iter ) ) != NULL;
                 break;
             }
             default:
@@ -177,11 +174,11 @@ bool tsch_flatrow_decode( tsch_flatrow_t *row, tsch_size_t idx )
 
     if( ok )
     {
-        rows = (tsch_blob_t){
-            .buf = row->schema->rows.buf + idx,
-            .len = row->schema->rows.len - idx
-        };
-        tsch_iter_init( &iter, rows );
+        ok = tsch_blob_slice( &rows, &row->schema->rows, idx, row->schema->rows.len - idx ) != NULL;
+    }
+    if( ok )
+    {
+        (void)tsch_iter_init_input( &iter, rows );
 
         row->item = tsch_iter_decode_vluint( &iter );
         ok = (row->item != TSCH_NOTHING);
@@ -220,16 +217,23 @@ bool tsch_flatrow_decode( tsch_flatrow_t *row, tsch_size_t idx )
     return ok;
 }
 
-bool tsch_flater_init( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg )
+bool tsch_flater_init_input( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg )
 {
     bool ok = (flat != NULL) && (schema != NULL) && (msg.buf != NULL) && (msg.len > 0);
     if( ok )
     {
-        (void)tsch_iter_init( &flat->iter, msg );
+        (void)tsch_iter_init_input( &flat->iter, msg );
         (void)tsch_flatrow_init( &flat->row, schema );
         flat->scope = 0;
         flat->idx = TSCH_NOTHING;
     }
+    return ok;
+}
+
+bool tsch_flater_init_output( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg )
+{
+    bool ok = tsch_flater_init_input( flat, schema, msg );
+    if( ok ) { ok = (tsch_iter_init_output( &flat->iter, msg ) != NULL); }
     return ok;
 }
 
@@ -451,22 +455,6 @@ tsch_flater_t* tsch_flater_next( tsch_flater_t *flat )
 #endif
         }
         while( TSCH_FLATER_PERMISSIVE && flat->idx == 0 );
-    }
-    return rv;
-}
-
-tsch_flater_t* tsch_flater_go_eof( tsch_flater_t *flat )
-{
-    tsch_flater_t *rv = flat;
-    bool ok = (flat != NULL);
-    if( ok ) { (void)tsch_flater_reset( flat ); }
-    if( ok && (flat->iter.blob.buf != NULL) )
-    {
-        while( tsch_iter_next( &flat->iter ) ) { }
-        if( !tsch_iter_is_end( &flat->iter ) )
-        {
-            tsch_flater_reset( flat );
-        }
     }
     return rv;
 }

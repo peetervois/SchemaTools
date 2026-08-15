@@ -34,28 +34,13 @@
 #include <string.h>
 
 /**
- * Runtime formatting of the buffer.
- * When at the root leve, end of scope is found, it means
- * no more items placed into buffer.
- *
- * @arg blob : tsch_blob_t* - buffer to format
- */
-void tsch_format_buf( tsch_blob_t *blob )
-{
-    if( (blob != NULL) && (blob->buf != NULL) && (blob->len > 0) )
-    {
-        blob->buf[0] = 0x00;   // TE
-    }
-}
-
-/**
- * Run-time initiation of the iterator
+ * Initialise an iterator that reads an existing message.
  *
  * @arg iter : tsch_iter_t* - pointer to the iterator to initialize
- * @arg blob : tsch_blob_t - buffer storage and capacity
+ * @arg blob : tsch_blob_t - message storage and length
  * @return tsch_iter_t* - pointer to the iter
  */
-tsch_iter_t* tsch_iter_init( tsch_iter_t *iter, tsch_blob_t blob )
+tsch_iter_t* tsch_iter_init_input( tsch_iter_t *iter, tsch_blob_t blob )
 {
     tsch_iter_t tm = TSCH_ITER_INIT( blob );
     tsch_iter_t *rv = NULL;
@@ -63,6 +48,24 @@ tsch_iter_t* tsch_iter_init( tsch_iter_t *iter, tsch_blob_t blob )
     {
         *iter = tm;
         rv = iter;
+    }
+    return rv;
+}
+
+/**
+ * Initialise an iterator that appends a new message.
+ *
+ * @arg iter : tsch_iter_t* - pointer to the iterator to initialize
+ * @arg blob : tsch_blob_t - writable message storage and capacity
+ * @return tsch_iter_t* - pointer to iter on success, NULL on invalid output storage
+ */
+tsch_iter_t* tsch_iter_init_output( tsch_iter_t *iter, tsch_blob_t blob )
+{
+    tsch_iter_t *rv = tsch_iter_init_input( iter, blob );
+    if( rv != NULL )
+    {
+        if( (blob.buf != NULL) && (blob.len > 0) ) { blob.buf[0] = 0x00; }
+        else { rv = NULL; }
     }
     return rv;
 }
@@ -115,21 +118,6 @@ bool tsch_iter_is_end_multiple( tsch_iter_t *iter, ... )
     return rv;
 }
 
-/**
- * Format the end of the buffer
- *
- * @param iter : tsch_iter_t - the iterator
- * @return tsch_iter_t
- */
-tsch_iter_t* tsch_iter_format( tsch_iter_t *iter )
-{
-    if( (iter != NULL) && (iter->blob.buf != NULL) && (iter->next < iter->blob.len) )
-    {
-        iter->blob.buf[iter->next] = 0;
-    }
-    return iter;
-}
-
 /* Malformed input is never repaired in place. Applications may override this
  * weak default to implement their own error handling policy. */
 #if defined(__GNUC__) || defined(__clang__)
@@ -170,14 +158,6 @@ bool tsch_iter_is_complete( tsch_iter_t *iter )
 }
 
 /**
- * @return true if the value is null
- */
-bool tsch_iter_is_null( tsch_iter_t *iter )
-{
-    return iter->val == TSCH_NOTHING;
-}
-
-/**
  * Check if the iterator has not parsed TLV
  *
  * @return true if the iterator is clean for write
@@ -187,17 +167,6 @@ bool tsch_iter_is_clean( tsch_iter_t *iter )
     bool rv = tsch_iter_is_ok( iter );
     if( rv ) { rv = (iter->next == iter->idx) && (iter->val == iter->next); }
     return rv;
-}
-
-/**
- * Return if the iterator is at start of scope
- *
- * @param iter : tsch_iter_t*
- * @return bool
- */
-bool tsch_iter_is_scope( tsch_iter_t *iter )
-{
-    return iter->lc == 3 && iter->tag != TSCH_NOTHING;
 }
 
 /**
@@ -459,11 +428,9 @@ bool tsch_iter_enter_scope( tsch_iter_t *scope, const tsch_iter_t *parent )
     if( rv ) { rv = (parent->lc == 3) && (parent->next < parent->blob.len); }
     if( rv )
     {
-        tsch_blob_t contents = {
-            .buf = parent->blob.buf + parent->next,
-            .len = parent->blob.len - parent->next
-        };
-        *scope = (tsch_iter_t)TSCH_ITER_INIT( contents );
+        tsch_blob_t contents = { 0 };
+        rv = tsch_blob_slice( &contents, &parent->blob, parent->next, parent->blob.len - parent->next ) != NULL;
+        if( rv ) { *scope = (tsch_iter_t)TSCH_ITER_INIT( contents ); }
     }
     return rv;
 }
@@ -827,7 +794,7 @@ tsch_size_t tsch_iter_read_blob( tsch_iter_t *iter, tsch_blob_t *value )
 tsch_size_t tsch_iter_write_typX( tsch_iter_t *iter, tsch_size_t tag, uint8_t *value, tsch_size_t len )
 {
     tsch_size_t rv = tsch_iter_append( iter, tag, 2, value, len );
-    if( rv > 0 ) { rv = (iter->vlen == 0) ? 1 : iter->vlen; }
+    if( rv > 0 ) { rv = (len == 0) ? 1 : len; }
     return rv;
 }
 
@@ -894,19 +861,18 @@ tsch_size_t tsch_iter_vlen( tsch_iter_t *iter )
  * @param len : size_t - the amount of bytes in resulting blob reference
  * @return
  */
-tsch_blob_t* tsch_blob_slice( tsch_blob_t *result, tsch_blob_t *orig, tsch_size_t offset, tsch_size_t len )
+tsch_blob_t* tsch_blob_slice( tsch_blob_t *result, const tsch_blob_t *orig, tsch_size_t offset, tsch_size_t len )
 {
-    *result = *orig;
-    if( ( (offset + len) > offset) && (offset <= result->len) )
+    tsch_blob_t *rv = NULL;
+    bool ok = (result != NULL) && (orig != NULL);
+    if( result != NULL ) { *result = (tsch_blob_t){ 0 }; }
+    if( ok ) { ok = (orig->buf != NULL) && (offset <= orig->len); }
+    if( ok ) { ok = (len <= orig->len - offset); }
+    if( ok )
     {
-        // no memory access fault would happen
-        result->buf += offset;
-        result->len -= offset;
-        result->len = result->len > len ? len : result->len;
+        result->buf = &orig->buf[offset];
+        result->len = len;
+        rv = result;
     }
-    else
-    {
-        result->len = 0;
-    }
-    return result;
+    return rv;
 }
