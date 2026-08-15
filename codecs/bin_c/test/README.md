@@ -16,11 +16,23 @@ Configure and build the test executable with:
 ```sh
 cmake -S codecs/bin_c/test -B codecs/bin_c/test/build
 cmake --build codecs/bin_c/test/build
+ctest --test-dir codecs/bin_c/test/build --output-on-failure
 ```
 
-The CMake target runs `bin_c_test` after linking and invokes `lcov` to write coverage
-output under `reports/`, so `lcov` must be installed. The configured target compiles
-`test_buf.c`, `test_flater.c` and `testmain.c`.
+The target is instrumented with GCC's `--coverage` option. Install `gcovr`, then build
+the dedicated coverage target to run the tests and generate an annotated HTML report:
+
+```sh
+sudo dnf install gcovr
+cmake --build codecs/bin_c/test/build --target coverage
+```
+
+Open `codecs/bin_c/test/reports/bin_c_test/index.html` to browse the resulting line,
+function and branch coverage. `gcovr` uses the matching GCC `gcov` data and avoids the
+format-version mismatch between recent GCC and older `lcov` packages. Ordinary build
+and test targets remain available without `gcovr`; only the `coverage` target requires
+it. The `testit.sh` helper performs the clean build, test run and HTML generation in one
+step. The configured target compiles `test_buf.c`, `test_flater.c` and `testmain.c`.
 
 Lean-format tests should cover all four LC forms, canonical and overflowing
 variable-length integers, zero-length TLV values, balanced and truncated collections,

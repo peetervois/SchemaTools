@@ -162,17 +162,35 @@ bool test_buf( void )
         LINE("root blob boundary must be handled by the application") );
 
     uint8_t truncated_tv[] = { 0x05, 0x80 };
+    uint8_t truncated_tv_before[sizeof(truncated_tv)];
+    memcpy( truncated_tv_before, truncated_tv, sizeof(truncated_tv) );
     tsch_blob_t truncated_tv_blob = { .buf = truncated_tv, .len = sizeof(truncated_tv) };
     tsch_iter_t malformed = TSCH_ITER_INIT( truncated_tv_blob );
     test( !tsch_iter_next( &malformed ) && !tsch_iter_is_ok( &malformed ),
         LINE("unterminated TV must invalidate the iterator") );
+    test( memcmp( truncated_tv, truncated_tv_before, sizeof(truncated_tv) ) == 0,
+        LINE("malformed TV decoding must not modify input") );
+
+    uint8_t truncated_tlv[] = { 0x06, 0x03, 0xaa };
+    uint8_t truncated_tlv_before[sizeof(truncated_tlv)];
+    memcpy( truncated_tlv_before, truncated_tlv, sizeof(truncated_tlv) );
+    tsch_blob_t truncated_tlv_blob = { .buf = truncated_tlv, .len = sizeof(truncated_tlv) };
+    malformed = (tsch_iter_t)TSCH_ITER_INIT( truncated_tlv_blob );
+    test( !tsch_iter_next( &malformed ) && !tsch_iter_is_ok( &malformed ),
+        LINE("truncated TLV value must invalidate the iterator") );
+    test( memcmp( truncated_tlv, truncated_tlv_before, sizeof(truncated_tlv) ) == 0,
+        LINE("malformed TLV decoding must not modify input") );
 
     uint8_t truncated_tc[] = { 0x07, 0x05, 0x01 };
+    uint8_t truncated_tc_before[sizeof(truncated_tc)];
+    memcpy( truncated_tc_before, truncated_tc, sizeof(truncated_tc) );
     tsch_blob_t truncated_tc_blob = { .buf = truncated_tc, .len = sizeof(truncated_tc) };
     malformed = (tsch_iter_t)TSCH_ITER_INIT( truncated_tc_blob );
     test( tsch_iter_next( &malformed ) && malformed.lc == 3, LINE("truncated TC header must decode") );
     test( !tsch_iter_next( &malformed ) && !tsch_iter_is_ok( &malformed ),
         LINE("TC without TE must invalidate the iterator") );
+    test( memcmp( truncated_tc, truncated_tc_before, sizeof(truncated_tc) ) == 0,
+        LINE("malformed TC decoding must not modify input") );
 
     uint8_t tc_at_boundary[] = { 0x07 };
     tsch_blob_t tc_at_boundary_blob = { .buf = tc_at_boundary, .len = sizeof(tc_at_boundary) };

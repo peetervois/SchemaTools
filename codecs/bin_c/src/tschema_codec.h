@@ -250,6 +250,18 @@ tsch_iter_t* tsch_iter_format( tsch_iter_t *iter )
 ;
 
 /**
+ * Handle malformed input detected while iterating.
+ *
+ * The library provides a weak default implementation that invalidates the
+ * iterator by setting its blob length to zero. Applications may provide a
+ * strong definition to implement their own error handling policy.
+ *
+ * @arg iter : tsch_iter_t* - iterator that detected malformed input
+ */
+void tsch_iter_invalidate( tsch_iter_t *iter )
+;
+
+/**
  * Return true if iterator is ok false if it is broken
  *
  * @arg iter : tsch_iter_t* - the iterator to verify

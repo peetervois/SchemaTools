@@ -122,6 +122,16 @@ tsch_iter_t* tsch_iter_format( tsch_iter_t *iter )
     return iter;
 }
 
+/* Malformed input is never repaired in place. Applications may override this
+ * weak default to implement their own error handling policy. */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((weak))
+#endif
+void tsch_iter_invalidate( tsch_iter_t *iter )
+{
+    iter->blob.len = 0;
+}
+
 /**
  * Return true if iterator is ok false if it is broken
  *
@@ -215,7 +225,7 @@ tsch_size_t tsch_iter_decode_vluint( tsch_iter_t *iter )
         if( !tsch_iter_is_ok( iter ) ) return TSCH_NOTHING;
         if( iter->next >= iter->blob.len )
         {
-            iter->blob.len = 0;
+            tsch_iter_invalidate( iter );
             return TSCH_NOTHING;
         }
         x = iter->blob.buf[iter->next];
@@ -233,7 +243,7 @@ tsch_size_t tsch_iter_decode_vluint( tsch_iter_t *iter )
     }
     while( (x & 0x80) == 0x80 );
     iter->val = iter->next;
-    if( rv == TSCH_NOTHING ) iter->blob.len = 0;
+    if( rv == TSCH_NOTHING ) tsch_iter_invalidate( iter );
     return rv;
 }
 
@@ -308,7 +318,7 @@ bool tsch_iter_next( tsch_iter_t *iter )
             scan.vlen = 0;
 
             tsch_size_t txlc = tsch_iter_decode_vluint( &scan );
-            if( txlc == TSCH_NOTHING ) { iter->blob.len = 0; return false; }
+            if( txlc == TSCH_NOTHING ) { tsch_iter_invalidate( iter ); return false; }
             if( txlc == 0 )
             {
                 depth--;
@@ -323,7 +333,7 @@ bool tsch_iter_next( tsch_iter_t *iter )
                 uint8_t byte;
                 do
                 {
-                    if( scan.next >= scan.blob.len ) { iter->blob.len = 0; return false; }
+                    if( scan.next >= scan.blob.len ) { tsch_iter_invalidate( iter ); return false; }
                     byte = scan.blob.buf[scan.next++];
                 }
                 while( byte & 0x80 );
@@ -333,7 +343,7 @@ bool tsch_iter_next( tsch_iter_t *iter )
                 tsch_size_t len = tsch_iter_decode_vluint( &scan );
                 if( len == TSCH_NOTHING || len > scan.blob.len - scan.next )
                 {
-                    iter->blob.len = 0;
+                    tsch_iter_invalidate( iter );
                     return false;
                 }
                 scan.next += len;
@@ -373,7 +383,7 @@ bool tsch_iter_next( tsch_iter_t *iter )
         uint8_t byte;
         do
         {
-            if( iter->next >= iter->blob.len ) { iter->blob.len = 0; return false; }
+            if( iter->next >= iter->blob.len ) { tsch_iter_invalidate( iter ); return false; }
             byte = iter->blob.buf[iter->next++];
         }
         while( byte & 0x80 );
@@ -385,7 +395,7 @@ bool tsch_iter_next( tsch_iter_t *iter )
         tsch_size_t len = tsch_iter_decode_vluint( iter );
         if( len == TSCH_NOTHING || len > iter->blob.len - iter->next )
         {
-            iter->blob.len = 0;
+            tsch_iter_invalidate( iter );
             return false;
         }
         iter->vlen = len;
