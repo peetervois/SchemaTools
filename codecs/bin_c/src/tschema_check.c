@@ -713,10 +713,10 @@ static bool valconv( tsch_ntype_t totyp, uint8_t *to, tsch_size_t tolen, tsch_nt
     return ok;
 }
 
-static tsch_size_t v_tsch_flater_read_any( tsch_flater_t *flat, tsch_ntype_t typ, uint8_t *buf,
-    tsch_size_t len, va_list argptr )
+static bool v_tsch_flater_read_any( tsch_flater_t *flat, tsch_ntype_t typ, uint8_t *buf,
+    tsch_size_t len, tsch_size_t *value_len, va_list argptr )
 {
-    tsch_size_t rv = 0;
+    bool rv = false;
     bool ok = (flat != NULL);
     // go to position if indexes are provided
     tsch_flater_t fl;
@@ -730,24 +730,25 @@ static tsch_size_t v_tsch_flater_read_any( tsch_flater_t *flat, tsch_ntype_t typ
         // using BLOB read method
         tsch_blob_t tmp = { .buf = buf, .len = len };
         rv = tsch_iter_read_blob( &fl.iter, &tmp );
+        if( rv && (value_len != NULL) ) { *value_len = tmp.len; }
     }
     else if( ok && (fl.row.ntype == TSCH_UINT) )
     {
         uint64_t res = 0;
-        if( !tsch_iter_read_uint( &fl.iter, (uint8_t*)&res, sizeof(res) ) ) { rv = 0; }
+        if( !tsch_iter_read_uint( &fl.iter, (uint8_t*)&res, sizeof(res) ) ) { rv = false; }
         else if( valconv( typ, buf, len, TSCH_UINT, (uint8_t*)&res, sizeof(res) ) )
         {
-            rv = len;
+            rv = true;
         }
         else { }
     }
     else if( ok && (fl.row.ntype == TSCH_SINT) )
     {
         int64_t res = 0;
-        if( !tsch_iter_read_sint( &fl.iter, (uint8_t*)&res, sizeof(res) ) ) { rv = 0; }
+        if( !tsch_iter_read_sint( &fl.iter, (uint8_t*)&res, sizeof(res) ) ) { rv = false; }
         else if( valconv( typ, buf, len, TSCH_SINT, (uint8_t*)&res, sizeof(res) ) )
         {
-            rv = len;
+            rv = true;
         }
         else { }
     }
@@ -755,10 +756,10 @@ static tsch_size_t v_tsch_flater_read_any( tsch_flater_t *flat, tsch_ntype_t typ
     {
         tsch_size_t vlen = tsch_iter_vlen( &fl.iter );
         uint64_t res = 0;
-        if( (vlen > sizeof(res)) || (!tsch_iter_read_typX( &fl.iter, (uint8_t*)&res, vlen )) ) { rv = 0; }
+        if( (vlen > sizeof(res)) || (!tsch_iter_read_typX( &fl.iter, (uint8_t*)&res, vlen )) ) { rv = false; }
         else if( valconv( typ, buf, len, vlen == sizeof(float) ? TSCH_FLOAT32 : TSCH_FLOAT64, (uint8_t*)&res, vlen ) )
         {
-            rv = len;
+            rv = true;
         }
         else { }
     }
@@ -766,55 +767,57 @@ static tsch_size_t v_tsch_flater_read_any( tsch_flater_t *flat, tsch_ntype_t typ
     {
         // read out TSCH_BOOL-s, make type conversion if needed
         uint64_t res = 0;
-        if( !tsch_iter_read_bool( &fl.iter, (bool*)&res ) ) { rv = 0; }
+        if( !tsch_iter_read_bool( &fl.iter, (bool*)&res ) ) { rv = false; }
         else if( valconv( typ, buf, len, fl.row.ntype, (uint8_t*)&res, sizeof(bool) ) )
         {
-            rv = len;
+            rv = true;
         }
         else { }
     }
     else if( ok && (fl.row.ntype == TSCH_FLAG) && (fl.iter.lc == 0) )
     {
         bool res = true;
-        if( valconv( typ, buf, len, TSCH_BOOL, (uint8_t*)&res, sizeof(res) ) ) { rv = len; }
+        if( valconv( typ, buf, len, TSCH_BOOL, (uint8_t*)&res, sizeof(res) ) ) { rv = true; }
         else { }
     }
     else
     {
-        rv = 0;   // we do not know how to read such thing
+        rv = false;   // we do not know how to read such thing
     }
 
     return rv;
 }
 
-tsch_size_t tsch_flater_read_any( tsch_flater_t *flat, tsch_ntype_t typ, uint8_t *buf, tsch_size_t len, ... )
+bool tsch_flater_read_any( tsch_flater_t *flat, tsch_ntype_t typ, uint8_t *buf, tsch_size_t len, ... )
 {
     va_list argptr;
-    tsch_size_t rv = 0;
+    bool rv = false;
     bool ok = (flat != NULL) && (flat->idx != 0) && (flat->iter.blob.buf != NULL);
 
     if( ok )
     {
         va_start( argptr, len );
-        rv = v_tsch_flater_read_any( flat, typ, buf, len, argptr );
+        rv = v_tsch_flater_read_any( flat, typ, buf, len, NULL, argptr );
         va_end( argptr );
     }
 
     return rv;
 }
 
-tsch_size_t tsch_flater_read_blob( tsch_flater_t *flat, tsch_blob_t *blob, ... )
+bool tsch_flater_read_blob( tsch_flater_t *flat, tsch_blob_t *blob, ... )
 {
     va_list argptr;
-    tsch_size_t rv = 0;
+    bool rv = false;
     bool ok = (flat != NULL) && (flat->idx != 0) && (flat->iter.blob.buf != NULL) && (blob != NULL);
+    tsch_size_t value_len = 0;
 
     if( ok )
     {
         va_start( argptr, blob );
-        rv = v_tsch_flater_read_any( flat, TSCH_BLOB, blob->buf, blob->len, argptr );
+        rv = v_tsch_flater_read_any( flat, TSCH_BLOB, blob->buf, blob->len, &value_len, argptr );
         va_end( argptr );
     }
+    if( rv ) { blob->len = value_len; }
 
     return rv;
 }
@@ -843,7 +846,7 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
         if( (fl.row.ntype == TSCH_BLOB) || (fl.row.ntype == TSCH_UTF8) )
         {
             tsch_blob_t tmp = { .buf = buf, .len = len };
-            rv = tsch_iter_write_blob( &fl.iter, fl.row.item, &tmp );
+            rv = tsch_iter_write_blob( &fl.iter, fl.row.item, &tmp ) ? ((len > 0) ? len : 1) : 0;
         }
         else
         {
@@ -895,7 +898,7 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
             // writing cleared field
             if( ntype_is_float( fl.row.ntype ) )
             {
-                rv = tsch_iter_write_typX( &fl.iter, fl.row.item, NULL, tolen );
+                rv = tsch_iter_write_typX( &fl.iter, fl.row.item, NULL, tolen ) ? tolen : 0;
             }
             ok = false; // writing a cleared non-float field is not supported
         }
@@ -909,14 +912,16 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
         if( ok && (fl.row.ntype == TSCH_UINT) )
         {
             uint64_t value = 0;
+            tsch_size_t write_idx = fl.iter.idx;
             memcpy( &value, result, tolen );
-            rv = tsch_iter_write_uint( &fl.iter, fl.row.item, value );
+            if( tsch_iter_write_uint( &fl.iter, fl.row.item, value ) ) { rv = fl.iter.idx - write_idx - tsch_vluint_len( (fl.row.item << 2) | 1 ); }
         }
         if( ok && (fl.row.ntype == TSCH_SINT) )
         {
             int64_t value = result[tolen - 1] & 0x80 ? -1 : 0;
+            tsch_size_t write_idx = fl.iter.idx;
             memcpy( &value, result, tolen );
-            rv = tsch_iter_write_sint( &fl.iter, fl.row.item, value );
+            if( tsch_iter_write_sint( &fl.iter, fl.row.item, value ) ) { rv = fl.iter.idx - write_idx - tsch_vluint_len( (fl.row.item << 2) | 1 ); }
         }
         if( ok && (fl.row.ntype == TSCH_BOOL) )
         {
@@ -925,7 +930,7 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
         }
         if( ok && ntype_is_float( fl.row.ntype ) )
         {
-            rv = tsch_iter_write_typX( &fl.iter, fl.row.item, result, tolen );
+            rv = tsch_iter_write_typX( &fl.iter, fl.row.item, result, tolen ) ? tolen : 0;
         }
     }
     else { }

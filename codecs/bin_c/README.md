@@ -69,8 +69,8 @@ bool handle(tsch_blob_t request, tsch_blob_t response)
         if (input.tag == 1)
         {
             uint32_t value;
-            if (rv) { rv = tsch_iter_read(&input, &value) != 0; }
-            if (rv) { rv = tsch_iter_write(&output, input.tag, &value) != 0; }
+            if (rv) { rv = tsch_iter_read(&input, &value); }
+            if (rv) { rv = tsch_iter_write(&output, input.tag, &value); }
         }
         /* Unknown input items are intentionally skipped. */
     }
@@ -83,7 +83,9 @@ For schema-generated messages, every nonzero tag is unique within its scope; the
 therefore determines the item form and dispatch code does not need a second `lc` check.
 
 Writes are append-only. A write that does not fit leaves the output buffer and iterator
-unchanged. Keep input and output storage non-overlapping.
+unchanged. Every raw iterator value writer returns `true` on success and `false` on
+failure, including empty BLOB and UTF8 values. Keep input and output storage
+non-overlapping.
 
 Each iterator represents exactly one scope. When it points at a TC item, initialise a
 separate child iterator with `tsch_iter_enter_scope(&child, &parent)`. The child stops at
@@ -153,13 +155,13 @@ bool read_device_info(
         rv = tsch_flater_read(
                  &info,
                  message_length,
-                 TSCH_NAM_DEVICE_INFO__info_msglen) != 0;
+                 TSCH_NAM_DEVICE_INFO__info_msglen);
     }
     if (rv) {
         rv = tsch_flater_read(
                  &info,
                  device_name,
-                 TSCH_NAM_DEVICE_INFO__info_name) != 0;
+                 TSCH_NAM_DEVICE_INFO__info_name);
     }
 
     return rv;
@@ -221,6 +223,12 @@ The canonical device-information schema is
 [`test/device_info.schema`](test/device_info.schema). Its UTF8 fields are direct TLV
 values, `serial` is a TV `UINT`, slices are requested through `info.slice`, and binary
 schema rows are carried by the `info.schbin` variadic.
+
+Both `tsch_iter_read()` and `tsch_flater_read()` return `bool`. For a `tsch_blob_t`,
+`len` is the available destination capacity before the call and the decoded value
+length after a successful call. Empty BLOB values therefore succeed with `len == 0`.
+On failure, the original capacity and destination bytes remain unchanged. Restore the
+capacity before reusing the same BLOB as the destination of another read.
 
 ## Numeric conversions
 

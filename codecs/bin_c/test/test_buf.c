@@ -32,6 +32,13 @@ bool test_buf( void )
     test( !tsch_iter_next( &free_iter ) && tsch_iter_is_end( &free_iter ), LINE("free-space test buffer TE missing") );
     test( tsch_iter_write_flag( &free_iter, 1 ), LINE("free-space test flag write failed") );
     test( tsch_iter_buff_free( &free_iter ) == sizeof(free_storage) - 2, LINE("appended item must reduce free space by its encoded size") );
+    tsch_blob_t empty_value = { .buf = NULL, .len = 0 };
+    test( tsch_iter_write_blob( &free_iter, 2, &empty_value ), LINE( "empty BLOB write must succeed" ) );
+    test( tsch_iter_write_utf8( &free_iter, 3, "" ), LINE( "empty UTF8 write must succeed" ) );
+    tsch_iter_t before_invalid_write = free_iter;
+    test( !tsch_iter_write_blob( &free_iter, 4, NULL ), LINE( "null BLOB write must fail" ) );
+    test( !tsch_iter_write_utf8( &free_iter, 4, NULL ), LINE( "null UTF8 write must fail" ) );
+    test( memcmp( &free_iter, &before_invalid_write, sizeof(free_iter) ) == 0, LINE( "rejected value writes must preserve the iterator" ) );
     uint8_t malformed_storage[] = { 0x05, 0x80 };
     tsch_blob_t malformed_free_blob = { .buf = malformed_storage, .len = sizeof(malformed_storage) };
     tsch_iter_t malformed_free_iter = TSCH_ITER_INIT( malformed_free_blob );
@@ -46,7 +53,7 @@ bool test_buf( void )
     test( tsch_tlv_size( TSCH_NOTHING >> 2, 0 ) == 6, LINE("largest encodable tag must use five tag bytes") );
     test( tsch_tlv_size( (TSCH_NOTHING >> 2) + 1, 0 ) == 0, LINE("unencodable tag must have zero TLV size") );
     test( !tsch_iter_next( &sized_iter ) && tsch_iter_is_end( &sized_iter ), LINE("TLV-size test buffer TE missing") );
-    test( tsch_iter_write_typX( &sized_iter, 32, NULL, 128 ) == 128, LINE("TLV-size test item write failed") );
+    test( tsch_iter_write_typX( &sized_iter, 32, NULL, 128 ), LINE("TLV-size test item write failed") );
     test( tsch_tlv_size( 32, 128 ) == sized_iter.idx, LINE("TLV size must equal the emitted item size without TE") );
 
     uint8_t storage[128];
@@ -56,13 +63,13 @@ bool test_buf( void )
     test( tsch_iter_write_flag( &root, 1 ), LINE("writing TF failed") );
     uint32_t u32 = 300;
     test( tsch_iter_is_end( &root ), LINE("TF write must advance to TE") );
-    test( tsch_iter_write( &root, 2, &u32 ) > 0, LINE("writing unsigned TV failed") );
+    test( tsch_iter_write( &root, 2, &u32 ), LINE("writing unsigned TV failed") );
     int32_t s32 = -65;
     test( tsch_iter_is_end( &root ), LINE("UINT write must advance to TE") );
-    test( tsch_iter_write( &root, 3, &s32 ) > 0, LINE("writing signed TV failed") );
+    test( tsch_iter_write( &root, 3, &s32 ), LINE("writing signed TV failed") );
     tsch_blob_t blob = { .buf = (uint8_t *)"abc", .len = 3 };
     test( tsch_iter_is_end( &root ), LINE("SINT write must advance to TE") );
-    test( tsch_iter_write( &root, 4, &blob ) == 3, LINE("writing TLV failed") );
+    test( tsch_iter_write( &root, 4, &blob ), LINE("writing TLV failed") );
 
     test( tsch_iter_is_end( &root ), LINE("TLV write must advance to TE") );
     test( tsch_iter_write_scope( &root, 5 ), LINE("writing TC failed") );
@@ -73,14 +80,14 @@ bool test_buf( void )
         LINE("child iterator must use scope-relative storage") );
     test( !tsch_iter_next( &child ) && tsch_iter_is_end( &child ), LINE("new child must point to TE") );
     bool boolean = true;
-    test( tsch_iter_write( &child, 1, &boolean ) > 0, LINE("writing BOOL TV failed") );
+    test( tsch_iter_write( &child, 1, &boolean ), LINE("writing BOOL TV failed") );
     test( tsch_iter_is_end( &child ), LINE("BOOL write must stop at child TE") );
     test( tsch_iter_write_scope( &child, 2 ), LINE("writing nested TC failed") );
     tsch_iter_t grandchild;
     test( tsch_iter_enter_scope( &grandchild, &child ), LINE("entering nested TC failed") );
     test( !tsch_iter_next( &grandchild ) && tsch_iter_is_end( &grandchild ), LINE("new grandchild must point to TE") );
     uint8_t u8 = 7;
-    test( tsch_iter_write( &grandchild, 1, &u8 ) > 0, LINE("writing nested TV failed") );
+    test( tsch_iter_write( &grandchild, 1, &u8 ), LINE("writing nested TV failed") );
     tsch_iter_t wrong_parent = root;
     tsch_iter_t grandchild_before = grandchild;
     tsch_iter_t wrong_parent_before = wrong_parent;
@@ -112,15 +119,25 @@ bool test_buf( void )
     test( tsch_iter_next( &root ) && root.tag == 1 && root.lc == 0, LINE("TF decoding failed") );
     test( tsch_iter_next( &root ) && root.tag == 2 && root.lc == 1, LINE("UINT TV decoding failed") );
     u32 = 0;
-    test( tsch_iter_read( &root, &u32 ) == sizeof(u32) && u32 == 300, LINE("UINT TV value failed") );
+    test( tsch_iter_read( &root, &u32 ) && (u32 == 300), LINE("UINT TV value failed") );
     test( tsch_iter_next( &root ) && root.tag == 3 && root.lc == 1, LINE("SINT TV decoding failed") );
     s32 = 0;
-    test( tsch_iter_read( &root, &s32 ) == sizeof(s32) && s32 == -65, LINE("SINT TV value failed") );
+    test( tsch_iter_read( &root, &s32 ) && (s32 == -65), LINE("SINT TV value failed") );
     test( tsch_iter_next( &root ) && root.tag == 4 && root.lc == 2, LINE("TLV decoding failed") );
     uint8_t out[4] = { 0 };
     tsch_blob_t output = { .buf = out, .len = sizeof(out) };
-    test( tsch_iter_read( &root, &output ) == 3 && memcmp( out, "abc", 3 ) == 0, LINE("TLV value failed") );
+    test( tsch_iter_read( &root, &output ) && (output.len == 3) && (memcmp( out, "abc", 3 ) == 0), LINE("TLV value failed") );
+    uint8_t small_out[2] = { 0xa5, 0x5a };
+    tsch_blob_t small_output = { .buf = small_out, .len = sizeof(small_out) };
+    test( !tsch_iter_read( &root, &small_output ), LINE( "undersized BLOB destination must fail" ) );
+    test( (small_output.len == sizeof(small_out)) && (small_out[0] == 0xa5) && (small_out[1] == 0x5a), LINE( "failed BLOB read must preserve destination" ) );
     test( tsch_iter_next( &root ) && root.tag == 5 && root.lc == 3, LINE("TC decoding failed") );
+
+    uint8_t empty_tlv[] = { 0x06, 0x00, 0x00 };
+    tsch_blob_t empty_message = { .buf = empty_tlv, .len = sizeof(empty_tlv) };
+    tsch_iter_t empty_iter = TSCH_ITER_INIT( empty_message );
+    tsch_blob_t empty_read_output = { .buf = NULL, .len = 0 };
+    test( tsch_iter_next( &empty_iter ) && tsch_iter_read( &empty_iter, &empty_read_output ) && (empty_read_output.len == 0), LINE( "empty BLOB read must succeed" ) );
 
     tsch_iter_t independent;
     test( tsch_iter_enter_scope( &independent, &root ), LINE("independent scope init failed") );
@@ -152,7 +169,7 @@ bool test_buf( void )
     tsch_iter_t exact;
     test( tsch_iter_init_output( &exact, exact_blob ) == &exact, LINE("exact output initialization failed") );
     test( !tsch_iter_next( &exact ) && tsch_iter_is_end( &exact ), LINE("exact-fit message TE missing") );
-    test( tsch_iter_write_uint( &exact, 1, 300 ) == 2, LINE("exact-fit TV append failed") );
+    test( tsch_iter_write_uint( &exact, 1, 300 ), LINE("exact-fit TV append failed") );
     test( exact.idx == 3 && exact.next == 4 && tsch_iter_is_end( &exact ) && exact_storage[3] == 0,
         LINE("exact-fit append must finish at TE") );
 
@@ -164,7 +181,7 @@ bool test_buf( void )
     test( tsch_iter_init_output( &short_iter, short_blob ) == &short_iter, LINE("short output initialization failed") );
     test( !tsch_iter_next( &short_iter ) && tsch_iter_is_end( &short_iter ), LINE("short message TE missing") );
     before = short_iter;
-    test( tsch_iter_write_uint( &short_iter, 1, 300 ) == 0, LINE("append without TE capacity must fail") );
+    test( !tsch_iter_write_uint( &short_iter, 1, 300 ), LINE("append without TE capacity must fail") );
     test( memcmp( short_storage, short_expected, sizeof(short_storage) ) == 0,
         LINE("capacity failure changed buffer") );
     test( memcmp( &short_iter, &before, sizeof(before) ) == 0,
@@ -176,7 +193,7 @@ bool test_buf( void )
     tsch_blob_t populated_blob = { .buf = populated_storage, .len = sizeof(populated_storage) };
     tsch_iter_t populated = TSCH_ITER_INIT( populated_blob );
     before = populated;
-    test( tsch_iter_write_uint( &populated, 2, 1 ) == 0,
+    test( !tsch_iter_write_uint( &populated, 2, 1 ),
         LINE("clean iterator must not append before finding the existing end") );
     test( memcmp( populated_storage, populated_expected, sizeof(populated_storage) ) == 0 &&
         memcmp( &populated, &before, sizeof(before) ) == 0,
@@ -188,23 +205,23 @@ bool test_buf( void )
     test( tsch_iter_init_output( &wide, wide_blob ) == &wide, LINE("wide output initialization failed") );
     test( !tsch_iter_next( &wide ) && tsch_iter_is_end( &wide ), LINE("wide message TE missing") );
     uint64_t u64 = UINT64_MAX;
-    test( tsch_iter_write( &wide, 1, &u64 ) == 10, LINE("UINT64 TV write failed") );
+    test( tsch_iter_write( &wide, 1, &u64 ), LINE("UINT64 TV write failed") );
     test( tsch_iter_is_end( &wide ), LINE("wide UINT write must advance to TE") );
     int64_t s64 = INT64_MIN;
-    test( tsch_iter_write( &wide, 2, &s64 ) == 10, LINE("SINT64 TV write failed") );
+    test( tsch_iter_write( &wide, 2, &s64 ), LINE("SINT64 TV write failed") );
     tsch_iter_reset( &wide );
     u64 = 0;
-    test( tsch_iter_next( &wide ) && tsch_iter_read( &wide, &u64 ) == sizeof(u64) && u64 == UINT64_MAX,
+    test( tsch_iter_next( &wide ) && tsch_iter_read( &wide, &u64 ) && (u64 == UINT64_MAX),
         LINE("UINT64 TV read failed") );
     s64 = 0;
-    test( tsch_iter_next( &wide ) && tsch_iter_read( &wide, &s64 ) == sizeof(s64) && s64 == INT64_MIN,
+    test( tsch_iter_next( &wide ) && tsch_iter_read( &wide, &s64 ) && (s64 == INT64_MIN),
         LINE("SINT64 TV read failed") );
 
     uint8_t unterminated_root[] = { 0x05, 0x2a };
     tsch_blob_t bounded_blob = { .buf = unterminated_root, .len = sizeof(unterminated_root) };
     tsch_iter_t bounded = TSCH_ITER_INIT( bounded_blob );
     u8 = 0;
-    test( tsch_iter_next( &bounded ) && tsch_iter_read( &bounded, &u8 ) == 1 && u8 == 42,
+    test( tsch_iter_next( &bounded ) && tsch_iter_read( &bounded, &u8 ) && (u8 == 42),
         LINE("bounded root TV failed") );
     test( !tsch_iter_next( &bounded ) && !tsch_iter_is_ok( &bounded ) && !tsch_iter_is_end( &bounded ),
         LINE("root blob boundary must be handled by the application") );

@@ -173,14 +173,17 @@ tsch_iter_t* tsch_iter_reset( tsch_iter_t *iter )
 ;
 
 /**
- * Methods for copying data out from the TLV value field.
- * If value is NULL no copy happens, instead length of value is returned.
+ * Methods for copying data out from the TLV value field. Use tsch_iter_vlen()
+ * explicitly when only the encoded value length is needed.
  *
  * @arg iter - pointer to iterator object
  * @arg value - pointer to variable field where to copy
  *
- * @return 0 unsuccessful
- * @return number of bytes read out
+ * For tsch_blob_t, len is the destination capacity on entry and the decoded
+ * value length on success. It remains unchanged on failure.
+ *
+ * @return true on success
+ * @return false on failure
  */
 #define tsch_iter_read( iter, value ) _Generic((value), \
     bool*:        tsch_iter_read_bool( (iter), (bool*)(value) ), \
@@ -194,7 +197,7 @@ tsch_iter_t* tsch_iter_reset( tsch_iter_t *iter )
     int64_t*:     tsch_iter_read_sint( (iter), (uint8_t*)(value), sizeof(*(value)) ), \
     char*:        restricted__use_blob_instead(), \
     tsch_blob_t*: tsch_iter_read_blob( (iter), (tsch_blob_t*)(value) ), \
-    void*:        tsch_iter_vlen( (iter) ), \
+    void*:        restricted__use_blob_instead(), \
     default:      tsch_iter_read_typX( (iter), (uint8_t*)(value), sizeof((value)[0]) ) \
 )
 
@@ -205,8 +208,8 @@ tsch_iter_t* tsch_iter_reset( tsch_iter_t *iter )
  * @arg tag - value of the tag
  * @arg var - pointer to variable field
  *
- * @return 0 on failure
- * @return number of value bytes written
+ * @return true on success
+ * @return false on failure
  */
 #define tsch_iter_write( iter, tag, value ) _Generic((value), \
     bool*:        tsch_iter_write_bool( (iter), (tsch_size_t)(tag), (bool*)(value) ), \
@@ -429,12 +432,12 @@ bool tsch_iter_write_bool( tsch_iter_t *iter, tsch_size_t tag, bool *value )
 bool tsch_iter_write_flag( tsch_iter_t *iter, tsch_size_t tag );
 
 /** Append an unsigned TV value and advance to TE, or read an unsigned TV value. */
-tsch_size_t tsch_iter_write_uint( tsch_iter_t *iter, tsch_size_t tag, uint64_t value );
-tsch_size_t tsch_iter_read_uint( tsch_iter_t *iter, uint8_t *value, tsch_size_t size );
+bool tsch_iter_write_uint( tsch_iter_t *iter, tsch_size_t tag, uint64_t value );
+bool tsch_iter_read_uint( tsch_iter_t *iter, uint8_t *value, tsch_size_t size );
 
 /** Append a signed TV value and advance to TE, or read a signed TV value. */
-tsch_size_t tsch_iter_write_sint( tsch_iter_t *iter, tsch_size_t tag, int64_t value );
-tsch_size_t tsch_iter_read_sint( tsch_iter_t *iter, uint8_t *value, tsch_size_t size );
+bool tsch_iter_write_sint( tsch_iter_t *iter, tsch_size_t tag, int64_t value );
+bool tsch_iter_read_sint( tsch_iter_t *iter, uint8_t *value, tsch_size_t size );
 
 /**
  * Read the iterator value field as any finite value
@@ -443,25 +446,28 @@ tsch_size_t tsch_iter_read_sint( tsch_iter_t *iter, uint8_t *value, tsch_size_t 
  * @arg value - pointer to the value to copy the value over
  * @arg len - length of the finite value memory field
  *
- * @return 0 on failure
- * @return number of bytes read out
+ * @return true on success
+ * @return false on failure
  */
-tsch_size_t tsch_iter_read_typX( tsch_iter_t *iter, uint8_t *value, tsch_size_t len )
+bool tsch_iter_read_typX( tsch_iter_t *iter, uint8_t *value, tsch_size_t len )
 ;
 
 /**
- * Read the iterator value field as any blob, the blob must have more memory than
- * the iterator value field. If less than blob len is read, the remainder of blob is
+ * Read the iterator value field as any blob. The blob must have at least as much
+ * memory as the iterator value field. If less than blob capacity is read, the remainder is
  * filled with 0 bytes.
  *
  *
  * @arg iter - the iterator
  * @arg value - pointer to the blob where to copy the value over
  *
- * @return 0 on failure
- * @return number of bytes read out
+ * On success value->len is changed from buffer capacity to the decoded length.
+ * On failure value and its buffer remain unchanged.
+ *
+ * @return true on success
+ * @return false on failure
  */
-tsch_size_t tsch_iter_read_blob( tsch_iter_t *iter, tsch_blob_t *value )
+bool tsch_iter_read_blob( tsch_iter_t *iter, tsch_blob_t *value )
 ;
 
 /**
@@ -476,10 +482,10 @@ tsch_size_t tsch_iter_read_blob( tsch_iter_t *iter, tsch_blob_t *value )
  * @arg value - pointer to the value to copy the value from
  * @arg len - length of the finite value memory field
  *
- * @return 0 on failure
- * @return number of value bytes written, for null return 1
+ * @return true on success
+ * @return false on failure
  */
-tsch_size_t tsch_iter_write_typX( tsch_iter_t *iter, tsch_size_t tag, uint8_t *value, tsch_size_t len )
+bool tsch_iter_write_typX( tsch_iter_t *iter, tsch_size_t tag, uint8_t *value, tsch_size_t len )
 ;
 
 /**
@@ -491,10 +497,10 @@ tsch_size_t tsch_iter_write_typX( tsch_iter_t *iter, tsch_size_t tag, uint8_t *v
  * @arg tag - the tag value
  * @arg value - the pointer to blob
  *
- * @return 0 on failure
- * @return size written on success
+ * @return true on success
+ * @return false on failure
  */
-tsch_size_t tsch_iter_write_blob( tsch_iter_t *iter, tsch_size_t tag, tsch_blob_t *value )
+bool tsch_iter_write_blob( tsch_iter_t *iter, tsch_size_t tag, tsch_blob_t *value )
 ;
 
 /**
@@ -505,10 +511,10 @@ tsch_size_t tsch_iter_write_blob( tsch_iter_t *iter, tsch_size_t tag, tsch_blob_
  * @arg tag - the tag value
  * @arg value - the pointer to string
  *
- * @return 0 on failure
- * @return size written on success
+ * @return true on success
+ * @return false on failure
  */
-tsch_size_t tsch_iter_write_utf8( tsch_iter_t *iter, tsch_size_t tag, char *value )
+bool tsch_iter_write_utf8( tsch_iter_t *iter, tsch_size_t tag, char *value )
 ;
 
 /**

@@ -101,7 +101,7 @@ the C destination supplied by the caller.
 - Add `tsch_iter_t *tsch_iter_reset_status(tsch_iter_t *iter)`. It clears only the
   accumulated status and leaves iterator position and decoded-item state unchanged.
 - A raw integer read that exceeds its C destination clamps and writes the destination,
-  sets `CLAMP_MIN` or `CLAMP_MAX`, but returns failure (`0`). The status tells the
+  sets `CLAMP_MIN` or `CLAMP_MAX`, but returns `false`. The status tells the
   caller that the written clamped value is usable.
 - A missing or malformed read returns failure, sets the corresponding status bit, and
   leaves the destination unchanged.
@@ -109,7 +109,7 @@ the C destination supplied by the caller.
   uses the raw iterator. Direct iterator users manage status themselves.
 - Do not add strict/permissive state to `tsch_iter_t` or its initializers.
 
-## Current C iteration and writing invariants to preserve
+## Current C iteration and value-I/O invariants to preserve
 
 - `tsch_flater_next()` returns `bool`: `true` means it advanced to an accepted,
   schema-described item. It returns `false` at the current scope's TE, when no later
@@ -118,10 +118,19 @@ the C destination supplied by the caller.
   skips that item and continues searching within the same call. Schema-unknown and
   recoverably malformed items are likewise skipped. A veto must not prematurely end a
   normal `while( tsch_flater_next( &flat ) )` validation traversal.
-- Convert all C raw-iterator and flaterator value-writing operations from historical
-  byte-count returns to `bool`: `true` means the requested write or omission succeeded,
-  and `false` means it failed. The iterators now own their positions, so callers no
-  longer need a returned byte count for index advancement.
+- All C raw-iterator and flaterator value-reading operations return `bool`. `true`
+  means the value was read and accepted by current policy; `false` means missing,
+  malformed, incompatible, or vetoed. Future clamped reads may write the clamped
+  destination while returning `false`, as described by the status and callback rules.
+- For BLOB reads, `blob->len` is destination capacity on entry and decoded length on
+  success. An empty BLOB therefore returns `true` with length zero. On failure both the
+  BLOB buffer and `blob->len` remain unchanged. Code that only needs the encoded value
+  length calls `tsch_iter_vlen()` explicitly.
+- All C raw-iterator value-writing operations return `bool`: `true` means the requested
+  write succeeded and `false` means it failed. Convert the remaining flaterator value
+  writers from historical byte-count returns to the same boolean contract. Iterators
+  now own their positions, so callers no longer need a returned byte count for index
+  advancement.
 - Successful writing of an empty `BLOB` returns `true`. Successful omission of a false
   schema `FLAG` also returns `true`; callback veto returns `false`. Scope-writing APIs
   already return `bool` and retain that contract.
@@ -325,6 +334,10 @@ the callback reads the schema type from the flaterator and receives `peer_type`.
 - Test boolean write results for successful scalar writes, empty `BLOB`, accepted false
   `FLAG` omission, callback veto, insufficient buffer space, and scope rollback. No C
   writer may expose or require a byte-count return.
+- Test boolean raw-iterator and flaterator read results for scalars, empty and nonempty
+  BLOBs, missing or malformed values, conversion failure, and future callback veto.
+  Confirm successful BLOB reads publish the decoded length and failed reads preserve
+  both the original capacity and destination buffer.
 - Test raw iterator `MISSING`, `CLAMP_MIN`, `CLAMP_MAX`, and `MALFORMED` accumulation,
   clamped destination writes with failure returns, and `tsch_iter_reset_status()`.
 - Test absent/present `FLAG` reads and confirm absent `BOOL` remains missing.

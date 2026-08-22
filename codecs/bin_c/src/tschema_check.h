@@ -404,15 +404,15 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  * @param buf : uint8_t* - pointer to the variable memory.
  * @param len : size_t - length of the buf in bytes.
  * @param ... : size_t - the 0 terminated list of indexes of tlv item's name field for location change before write.
- * @return size_t - number of data bytes copied, 0 on error.
+ * @return bool - true on success, false on failure or policy veto.
  *
  */
 #define tsch_flater_read( flat, value, ... ) ({                                                          \
-    tsch_size_t tsch_flater_read_any( tsch_flater_t *, tsch_ntype_t, uint8_t *, size_t, ... );        \
-    tsch_size_t tsch_flater_read_blob( tsch_flater_t *, tsch_blob_t*, ... );                           \
-    tsch_size_t tsch_flater_read_donotuse( void )                                                      \
+    bool tsch_flater_read_any( tsch_flater_t *, tsch_ntype_t, uint8_t *, size_t, ... );                 \
+    bool tsch_flater_read_blob( tsch_flater_t *, tsch_blob_t*, ... );                                  \
+    bool tsch_flater_read_donotuse( void )                                                             \
         __attribute__((error("tsch_flater_read does not support this value type")));                  \
-    tsch_size_t rv = tsch_flater_read_select( (flat), (value), ##__VA_ARGS__ ); rv; })
+    bool rv = tsch_flater_read_select( (flat), (value), ##__VA_ARGS__ ); rv; })
 
 /**
  * Convenient macro for reading value from message into any kind of data containers.
@@ -420,7 +420,10 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  * @param flat : tsch_flater_t* - pointer to the flaterotator
  * @param value : various* - pointer to the various data containers
  * @param ... : size_t - indexes of the names, does not need to be 0 ending
- * @return size_t - number of bytes read out, 0 on error.
+ * For tsch_blob_t, len is the destination capacity on entry and the decoded
+ * value length on success. It is unchanged on failure.
+ *
+ * @return bool - true on success, false on failure or policy veto.
  *
  * @example
  * do{

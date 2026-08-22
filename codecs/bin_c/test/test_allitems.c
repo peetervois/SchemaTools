@@ -59,22 +59,22 @@ bool test_allitems( void )
     test( tsch_iter_next( &iter ) && (iter.tag == 1000) && (iter.lc == 0) && !tsch_iter_next( &iter ) && tsch_iter_is_end( &iter ), LINE( "iterator root TE failed" ) );
     if( ok ) { ok = tsch_flater_init_input( &flat, &schema, reference_message ); }
     test( ok, LINE( "allitems schema initialization failed" ) );
-    test( tsch_flater_read( &flat, &flag, TSCH_NAM_ALLITEMS__test_flag ) == sizeof(flag) && flag, LINE( "flag decode failed" ) );
-    test( tsch_flater_read( &flat, &boolean, TSCH_NAM_ALLITEMS__test_bool ) == sizeof(boolean) && !boolean, LINE( "bool decode failed" ) );
-    test( tsch_flater_read( &flat, &uint_value, TSCH_NAM_ALLITEMS__test_uint ) == sizeof(uint_value) && uint_value == 34567, LINE( "uint decode failed" ) );
-    test( tsch_flater_read( &flat, &sint_value, TSCH_NAM_ALLITEMS__test_sint ) == sizeof(sint_value) && sint_value == -34567, LINE( "sint decode failed" ) );
-    test( tsch_flater_read( &flat, &float32_value, TSCH_NAM_ALLITEMS__test_float32 ) == sizeof(float32_value) && fabsf( float32_value - 12.345f ) <= 0.0005f, LINE( "FLOAT32 decode failed" ) );
-    test( tsch_flater_read( &flat, &float64_value, TSCH_NAM_ALLITEMS__test_float64 ) == sizeof(float64_value) && float64_value == 12.345678901234567, LINE( "FLOAT64 decode failed" ) );
+    test( tsch_flater_read( &flat, &flag, TSCH_NAM_ALLITEMS__test_flag ) && flag, LINE( "flag decode failed" ) );
+    test( tsch_flater_read( &flat, &boolean, TSCH_NAM_ALLITEMS__test_bool ) && (!boolean), LINE( "bool decode failed" ) );
+    test( tsch_flater_read( &flat, &uint_value, TSCH_NAM_ALLITEMS__test_uint ) && (uint_value == 34567), LINE( "uint decode failed" ) );
+    test( tsch_flater_read( &flat, &sint_value, TSCH_NAM_ALLITEMS__test_sint ) && (sint_value == -34567), LINE( "sint decode failed" ) );
+    test( tsch_flater_read( &flat, &float32_value, TSCH_NAM_ALLITEMS__test_float32 ) && (fabsf( float32_value - 12.345f ) <= 0.0005f), LINE( "FLOAT32 decode failed" ) );
+    test( tsch_flater_read( &flat, &float64_value, TSCH_NAM_ALLITEMS__test_float64 ) && (float64_value == 12.345678901234567), LINE( "FLOAT64 decode failed" ) );
 
     printf( "   -- Testing scoped tags reused from root\n" );
     test( tsch_flater_init_input( &flat, &schema, scoped_message ), LINE( "scoped reference initialization failed" ) );
     test( tsch_flater_next( &flat ) && (tsch_flater_tag_n( &flat ) == TSCH_NAM_ALLITEMS__test_collection), LINE( "collection item failed" ) );
     tsch_flater_t collection;
     test( tsch_flater_enter_scope( &collection, &flat ), LINE( "collection scope entry failed" ) );
-    test( tsch_flater_read( &collection, &flag, TSCH_NAM_ALLITEMS__test_collection_a_flag ) == sizeof(flag) && flag, LINE( "collection reused FLAG tag failed" ) );
-    test( tsch_flater_read( &collection, &boolean, TSCH_NAM_ALLITEMS__test_collection_a_bool ) == sizeof(boolean) && !boolean, LINE( "collection reused BOOL tag failed" ) );
+    test( tsch_flater_read( &collection, &flag, TSCH_NAM_ALLITEMS__test_collection_a_flag ) && flag, LINE( "collection reused FLAG tag failed" ) );
+    test( tsch_flater_read( &collection, &boolean, TSCH_NAM_ALLITEMS__test_collection_a_bool ) && (!boolean), LINE( "collection reused BOOL tag failed" ) );
     sint_value = 0;
-    test( tsch_flater_read( &collection, &sint_value, TSCH_NAM_ALLITEMS__test_collection_a_sint ) == sizeof(sint_value) && sint_value == -456, LINE( "collection reused SINT tag failed" ) );
+    test( tsch_flater_read( &collection, &sint_value, TSCH_NAM_ALLITEMS__test_collection_a_sint ) && (sint_value == -456), LINE( "collection reused SINT tag failed" ) );
     test( tsch_flater_next( &flat ) && (tsch_flater_tag_n( &flat ) == TSCH_NAM_ALLITEMS__test_variadic), LINE( "variadic item failed" ) );
     tsch_flater_t variadic;
     test( tsch_flater_enter_scope( &variadic, &flat ), LINE( "variadic scope entry failed" ) );
@@ -106,8 +106,8 @@ bool test_allitems( void )
     test( tsch_flater_enter_scope( &variadic, &flat ), LINE( "signed integer FLOAT variadic scope entry failed" ) );
     float32_value = 0.0f;
     float64_value = 0.0;
-    test( tsch_flater_read( &variadic, &float32_value, TSCH_NAM_ALLITEMS__test_variadic_a_float32 ) == sizeof(float32_value) && float32_value == -12345.0f, LINE( "signed integer FLOAT32 conversion failed" ) );
-    test( tsch_flater_read( &variadic, &float64_value, TSCH_NAM_ALLITEMS__test_variadic_a_float64 ) == sizeof(float64_value) && float64_value == -1234567890123456.0, LINE( "signed integer FLOAT64 conversion failed" ) );
+    test( tsch_flater_read( &variadic, &float32_value, TSCH_NAM_ALLITEMS__test_variadic_a_float32 ) && (float32_value == -12345.0f), LINE( "signed integer FLOAT32 conversion failed" ) );
+    test( tsch_flater_read( &variadic, &float64_value, TSCH_NAM_ALLITEMS__test_variadic_a_float64 ) && (float64_value == -1234567890123456.0), LINE( "signed integer FLOAT64 conversion failed" ) );
 
     uint8_t float64_through_float32[] = { 0xb2, 0x1f, 0x08, 0x7a, 0x70, 0x2f, 0xd3, 0xfc, 0xb0, 0x28, 0x40, 0x00 };
     uint8_t float32_through_float64[] = { 0xbe, 0x1f, 0x04, 0x1f, 0x85, 0x45, 0x41, 0x00 };
@@ -115,10 +115,10 @@ bool test_allitems( void )
     tsch_blob_t evolution32 = { .buf = float32_through_float64, .len = sizeof(float32_through_float64) };
     test( tsch_flater_init_input( &flat, &schema, evolution64 ), LINE( "FLOAT64 evolution initialization failed" ) );
     float64_value = 0.0;
-    test( tsch_flater_read( &flat, &float64_value, TSCH_NAM_ALLITEMS__test_float32 ) == sizeof(float64_value) && float64_value == 12.345678901234567, LINE( "FLOAT64 wire through FLOAT32 schema failed" ) );
+    test( tsch_flater_read( &flat, &float64_value, TSCH_NAM_ALLITEMS__test_float32 ) && (float64_value == 12.345678901234567), LINE( "FLOAT64 wire through FLOAT32 schema failed" ) );
     test( tsch_flater_init_input( &flat, &schema, evolution32 ), LINE( "FLOAT32 evolution initialization failed" ) );
     float32_value = 0.0f;
-    test( tsch_flater_read( &flat, &float32_value, TSCH_NAM_ALLITEMS__test_float64 ) == sizeof(float32_value) && fabsf( float32_value - 12.345f ) <= 0.0005f, LINE( "FLOAT32 wire through FLOAT64 schema failed" ) );
+    test( tsch_flater_read( &flat, &float32_value, TSCH_NAM_ALLITEMS__test_float64 ) && (fabsf( float32_value - 12.345f ) <= 0.0005f), LINE( "FLOAT32 wire through FLOAT64 schema failed" ) );
 
     test( tsch_flater_init_output( &flat, &schema, output_message ), LINE( "non-finite output initialization failed" ) );
     float32_value = NAN;
@@ -139,9 +139,9 @@ bool test_allitems( void )
     tsch_blob_t infinity_message = { .buf = wire_infinity, .len = sizeof(wire_infinity) };
     test( tsch_flater_init_input( &flat, &schema, nan_message ), LINE( "wire NaN initialization failed" ) );
     float32_value = 1.0f;
-    test( tsch_flater_read( &flat, &float32_value, TSCH_NAM_ALLITEMS__test_float32 ) == 0 && float32_value == 1.0f, LINE( "wire NaN must not produce a C value" ) );
+    test( (!tsch_flater_read( &flat, &float32_value, TSCH_NAM_ALLITEMS__test_float32 )) && (float32_value == 1.0f), LINE( "wire NaN must not produce a C value" ) );
     test( tsch_flater_init_input( &flat, &schema, infinity_message ), LINE( "wire infinity initialization failed" ) );
     float32_value = 0.0f;
-    test( tsch_flater_read( &flat, &float32_value, TSCH_NAM_ALLITEMS__test_float32 ) == sizeof(float32_value) && float32_value == FLT_MAX, LINE( "wire infinity must clamp" ) );
+    test( tsch_flater_read( &flat, &float32_value, TSCH_NAM_ALLITEMS__test_float32 ) && (float32_value == FLT_MAX), LINE( "wire infinity must clamp" ) );
     return ok;
 }

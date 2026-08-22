@@ -614,7 +614,7 @@ bool tsch_iter_read_bool( tsch_iter_t *iter, bool *value )
 {
     uint64_t decoded = 0;
     bool rv = (value != NULL);
-    if( rv ) { rv = tsch_iter_read_uint( iter, (uint8_t *)&decoded, sizeof(decoded) ) != 0; }
+    if( rv ) { rv = tsch_iter_read_uint( iter, (uint8_t *)&decoded, sizeof(decoded) ); }
     if( rv ) { rv = (decoded <= 1); }
     if( rv ) { *value = (decoded != 0); }
     return rv;
@@ -632,7 +632,7 @@ bool tsch_iter_read_bool( tsch_iter_t *iter, bool *value )
 bool tsch_iter_write_bool( tsch_iter_t *iter, tsch_size_t tag, bool *value )
 {
     bool rv = (value != NULL);
-    if( rv ) { rv = tsch_iter_write_uint( iter, tag, *value ? 1 : 0 ) > 0; }
+    if( rv ) { rv = tsch_iter_write_uint( iter, tag, *value ? 1 : 0 ); }
     return rv;
 }
 
@@ -655,14 +655,14 @@ static tsch_size_t encode_uint64( uint8_t *buf, uint64_t value )
     return len;
 }
 
-tsch_size_t tsch_iter_write_uint( tsch_iter_t *iter, tsch_size_t tag, uint64_t value )
+bool tsch_iter_write_uint( tsch_iter_t *iter, tsch_size_t tag, uint64_t value )
 {
     uint8_t encoded[10];
     tsch_size_t len = encode_uint64( encoded, value );
-    return tsch_iter_append( iter, tag, 1, encoded, len ) > 0 ? len : 0;
+    return tsch_iter_append( iter, tag, 1, encoded, len ) > 0;
 }
 
-tsch_size_t tsch_iter_read_uint( tsch_iter_t *iter, uint8_t *value, tsch_size_t size )
+bool tsch_iter_read_uint( tsch_iter_t *iter, uint8_t *value, tsch_size_t size )
 {
     bool ok = tsch_iter_is_ok( iter ) && (iter->lc == 1) && (value != NULL) && (size > 0) && (size <= 8);
     uint64_t decoded = 0;
@@ -679,10 +679,10 @@ tsch_size_t tsch_iter_read_uint( tsch_iter_t *iter, uint8_t *value, tsch_size_t 
     }
     if( ok && (size < 8) ) { ok = (decoded < ((uint64_t)1 << (size * 8))); }
     if( ok ) { memcpy( value, &decoded, size ); }
-    return ok ? size : 0;
+    return ok;
 }
 
-tsch_size_t tsch_iter_write_sint( tsch_iter_t *iter, tsch_size_t tag, int64_t value )
+bool tsch_iter_write_sint( tsch_iter_t *iter, tsch_size_t tag, int64_t value )
 {
     uint8_t encoded[10];
     tsch_size_t len = 0;
@@ -696,10 +696,10 @@ tsch_size_t tsch_iter_write_sint( tsch_iter_t *iter, tsch_size_t tag, int64_t va
         encoded[len++] = byte;
     }
     while( more );
-    return tsch_iter_append( iter, tag, 1, encoded, len ) > 0 ? len : 0;
+    return tsch_iter_append( iter, tag, 1, encoded, len ) > 0;
 }
 
-tsch_size_t tsch_iter_read_sint( tsch_iter_t *iter, uint8_t *value, tsch_size_t size )
+bool tsch_iter_read_sint( tsch_iter_t *iter, uint8_t *value, tsch_size_t size )
 {
     bool ok = tsch_iter_is_ok( iter ) && (iter->lc == 1) && (value != NULL) && (size > 0) && (size <= 8);
     uint64_t encoded = 0;
@@ -731,7 +731,7 @@ tsch_size_t tsch_iter_read_sint( tsch_iter_t *iter, uint8_t *value, tsch_size_t 
         ok = (decoded >= min) && (decoded <= max);
     }
     if( ok ) { memcpy( value, &decoded, size ); }
-    return ok ? size : 0;
+    return ok;
 }
 
 /**
@@ -741,39 +741,49 @@ tsch_size_t tsch_iter_read_sint( tsch_iter_t *iter, uint8_t *value, tsch_size_t 
  * @arg value - pointer to the value to copy the value over
  * @arg len - length of the finite value memory field
  *
- * @return 0 on failure
- * @return number of bytes read out
+ * @return true on success
+ * @return false on failure
  */
-tsch_size_t tsch_iter_read_typX( tsch_iter_t *iter, uint8_t *value, tsch_size_t len )
+bool tsch_iter_read_typX( tsch_iter_t *iter, uint8_t *value, tsch_size_t len )
 {
     bool ok = tsch_iter_is_ok( iter );
     if( ok ) { ok = (iter->lc == 2) && (value != NULL) && (iter->vlen == len); }
     if( ok ) { memcpy( (void*)value, (void*)&iter->blob.buf[iter->val], len ); }
-    return ok ? len : 0;
+    return ok;
 }
 
 /**
- * Read the iterator value field as any blob, the blob must have more memory than
- * the iterator value field. If less than blob len is read, the remainder of blob is
+ * Read the iterator value field as any blob. The blob must have at least as much
+ * memory as the iterator value field. If less than blob capacity is read, the remainder is
  * filled with 0 bytes.
  *
  *
  * @arg iter - the iterator
  * @arg value - pointer to the blob where to copy the value over
  *
- * @return 0 on failure
- * @return number of bytes read out
+ * On success value->len is changed from buffer capacity to the decoded length.
+ * On failure value and its buffer remain unchanged.
+ *
+ * @return true on success
+ * @return false on failure
  */
-tsch_size_t tsch_iter_read_blob( tsch_iter_t *iter, tsch_blob_t *value )
+bool tsch_iter_read_blob( tsch_iter_t *iter, tsch_blob_t *value )
 {
     bool ok = tsch_iter_is_ok( iter );
-    if( ok ) { ok = (iter->lc == 2) && (value != NULL) && (iter->vlen <= value->len); }
+    tsch_size_t capacity = 0;
+    if( ok ) { ok = (iter->lc == 2) && (value != NULL); }
     if( ok )
     {
-        memcpy( (void*)value->buf, (void*)&iter->blob.buf[iter->val], iter->vlen );
-        memset( value->buf + iter->vlen, 0, value->len - iter->vlen );
+        capacity = value->len;
+        ok = (iter->vlen <= capacity) && ((capacity == 0) || (value->buf != NULL));
     }
-    return ok ? iter->vlen : 0;
+    if( ok )
+    {
+        if( iter->vlen > 0 ) { memcpy( (void*)value->buf, (void*)&iter->blob.buf[iter->val], iter->vlen ); }
+        if( capacity > iter->vlen ) { memset( value->buf + iter->vlen, 0, capacity - iter->vlen ); }
+        value->len = iter->vlen;
+    }
+    return ok;
 }
 
 
@@ -788,14 +798,12 @@ tsch_size_t tsch_iter_read_blob( tsch_iter_t *iter, tsch_blob_t *value )
  * @arg value - pointer to the value to copy the value from
  * @arg len - length of the finite value memory field
  *
- * @return 0 on failure
- * @return number of value bytes written, for null return 1
+ * @return true on success
+ * @return false on failure
  */
-tsch_size_t tsch_iter_write_typX( tsch_iter_t *iter, tsch_size_t tag, uint8_t *value, tsch_size_t len )
+bool tsch_iter_write_typX( tsch_iter_t *iter, tsch_size_t tag, uint8_t *value, tsch_size_t len )
 {
-    tsch_size_t rv = tsch_iter_append( iter, tag, 2, value, len );
-    if( rv > 0 ) { rv = (len == 0) ? 1 : len; }
-    return rv;
+    return tsch_iter_append( iter, tag, 2, value, len ) > 0;
 }
 
 /**
@@ -806,16 +814,15 @@ tsch_size_t tsch_iter_write_typX( tsch_iter_t *iter, tsch_size_t tag, uint8_t *v
  * @arg tag - the tag value
  * @arg value - the pointer to blob
  *
- * @return 0 on failure
- * @return size written from blob data on success
+ * @return true on success
+ * @return false on failure
  */
-tsch_size_t tsch_iter_write_blob( tsch_iter_t *iter, tsch_size_t tag, tsch_blob_t *value )
+bool tsch_iter_write_blob( tsch_iter_t *iter, tsch_size_t tag, tsch_blob_t *value )
 {
     bool ok = tsch_iter_is_ok( iter );
     if( ok ) { ok = (value != NULL); }
-    tsch_size_t rv = 0;
-    if( ok && (tsch_iter_append( iter, tag, 2, value->buf, value->len ) > 0) ) { rv = value->len; }
-    return rv;
+    if( ok ) { ok = (tsch_iter_append( iter, tag, 2, value->buf, value->len ) > 0); }
+    return ok;
 }
 
 /**
@@ -826,10 +833,10 @@ tsch_size_t tsch_iter_write_blob( tsch_iter_t *iter, tsch_size_t tag, tsch_blob_
  * @arg tag - the tag value
  * @arg value - the pointer to string
  *
- * @return 0 on failure
- * @return size written on success
+ * @return true on success
+ * @return false on failure
  */
-tsch_size_t tsch_iter_write_utf8( tsch_iter_t *iter, tsch_size_t tag, char *value )
+bool tsch_iter_write_utf8( tsch_iter_t *iter, tsch_size_t tag, char *value )
 {
     tsch_blob_t tmp = {0};
     if( value != NULL )
@@ -837,7 +844,7 @@ tsch_size_t tsch_iter_write_utf8( tsch_iter_t *iter, tsch_size_t tag, char *valu
         tmp.buf = (uint8_t*)value;
         tmp.len = strlen( value );
     }
-    return (value != NULL) ? tsch_iter_write_blob( iter, tag, &tmp ) : 0;
+    return (value != NULL) && tsch_iter_write_blob( iter, tag, &tmp );
 }
 
 /**

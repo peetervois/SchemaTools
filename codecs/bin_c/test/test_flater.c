@@ -312,34 +312,49 @@ bool test_flater( void )
 
         TSCH_BLOB_NEW( stringblob, 100 );
 
-        test( tsch_flater_read( &found, &stringblob ) == 11, LINE( "" ) );
+        test( tsch_flater_read( &found, &stringblob ) && (stringblob.len == 11), LINE( "" ) );
         STRCOMP( stringblob.buf, "thisisablob", LINE("") );
+        uint8_t short_read_buf[4] = { 1, 2, 3, 4 };
+        tsch_blob_t short_read = { .buf = short_read_buf, .len = sizeof(short_read_buf) };
+        test( !tsch_flater_read( &found, &short_read ), LINE( "undersized flaterator BLOB destination must fail" ) );
+        test( (short_read.len == sizeof(short_read_buf)) && (short_read_buf[0] == 1) && (short_read_buf[3] == 4), LINE( "failed flaterator BLOB read must preserve destination" ) );
+
+        uint8_t empty_blob_rows[] = { 0, 0, 10, 5, 0, 1, 1, 8, 0, 0 };
+        uint8_t empty_blob_message_data[] = { 0x06, 0x00, 0x00 };
+        tsch_schema_t empty_blob_schema = { .rows = { .buf = empty_blob_rows, .len = sizeof(empty_blob_rows) } };
+        tsch_blob_t empty_blob_message = { .buf = empty_blob_message_data, .len = sizeof(empty_blob_message_data) };
+        tsch_blob_t empty_blob_value = { .buf = NULL, .len = 0 };
+        tsch_flater_t empty_blob_flat;
+        test( tsch_flater_init_input( &empty_blob_flat, &empty_blob_schema, empty_blob_message ), LINE( "empty BLOB flaterator initialization failed" ) );
+        test( tsch_flater_read( &empty_blob_flat, &empty_blob_value, 1 ) && (empty_blob_value.len == 0), LINE( "empty flaterator BLOB read must succeed" ) );
 
         printf( "   -- Testing read with name index argument \n" );
         uint32_t u32 = 0;
-        test( tsch_flater_read( &fl, &u32, TSCH_NAM_DEVICE_INFO__info_msglen ) == 4, LINE( "" ) );
+        test( tsch_flater_read( &fl, &u32, TSCH_NAM_DEVICE_INFO__info_msglen ), LINE( "" ) );
         test( u32 == 100, LINE( "" ) );
         test( tsch_flater_enter_scope( &fc, &fl ), LINE( "" ) );
         u32 = 0;
-        test( tsch_flater_read( &fc, &u32, TSCH_NAM_DEVICE_INFO__info_msglen ) == 4, LINE( "" ) );
+        test( tsch_flater_read( &fc, &u32, TSCH_NAM_DEVICE_INFO__info_msglen ), LINE( "" ) );
         test( u32 == 100, LINE( "" ) );
         tsch_flater_t serial_flat;
         tsch_flater_go_to( &serial_flat, &fc, TSCH_NAM_DEVICE_INFO__info_slice );
-        test( tsch_flater_read( &serial_flat, &u32, TSCH_NAM_DEVICE_INFO__info_slice_orig) == 4, LINE( "" ) );
+        test( tsch_flater_read( &serial_flat, &u32, TSCH_NAM_DEVICE_INFO__info_slice_orig), LINE( "" ) );
         test( u32 == 0, LINE( "" ) );
         stringblob.buf[0] = 0;
-        test( tsch_flater_read( &serial_flat, &stringblob, TSCH_NAM_DEVICE_INFO__info_slice_data ) == 11, LINE( "" ) );
+        stringblob.len = sizeof(stringblob_buf);
+        test( tsch_flater_read( &serial_flat, &stringblob, TSCH_NAM_DEVICE_INFO__info_slice_data ) && (stringblob.len == 11), LINE( "" ) );
         STRCOMP( stringblob.buf, "thisisablob", LINE("") );
 
         printf( "   -- Testing read with scoped name index argument \n" );
         uint8_t u8 = 4;
-        test( tsch_flater_read( &fl, &u8, TSCH_NAM_DEVICE_INFO__info_slice, TSCH_NAM_DEVICE_INFO__info_slice_orig) == 1,
+        test( tsch_flater_read( &fl, &u8, TSCH_NAM_DEVICE_INFO__info_slice, TSCH_NAM_DEVICE_INFO__info_slice_orig),
             LINE( "" ) );
         test( u8 == 0, LINE( "" ) );
-        test( tsch_flater_read( &fl, &u8, TSCH_NAM_DEVICE_INFO__info_msglen ) == 1, LINE( "" ) );
+        test( tsch_flater_read( &fl, &u8, TSCH_NAM_DEVICE_INFO__info_msglen ), LINE( "" ) );
         test( u8 == 100, LINE( "" ) );
         stringblob.buf[0] = 0;
-        test( tsch_flater_read( &fl, &stringblob, TSCH_NAM_DEVICE_INFO__info_slice, TSCH_NAM_DEVICE_INFO__info_slice_data) == 11,
+        stringblob.len = sizeof(stringblob_buf);
+        test( tsch_flater_read( &fl, &stringblob, TSCH_NAM_DEVICE_INFO__info_slice, TSCH_NAM_DEVICE_INFO__info_slice_data) && (stringblob.len == 11),
             LINE( "" ) );
         STRCOMP( stringblob.buf, "thisisablob", LINE("") );
 
@@ -360,121 +375,121 @@ bool test_flater( void )
         tsch_flater_t numeric_flat;
 
         test( tsch_iter_init_output( &numeric_iter, numeric_message ) == &numeric_iter, LINE( "numeric output initialization failed" ) );
-        test( tsch_iter_write_uint( &numeric_iter, 1, UINT64_C(16777216) ) > 0, LINE( "" ) );
+        test( tsch_iter_write_uint( &numeric_iter, 1, UINT64_C(16777216) ), LINE( "" ) );
         test( tsch_flater_init_input( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         test( tsch_flater_next( &numeric_flat ), LINE( "numeric flaterator did not advance" ) );
         float f32 = 0;
-        test( tsch_flater_read( &numeric_flat, &f32 ) == sizeof(f32) && f32 == 16777216.0f,
+        test( tsch_flater_read( &numeric_flat, &f32 ) && (f32 == 16777216.0f),
             LINE( "exact UINT to float conversion failed" ) );
 
         test( tsch_iter_init_output( &numeric_iter, numeric_message ) == &numeric_iter, LINE( "numeric output initialization failed" ) );
-        test( tsch_iter_write_uint( &numeric_iter, 1, UINT64_C(16777217) ) > 0, LINE( "" ) );
+        test( tsch_iter_write_uint( &numeric_iter, 1, UINT64_C(16777217) ), LINE( "" ) );
         test( tsch_flater_init_input( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         test( tsch_flater_next( &numeric_flat ), LINE( "numeric flaterator did not advance" ) );
         f32 = -1.0f;
-        test( tsch_flater_read( &numeric_flat, &f32 ) == sizeof(f32) && f32 == 16777216.0f,
+        test( tsch_flater_read( &numeric_flat, &f32 ) && (f32 == 16777216.0f),
             LINE( "UINT rounding into float must be accepted" ) );
         double f64 = 0;
-        test( tsch_flater_read( &numeric_flat, &f64 ) == sizeof(f64) && f64 == 16777217.0,
+        test( tsch_flater_read( &numeric_flat, &f64 ) && (f64 == 16777217.0),
             LINE( "UINT that fits double exactly must be accepted" ) );
 
         test( tsch_iter_init_output( &numeric_iter, numeric_message ) == &numeric_iter, LINE( "numeric output initialization failed" ) );
-        test( tsch_iter_write_uint( &numeric_iter, 1, (UINT64_C(1) << 53) + 1 ) > 0, LINE( "" ) );
+        test( tsch_iter_write_uint( &numeric_iter, 1, (UINT64_C(1) << 53) + 1 ), LINE( "" ) );
         test( tsch_flater_init_input( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         test( tsch_flater_next( &numeric_flat ), LINE( "numeric flaterator did not advance" ) );
         f64 = -1;
-        test( tsch_flater_read( &numeric_flat, &f64 ) == sizeof(f64) && f64 == (double)((UINT64_C(1) << 53) + 1),
+        test( tsch_flater_read( &numeric_flat, &f64 ) && (f64 == (double)((UINT64_C(1) << 53) + 1)),
             LINE( "UINT rounding into double must be accepted" ) );
 
         test( tsch_iter_init_output( &numeric_iter, numeric_message ) == &numeric_iter, LINE( "numeric output initialization failed" ) );
-        test( tsch_iter_write_uint( &numeric_iter, 1, (UINT64_C(1) << 53) + 2 ) > 0, LINE( "" ) );
+        test( tsch_iter_write_uint( &numeric_iter, 1, (UINT64_C(1) << 53) + 2 ), LINE( "" ) );
         test( tsch_flater_init_input( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         test( tsch_flater_next( &numeric_flat ), LINE( "numeric flaterator did not advance" ) );
-        test( tsch_flater_read( &numeric_flat, &f64 ) == sizeof(f64) &&
-            f64 == (double)((UINT64_C(1) << 53) + 2),
+        test( tsch_flater_read( &numeric_flat, &f64 ) &&
+            (f64 == (double)((UINT64_C(1) << 53) + 2)),
             LINE( "large UINT with sufficient trailing zero bits must fit double" ) );
 
         test( tsch_iter_init_output( &numeric_iter, numeric_message ) == &numeric_iter, LINE( "numeric output initialization failed" ) );
-        test( tsch_iter_write_uint( &numeric_iter, 1, 256 ) > 0, LINE( "" ) );
+        test( tsch_iter_write_uint( &numeric_iter, 1, 256 ), LINE( "" ) );
         test( tsch_flater_init_input( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         test( tsch_flater_next( &numeric_flat ), LINE( "numeric flaterator did not advance" ) );
         uint8_t narrow_uint = 0xa5;
-        test( tsch_flater_read( &numeric_flat, &narrow_uint ) == 0 && narrow_uint == 0xa5,
+        test( (!tsch_flater_read( &numeric_flat, &narrow_uint )) && (narrow_uint == 0xa5),
             LINE( "UINT narrowing overflow must preserve output" ) );
 
         test( tsch_iter_init_output( &numeric_iter, numeric_message ) == &numeric_iter, LINE( "numeric output initialization failed" ) );
-        test( tsch_iter_write_sint( &numeric_iter, 2, 255 ) > 0, LINE( "" ) );
+        test( tsch_iter_write_sint( &numeric_iter, 2, 255 ), LINE( "" ) );
         test( tsch_flater_init_input( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         test( tsch_flater_next( &numeric_flat ), LINE( "numeric flaterator did not advance" ) );
         int8_t narrow_sint = 42;
-        test( tsch_flater_read( &numeric_flat, &narrow_sint ) == 0 && narrow_sint == 42,
+        test( (!tsch_flater_read( &numeric_flat, &narrow_sint )) && (narrow_sint == 42),
             LINE( "SINT narrowing must not change sign" ) );
 
         test( tsch_iter_init_output( &numeric_iter, numeric_message ) == &numeric_iter, LINE( "numeric output initialization failed" ) );
         double fractional = 42.5;
-        test( tsch_iter_write_typX( &numeric_iter, 3, (uint8_t*)&fractional, sizeof(fractional) ) > 0, LINE( "" ) );
+        test( tsch_iter_write_typX( &numeric_iter, 3, (uint8_t*)&fractional, sizeof(fractional) ), LINE( "" ) );
         test( tsch_flater_init_input( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         test( tsch_flater_next( &numeric_flat ), LINE( "numeric flaterator did not advance" ) );
         uint64_t integer_result = 99;
-        test( tsch_flater_read( &numeric_flat, &integer_result ) == sizeof(integer_result) && integer_result == 42,
+        test( tsch_flater_read( &numeric_flat, &integer_result ) && (integer_result == 42),
             LINE( "FLOAT64 to UINT must discard the fractional part" ) );
 
         test( tsch_iter_init_output( &numeric_iter, numeric_message ) == &numeric_iter, LINE( "numeric output initialization failed" ) );
         float negative_fractional = -42.75f;
-        test( tsch_iter_write_typX( &numeric_iter, 3, (uint8_t*)&negative_fractional, sizeof(negative_fractional) ) > 0, LINE( "" ) );
+        test( tsch_iter_write_typX( &numeric_iter, 3, (uint8_t*)&negative_fractional, sizeof(negative_fractional) ), LINE( "" ) );
         test( tsch_flater_init_input( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         test( tsch_flater_next( &numeric_flat ), LINE( "numeric flaterator did not advance" ) );
         int64_t signed_result = 99;
-        test( tsch_flater_read( &numeric_flat, &signed_result ) == sizeof(signed_result) && signed_result == -42,
+        test( tsch_flater_read( &numeric_flat, &signed_result ) && (signed_result == -42),
             LINE( "FLOAT32 to SINT must discard the fractional part toward zero" ) );
 
         test( tsch_iter_init_output( &numeric_iter, numeric_message ) == &numeric_iter, LINE( "numeric output initialization failed" ) );
         double whole = 42.0;
-        test( tsch_iter_write_typX( &numeric_iter, 3, (uint8_t*)&whole, sizeof(whole) ) > 0, LINE( "" ) );
+        test( tsch_iter_write_typX( &numeric_iter, 3, (uint8_t*)&whole, sizeof(whole) ), LINE( "" ) );
         test( tsch_flater_init_input( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         test( tsch_flater_next( &numeric_flat ), LINE( "numeric flaterator did not advance" ) );
         uint8_t whole_result = 0;
-        test( tsch_flater_read( &numeric_flat, &whole_result ) == sizeof(whole_result) && whole_result == 42,
+        test( tsch_flater_read( &numeric_flat, &whole_result ) && (whole_result == 42),
             LINE( "exact float to integer conversion failed" ) );
 
         test( tsch_iter_init_output( &numeric_iter, numeric_message ) == &numeric_iter, LINE( "numeric output initialization failed" ) );
         double uint_overflow = 0x1p64;
-        test( tsch_iter_write_typX( &numeric_iter, 3, (uint8_t*)&uint_overflow, sizeof(uint_overflow) ) > 0,
+        test( tsch_iter_write_typX( &numeric_iter, 3, (uint8_t*)&uint_overflow, sizeof(uint_overflow) ),
             LINE( "" ) );
         test( tsch_flater_init_input( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         test( tsch_flater_next( &numeric_flat ), LINE( "numeric flaterator did not advance" ) );
         integer_result = 99;
-        test( tsch_flater_read( &numeric_flat, &integer_result ) == 0 && integer_result == 99,
+        test( (!tsch_flater_read( &numeric_flat, &integer_result )) && (integer_result == 99),
             LINE( "out-of-range float to UINT conversion must fail without modifying output" ) );
 
         test( tsch_iter_init_output( &numeric_iter, numeric_message ) == &numeric_iter, LINE( "numeric output initialization failed" ) );
         uint64_t nan_bits = UINT64_C(0x7ff8000000000000);
         double not_a_number;
         memcpy( &not_a_number, &nan_bits, sizeof(not_a_number) );
-        test( tsch_iter_write_typX( &numeric_iter, 3, (uint8_t*)&not_a_number, sizeof(not_a_number) ) > 0,
+        test( tsch_iter_write_typX( &numeric_iter, 3, (uint8_t*)&not_a_number, sizeof(not_a_number) ),
             LINE( "" ) );
         test( tsch_flater_init_input( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         test( tsch_flater_next( &numeric_flat ), LINE( "numeric flaterator did not advance" ) );
         integer_result = 99;
-        test( tsch_flater_read( &numeric_flat, &integer_result ) == 0 && integer_result == 99,
+        test( (!tsch_flater_read( &numeric_flat, &integer_result )) && (integer_result == 99),
             LINE( "NaN to integer conversion must fail without modifying output" ) );
 
         test( tsch_iter_init_output( &numeric_iter, numeric_message ) == &numeric_iter, LINE( "numeric output initialization failed" ) );
-        test( tsch_iter_write_uint( &numeric_iter, 1, 2 ) > 0, LINE( "" ) );
+        test( tsch_iter_write_uint( &numeric_iter, 1, 2 ), LINE( "" ) );
         test( tsch_flater_init_input( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         test( tsch_flater_next( &numeric_flat ), LINE( "numeric flaterator did not advance" ) );
         bool bool_result = true;
-        test( tsch_flater_read( &numeric_flat, &bool_result ) == 0 && bool_result,
+        test( (!tsch_flater_read( &numeric_flat, &bool_result )) && bool_result,
             LINE( "only integer values zero and one convert precisely to BOOL" ) );
 
         test( tsch_iter_init_output( &numeric_iter, numeric_message ) == &numeric_iter, LINE( "numeric output initialization failed" ) );
         double imprecise_double = 0.1;
-        test( tsch_iter_write_typX( &numeric_iter, 3, (uint8_t*)&imprecise_double, sizeof(imprecise_double) ) > 0,
+        test( tsch_iter_write_typX( &numeric_iter, 3, (uint8_t*)&imprecise_double, sizeof(imprecise_double) ),
             LINE( "" ) );
         test( tsch_flater_init_input( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
         test( tsch_flater_next( &numeric_flat ), LINE( "numeric flaterator did not advance" ) );
         f32 = -1;
-        test( tsch_flater_read( &numeric_flat, &f32 ) == sizeof(f32) && f32 != -1,
+        test( tsch_flater_read( &numeric_flat, &f32 ) && (f32 != -1),
             LINE( "double to float with preserved integral part must be accepted" ) );
 
         test( tsch_flater_init_output( &numeric_flat, &numeric_schema, numeric_message ), LINE( "" ) );
@@ -550,16 +565,17 @@ bool test_flater( void )
         test( (structure_flat.idx == TSCH_NOTHING) && tsch_iter_is_end( &structure_flat.iter ), LINE( "successful scope write must advance to TE" ) );
         tsch_flater_t structure_input;
         test( tsch_flater_init_input( &structure_input, &devinfo_schema, structure_msg ), LINE( "structure input initialization failed" ) );
-        test( tsch_flater_read(&structure_input, &u8, TSCH_NAM_DEVICE_INFO__info, TSCH_NAM_DEVICE_INFO__info_msglen) == 1, LINE(""));
+        test( tsch_flater_read(&structure_input, &u8, TSCH_NAM_DEVICE_INFO__info, TSCH_NAM_DEVICE_INFO__info_msglen), LINE(""));
         test( u8 == 140, LINE(""));
-        test( tsch_flater_read(&structure_input, &u8, TSCH_NAM_DEVICE_INFO__info, TSCH_NAM_DEVICE_INFO__info_slice, TSCH_NAM_DEVICE_INFO__info_slice_orig) == 1, LINE(""));
+        test( tsch_flater_read(&structure_input, &u8, TSCH_NAM_DEVICE_INFO__info, TSCH_NAM_DEVICE_INFO__info_slice, TSCH_NAM_DEVICE_INFO__info_slice_orig), LINE(""));
         test( u8 == 10, LINE(""));
+        stringblob.len = sizeof(stringblob_buf);
         memset( stringblob.buf, 2, stringblob.len );
-        test( tsch_flater_read(&structure_input, &stringblob, TSCH_NAM_DEVICE_INFO__info, TSCH_NAM_DEVICE_INFO__info_slice, TSCH_NAM_DEVICE_INFO__info_slice_data) == 20, LINE(""));
+        test( tsch_flater_read(&structure_input, &stringblob, TSCH_NAM_DEVICE_INFO__info, TSCH_NAM_DEVICE_INFO__info_slice, TSCH_NAM_DEVICE_INFO__info_slice_data) && (stringblob.len == 20), LINE(""));
         STRCOMP( stringblob.buf, "http://www.tauria.ee", LINE("") );
         test( stringblob.buf[20] == 0, LINE(""));
         memset( stringblob.buf, 2, stringblob.len );
-        test( tsch_flater_read(&structure_input, &stringblob, TSCH_NAM_DEVICE_INFO__info, TSCH_NAM_DEVICE_INFO__info_version) == 5, LINE(""));
+        test( tsch_flater_read(&structure_input, &stringblob, TSCH_NAM_DEVICE_INFO__info, TSCH_NAM_DEVICE_INFO__info_version) && (stringblob.len == 5), LINE(""));
         STRCOMP( stringblob.buf, "after", LINE( "" ) );
         test( tsch_flater_next( &structure_input ) && (tsch_flater_tag_n( &structure_input ) == TSCH_NAM_DEVICE_INFO__info), LINE(""));
 
@@ -621,10 +637,10 @@ bool test_flater( void )
         tsch_blob_t continuation_value = { .buf = continuation_text, .len = sizeof(continuation_text) };
         tsch_flater_t continuation_input;
         test( tsch_flater_init_input( &continuation_input, &devinfo_schema, continuation_msg ), LINE( "continued message input initialization failed" ) );
-        test( tsch_flater_read( &continuation_input, &continuation_value, TSCH_NAM_DEVICE_INFO__info, TSCH_NAM_DEVICE_INFO__info_version ) == 5, LINE( "item written after nested rollback is missing" ) );
+        test( tsch_flater_read( &continuation_input, &continuation_value, TSCH_NAM_DEVICE_INFO__info, TSCH_NAM_DEVICE_INFO__info_version ) && (continuation_value.len == 5), LINE( "item written after nested rollback is missing" ) );
         STRCOMP( continuation_text, "after", LINE( "" ) );
         u8 = 99;
-        test( tsch_flater_read( &continuation_input, &u8, TSCH_NAM_DEVICE_INFO__info, TSCH_NAM_DEVICE_INFO__info_slice, TSCH_NAM_DEVICE_INFO__info_slice_orig ) == 0, LINE( "rolled-back nested item must be absent" ) );
+        test( !tsch_flater_read( &continuation_input, &u8, TSCH_NAM_DEVICE_INFO__info, TSCH_NAM_DEVICE_INFO__info_slice, TSCH_NAM_DEVICE_INFO__info_slice_orig ), LINE( "rolled-back nested item must be absent" ) );
         test( u8 == 99, LINE( "missing rolled-back item must not modify its destination" ) );
 
         bool duplicate_written = TSCH_FLATER_WRITE_SCOPE( &fl, TSCH_NAM_DEVICE_INFO__info )
