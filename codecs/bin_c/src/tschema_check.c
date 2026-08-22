@@ -234,6 +234,7 @@ bool tsch_flater_init_output( tsch_flater_t *flat, tsch_schema_t *schema, tsch_b
 {
     bool ok = tsch_flater_init_input( flat, schema, msg );
     if( ok ) { ok = (tsch_iter_init_output( &flat->iter, msg ) != NULL); }
+    if( ok ) { ok = (!tsch_iter_next( &flat->iter )) && tsch_iter_is_end( &flat->iter ); }
     return ok;
 }
 
@@ -278,26 +279,24 @@ static tsch_size_t tsch_nargs( va_list argptr )
 
 static tsch_flater_t* v_tausch_flater_go_to( tsch_flater_t *flat, const tsch_flater_t *initial, va_list argptr )
 {
-    tsch_flater_t *rv = flat;
-    bool ok = (flat != NULL) && (initial != NULL) && (flat != initial);
     tsch_size_t item;
+    tsch_flater_t *rv = flat;
+
+    bool ok = (flat != NULL) && (initial != NULL) && (flat != initial);
     if( ok ) { *flat = *initial; }
     while( (ok) && ((item = va_arg( argptr, tsch_size_t )) > 0) )
     {
         bool descend = (flat->idx > 0) && (flat->idx != TSCH_NOTHING) && (flat->row.sub > 0);
-        tsch_flater_t child = { 0 };
         if( descend )
         {
-            child = *flat;
-            child.scope = flat->idx;
-            child.idx = TSCH_NOTHING;
+            tsch_flater_t child = *flat;
+            if(!tsch_flater_enter_scope( &child, flat ))
+            {
+                flat->idx = 0;
+                break;
+            }
+            *flat = child;
         }
-        if( (descend) && (!tsch_flater_enter_scope( &child, flat )) )
-        {
-            flat->idx = 0;
-            break;
-        }
-        if( descend ) { *flat = child; }
 
         //start from the beginning of scope
         ok = tsch_flatrow_decode( &flat->row, flat->scope );
@@ -347,16 +346,15 @@ tsch_flater_t* tsch_flater_go_to_donotuse( tsch_flater_t *flat, const tsch_flate
     return rv;
 }
 
-static bool tsch_flater_go_to_end( tsch_flater_t *flater )
+static bool tsch_flater_prepare_output_end( tsch_flater_t *flat )
 {
-    tsch_iter_t it = flater->iter;
-    while( tsch_iter_next( &it ) ) { }
-    bool ok = (tsch_iter_is_ok( &it )) && (tsch_iter_is_end( &it ));
+    bool ok = (flat != NULL) && (flat->iter.blob.buf != NULL);
+    if( ok && tsch_iter_is_clean( &flat->iter ) ) { ok = (!tsch_iter_next( &flat->iter )) && tsch_iter_is_end( &flat->iter ); }
+    if( ok ) { ok = tsch_iter_is_ok( &flat->iter ) && tsch_iter_is_end( &flat->iter ); }
     if( ok )
     {
-        flater->iter = it;
-        flater->idx = TSCH_NOTHING;
-        ok = tsch_flatrow_decode( &flater->row, flater->scope );
+        flat->idx = TSCH_NOTHING;
+        ok = tsch_flatrow_decode( &flat->row, flat->scope );
     }
     return ok;
 }
@@ -402,9 +400,8 @@ static bool tsch_flater_collection_item_is_valid( tsch_flater_t *flat )
 }
 #endif
 
-tsch_flater_t* tsch_flater_next( tsch_flater_t *flat )
+bool tsch_flater_next( tsch_flater_t *flat )
 {
-    tsch_flater_t *rv = flat;
     bool ok = (flat != NULL);
     if( ok && (flat->iter.blob.buf == NULL) )
     {
@@ -412,16 +409,17 @@ tsch_flater_t* tsch_flater_next( tsch_flater_t *flat )
         if( flat->idx == TSCH_NOTHING )
         {
             // we have initiated iterator
-            tsch_flatrow_decode( &flat->row, flat->scope );
+            ok = tsch_flatrow_decode( &flat->row, flat->scope );
             flat->idx = flat->row.sub;
-            tsch_flatrow_decode( &flat->row, flat->idx );
+            if( ok ) { ok = tsch_flatrow_decode( &flat->row, flat->idx ); }
         }
         else if( flat->idx > 0 )
         {
             flat->idx = flat->row.next;
-            tsch_flatrow_decode( &flat->row, flat->idx );
+            ok = tsch_flatrow_decode( &flat->row, flat->idx );
         }
         else {}
+        if( ok ) { ok = (flat->idx > 0) && (flat->idx != TSCH_NOTHING); }
     }
     // now if we iterate with binary message too, the approach is different
     else if( ok )
@@ -455,8 +453,9 @@ tsch_flater_t* tsch_flater_next( tsch_flater_t *flat )
 #endif
         }
         while( TSCH_FLATER_PERMISSIVE && flat->idx == 0 );
+        if( ok ) { ok = (flat->idx > 0) && (flat->idx != TSCH_NOTHING); }
     }
-    return rv;
+    return ok;
 }
 
 char* tsch_flater_tag_x( tsch_flater_t *flat )
@@ -824,11 +823,11 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
     tsch_size_t len )
 {
     tsch_size_t rv = 0;
-    bool ok = (flat != NULL) && (flat->idx != 0) && (flat->iter.blob.buf != NULL);
+    bool ok = (flat != NULL) && (flat->iter.blob.buf != NULL);
 
     tsch_flater_t initial = { 0 };
     if( ok ) { initial = *flat; }
-    if( ok ) { ok = (tsch_flater_go_to_end( &initial )) && (tsch_iter_is_end( &initial.iter )); }
+    if( ok ) { ok = tsch_flater_prepare_output_end( &initial ); }
 
     tsch_blob_t message = initial.iter.blob;
     initial.iter.blob.buf = NULL;
@@ -931,6 +930,15 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
     }
     else { }
 
+    if( rv > 0 )
+    {
+        initial.iter = fl.iter;
+        initial.iter.blob = message;
+        ok = tsch_flater_prepare_output_end( &initial );
+        if( ok ) { *flat = initial; }
+        else { rv = 0; }
+    }
+
     return rv;
 }
 
@@ -946,61 +954,37 @@ tsch_size_t tsch_flater_write_str( tsch_flater_t *flat, tsch_size_t nam, char *s
 
 bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_scope_writer_f writer )
 {
-    bool rv = (flat != NULL) && (writer != NULL) && (flat->iter.blob.buf != NULL);
-    tsch_flater_t original = { 0 };
-    tsch_flater_t fl_ini = { 0 };
+    bool rv = (flat != NULL) && (writer != NULL);
+    bool changed = false;
+    tsch_flater_t child = { 0 };
+    tsch_flater_t scope_item = { 0 };
+    tsch_blob_t message = { 0 };
+    tsch_size_t append_idx = 0;
+
+    if( rv ) { child = *flat; }
+    if( rv ) { rv = tsch_flater_prepare_output_end( &child ); }
     if( rv )
     {
-        original = *flat;
-        fl_ini = *flat;
+        append_idx = child.iter.idx;
+        message = child.iter.blob;
+        child.iter.blob.buf = NULL;
+        rv = (tsch_flater_go_to( &scope_item, &child, nam ) != NULL);
     }
-    if( rv ) { rv = tsch_flater_go_to_end( &fl_ini ) && tsch_iter_is_end( &fl_ini.iter ); }
-    tsch_size_t append_idx = fl_ini.iter.idx;
-    tsch_blob_t message = fl_ini.iter.blob;
-    tsch_iter_t root_before = TSCH_ITER_INIT( message );
-    if( rv ) { while( tsch_iter_next( &root_before ) ) { } }
-    if( rv ) { rv = tsch_iter_is_end( &root_before ); }
-    tsch_size_t root_end_before = root_before.idx;
-
-    fl_ini.iter.blob.buf = NULL;
-    tsch_flater_t scope_item = { 0 };
-    if( rv ) { rv = (tsch_flater_go_to( &scope_item, &fl_ini, nam ) != NULL); }
+    if( rv ) { rv = (scope_item.idx != 0) && (scope_item.idx != TSCH_NOTHING) && (scope_item.row.name == nam) && (scope_item.row.sub != 0); }
     if( rv )
     {
         scope_item.iter.blob = message;
-        rv = (scope_item.idx != 0) && (scope_item.row.sub != 0);
+        rv = tsch_iter_write_scope( &scope_item.iter, scope_item.row.item );
+        changed = rv;
     }
+    if( rv ) { rv = tsch_flater_enter_scope( &child, &scope_item ); }
+    if( rv ) { rv = tsch_flater_prepare_output_end( &child ); }
+    if( rv ) { rv = writer( &child ); }
+    if( rv ) { rv = tsch_flater_prepare_output_end( &child ); }
+    if( rv ) { rv = tsch_iter_write_end( &child.iter, &scope_item.iter ); }
+    if( rv ) { rv = tsch_flater_prepare_output_end( &scope_item ); }
 
-    if( rv ) { rv = tsch_iter_write_scope( &scope_item.iter, scope_item.row.item ); }
-    tsch_flater_t fl = { 0 };
-    if( rv ) { rv = tsch_flater_enter_scope( &fl, &scope_item ); }
-    if( rv ) { rv = writer( &fl ); }
-    if( rv ) { rv = tsch_flater_go_to_end( &fl ) && tsch_iter_is_end( &fl.iter ); }
-    tsch_iter_t parent_end = scope_item.iter;
-    if( rv ) { rv = tsch_iter_write_end( &fl.iter, &parent_end ); }
-
-#if !TSCH_FLATER_PERMISSIVE
-    if( rv && scope_item.row.ntype == TSCH_COLLECTION )
-    {
-        tsch_iter_t scope_iter = scope_item.iter;
-        tsch_iter_t child;
-        rv = tsch_iter_enter_scope( &child, &scope_iter ) &&
-            tsch_iter_collection_is_unique( &child );
-    }
-#endif
-
-    if( !rv )
-    {
-        tsch_iter_t root_after = TSCH_ITER_INIT( message );
-        while( tsch_iter_next( &root_after ) ) { }
-        if( tsch_iter_is_end( &root_after ) && root_after.idx >= root_end_before )
-        {
-            tsch_size_t inserted = root_after.idx - root_end_before;
-            memmove( message.buf + append_idx, message.buf + append_idx + inserted,
-                root_end_before - append_idx + 1 );
-        }
-        *flat = original;
-    }
-    else { *flat = scope_item; }
+    if( (!rv) && changed ) { message.buf[append_idx] = 0; }
+    if( rv ) { *flat = scope_item; }
     return rv;
 }

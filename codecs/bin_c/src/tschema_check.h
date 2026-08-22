@@ -278,7 +278,8 @@ struct tsch_flaterator_s
 bool tsch_flater_init_input( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg );
 
 /**
- * Initialise a flaterator that appends a new message.
+ * Initialise a flaterator for a new empty message. The returned flaterator is
+ * positioned at its decoded TE and is immediately ready for writing.
  *
  * @param flat : tsch_flater_t* - the flaterator.
  * @param schema : tsch_schema_t* - the schema for verifications and automation.
@@ -346,9 +347,10 @@ bool tsch_flater_enter_scope( tsch_flater_t *scope, const tsch_flater_t *parent 
  * in both modes.
  *
  * @param flat : tsch_flater_t* -the flaterator to advance.
- * @return tsch_flater_t* - the same object as argument.
+ * @return bool - true when the flaterator advanced to a schema-described item;
+ * false when no next item is available or advancing failed.
  */
-tsch_flater_t* tsch_flater_next( tsch_flater_t *flat );
+bool tsch_flater_next( tsch_flater_t *flat );
 
 /**
  * Get the current decoded flat tree row.
@@ -442,8 +444,10 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
 )
 
 /**
- * Append a schema-described value to the message. The supplied flaterator is used
- * as the schema location and remains unchanged.
+ * Append a schema-described value to the current message scope. The supplied
+ * flaterator must point at that scope's current TE. On success it advances to
+ * the new TE and remains ready for another write. A reset flaterator is rejected
+ * until reading has advanced it to the end of its scope.
  *
  * It does know if BLOB or UTF-8 is written and will call relevant methods.
  * Passing a value pointer type not listed by tsch_flater_write_select produces
@@ -452,8 +456,8 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  * the schema type. FLOAT32 writes four bytes and FLOAT64 writes eight bytes;
  * normal numeric rounding and finite-range clamping are applied when needed.
  *
- * The name is resolved in the current schema scope and the value is appended at the
- * end of the corresponding message scope. If the name or end is not found, writing fails.
+ * The name is resolved in the current schema scope. If the name is not found or the
+ * flaterator is not at the current end, writing fails and the flaterator is unchanged.
  *
  * @param flat : tsch_flater_t* - the flaterator to use basis for the writing.
  * @param name : size_t - index of tlv item's name field for location change before write.
@@ -500,10 +504,13 @@ typedef bool (*tsch_flater_scope_writer_f)( tsch_flater_t *flat );
  * Writing of the scope body is handled by the writer callback function. Once the writer does return true
  * scope will be closed; otherwise the output is rolled back to its previous end.
  *
- * In strict builds (TSCH_FLATER_PERMISSIVE == 0), COLLECTION tags are checked
- * for uniqueness; a duplicate rolls back output and returns false. Permissive
- * builds perform no duplicate check and duplicate lookup results are undefined.
- * VARIADIC scopes permit repeated tags in both modes.
+ * The supplied flaterator must point at the current TE of its scope. It remains the
+ * stable parent while the callback receives an independent, empty child scope
+ * positioned for immediate writing. On success the supplied flaterator advances to
+ * the new parent-scope TE and remains ready for another write. A reset flaterator is
+ * rejected, and failure preserves its state.
+ * COLLECTION duplicate checking is intentionally deferred; duplicate lookup results
+ * are undefined. VARIADIC scopes permit repeated tags.
  *
  * @param flat : tsch_flater_t* - the flaterator into position where to write.
  * @param nam : size_t - the name of the item in flat tree.

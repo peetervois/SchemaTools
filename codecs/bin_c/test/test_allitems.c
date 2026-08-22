@@ -68,19 +68,19 @@ bool test_allitems( void )
 
     printf( "   -- Testing scoped tags reused from root\n" );
     test( tsch_flater_init_input( &flat, &schema, scoped_message ), LINE( "scoped reference initialization failed" ) );
-    test( tsch_flater_next( &flat ) != NULL && tsch_flater_tag_n( &flat ) == TSCH_NAM_ALLITEMS__test_collection, LINE( "collection item failed" ) );
+    test( tsch_flater_next( &flat ) && (tsch_flater_tag_n( &flat ) == TSCH_NAM_ALLITEMS__test_collection), LINE( "collection item failed" ) );
     tsch_flater_t collection;
     test( tsch_flater_enter_scope( &collection, &flat ), LINE( "collection scope entry failed" ) );
     test( tsch_flater_read( &collection, &flag, TSCH_NAM_ALLITEMS__test_collection_a_flag ) == sizeof(flag) && flag, LINE( "collection reused FLAG tag failed" ) );
     test( tsch_flater_read( &collection, &boolean, TSCH_NAM_ALLITEMS__test_collection_a_bool ) == sizeof(boolean) && !boolean, LINE( "collection reused BOOL tag failed" ) );
     sint_value = 0;
     test( tsch_flater_read( &collection, &sint_value, TSCH_NAM_ALLITEMS__test_collection_a_sint ) == sizeof(sint_value) && sint_value == -456, LINE( "collection reused SINT tag failed" ) );
-    test( tsch_flater_next( &flat ) != NULL && tsch_flater_tag_n( &flat ) == TSCH_NAM_ALLITEMS__test_variadic, LINE( "variadic item failed" ) );
+    test( tsch_flater_next( &flat ) && (tsch_flater_tag_n( &flat ) == TSCH_NAM_ALLITEMS__test_variadic), LINE( "variadic item failed" ) );
     tsch_flater_t variadic;
     test( tsch_flater_enter_scope( &variadic, &flat ), LINE( "variadic scope entry failed" ) );
-    test( tsch_flater_next( &variadic ) != NULL && tsch_flater_tag_n( &variadic ) == TSCH_NAM_ALLITEMS__test_variadic_a_flag, LINE( "first variadic reused FLAG tag failed" ) );
-    test( tsch_flater_next( &variadic ) != NULL && tsch_flater_tag_n( &variadic ) == TSCH_NAM_ALLITEMS__test_variadic_a_flag, LINE( "second variadic reused FLAG tag failed" ) );
-    test( tsch_flater_next( &variadic ) != NULL && tsch_flater_tag_n( &variadic ) == TSCH_NAM_ALLITEMS__test_variadic_a_flag, LINE( "third variadic reused FLAG tag failed" ) );
+    test( tsch_flater_next( &variadic ) && (tsch_flater_tag_n( &variadic ) == TSCH_NAM_ALLITEMS__test_variadic_a_flag), LINE( "first variadic reused FLAG tag failed" ) );
+    test( tsch_flater_next( &variadic ) && (tsch_flater_tag_n( &variadic ) == TSCH_NAM_ALLITEMS__test_variadic_a_flag), LINE( "second variadic reused FLAG tag failed" ) );
+    test( tsch_flater_next( &variadic ) && (tsch_flater_tag_n( &variadic ) == TSCH_NAM_ALLITEMS__test_variadic_a_flag), LINE( "third variadic reused FLAG tag failed" ) );
 
     sint_value = -34567;
     test( tsch_flater_init_output( &flat, &schema, output_message ), LINE( "allitems output initialization failed" ) );
@@ -93,12 +93,16 @@ bool test_allitems( void )
     test( tsch_flater_write( &flat, TSCH_NAM_ALLITEMS__test_utf8, utf8 ) > 0, LINE( "UTF8 write failed" ) );
     test( tsch_flater_write( &flat, TSCH_NAM_ALLITEMS__test_blob, &blob ) > 0, LINE( "BLOB write failed" ) );
     test( tsch_flater_write( &flat, TSCH_NAM_ALLITEMS__test_flag, &flag ) > 0, LINE( "repeated flag write failed" ) );
+    test( (flat.idx == TSCH_NOTHING) && tsch_iter_is_end( &flat.iter ), LINE( "primitive writes must advance the flaterator to TE" ) );
     test( hexcompare( output_storage, "a01f a51f00 a91f878e02 ad1ff9f17d b21f041f854541 be1f087a702fd3fcb02840 b61f1061626364c3b6c3a4c3b5c3bcc3b8c3a5 ba1f0f123456789012345678901234567890 a01f 00" ), LINE( "flaterator encoded reference differs" ) );
 
     printf( "   -- Testing signed integer writes into variadic FLOAT items\n" );
     test( tsch_flater_init_output( &flat, &schema, output_message ), LINE( "signed integer FLOAT output initialization failed" ) );
     test( tsch_flater_write_scope( &flat, TSCH_NAM_ALLITEMS__test_variadic, write_sint_float_variadic ), LINE( "signed integer FLOAT variadic write failed" ) );
     test( hexcompare( output_storage, "c302 b21f0400e440c6 be1f0800eb2af2548b11c3 00 00" ), LINE( "signed integer FLOAT variadic encoding differs" ) );
+    test( (flat.idx == TSCH_NOTHING) && tsch_iter_is_end( &flat.iter ), LINE( "scope write must advance the flaterator to TE" ) );
+    test( tsch_flater_init_input( &flat, &schema, output_message ), LINE( "signed integer FLOAT input initialization failed" ) );
+    test( tsch_flater_next( &flat ) && (tsch_flater_tag_n( &flat ) == TSCH_NAM_ALLITEMS__test_variadic), LINE( "signed integer FLOAT variadic item failed" ) );
     test( tsch_flater_enter_scope( &variadic, &flat ), LINE( "signed integer FLOAT variadic scope entry failed" ) );
     float32_value = 0.0f;
     float64_value = 0.0;
