@@ -24,7 +24,9 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
 - Codec writing is append-only. Every writable buffer has an automatic trailing `TE`.
   Failed appends and schema writes roll back the iterator and buffer state.
 - `tsch_iter_t` represents one scope only. `tsch_iter_enter_scope()` creates a child
-  iterator whose `idx` is zero and whose blob starts at the scope contents.
+  iterator whose `idx` is zero and whose blob starts at the scope contents. Scope entry
+  hides one trailing parent byte for both input and output, accumulating the required
+  scope reduction without a stored depth counter.
 - The C flaterator is schema-aware: it skips Simple-TLV items not represented in the
   current schema scope. `TSCH_FLATER_PERMISSIVE` defaults to `1`; strict mode rejects
   unknown/malformed contents and duplicate collection items. Variadics allow repeats.

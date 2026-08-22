@@ -592,6 +592,34 @@ bool test_flater( void )
         test( (invalid_argument_flat.idx == TSCH_NOTHING) && tsch_iter_is_end( &invalid_argument_flat.iter ), LINE( "empty scope write must advance to TE" ) );
         test( (invalid_argument_buf[0] == 3) && (invalid_argument_buf[1] == 0) && (invalid_argument_buf[2] == 0), LINE( "empty scope encoding differs" ) );
 
+        uint8_t exact_scope_buf[3] = { 0xa5, 0xa5, 0xa5 };
+        tsch_blob_t exact_scope_msg = { .buf = exact_scope_buf, .len = sizeof(exact_scope_buf) };
+        tsch_flater_t exact_scope_flat;
+        test( tsch_flater_init_output( &exact_scope_flat, &devinfo_schema, exact_scope_msg ), LINE( "exact flaterator scope initialization failed" ) );
+        bool exact_scope_written = TSCH_FLATER_WRITE_SCOPE( &exact_scope_flat, TSCH_NAM_DEVICE_INFO__info )
+        {
+            test( sfl->iter.blob.len == 1, LINE( "flaterator child must exclude its parent TE" ) );
+            return true;
+        }
+        TSCH_FLATER_CLOSE_SCOPE;
+        test( exact_scope_written && (memcmp( exact_scope_buf, "\x03\x00\x00", sizeof(exact_scope_buf) ) == 0), LINE( "exact flaterator scope write failed" ) );
+
+        uint8_t insufficient_scope_buf[2] = { 0xa5, 0xa5 };
+        tsch_blob_t insufficient_scope_msg = { .buf = insufficient_scope_buf, .len = sizeof(insufficient_scope_buf) };
+        tsch_flater_t insufficient_scope_flat;
+        test( tsch_flater_init_output( &insufficient_scope_flat, &devinfo_schema, insufficient_scope_msg ), LINE( "short flaterator scope initialization failed" ) );
+        tsch_flater_t insufficient_scope_before = insufficient_scope_flat;
+        bool insufficient_writer_called = false;
+        bool insufficient_scope_written = TSCH_FLATER_WRITE_SCOPE( &insufficient_scope_flat, TSCH_NAM_DEVICE_INFO__info )
+        {
+            insufficient_writer_called = true;
+            return true;
+        }
+        TSCH_FLATER_CLOSE_SCOPE;
+        test( !insufficient_scope_written && !insufficient_writer_called, LINE( "scope without parent-TE capacity must fail before its writer" ) );
+        test( flater_state_is_equal( &insufficient_scope_flat, &insufficient_scope_before ) && (insufficient_scope_buf[0] == 0) && (insufficient_scope_buf[1] == 0xa5),
+            LINE( "failed short scope write must roll back flaterator and message" ) );
+
         invalid_argument_flat.iter.blob.buf = NULL;
         invalid_argument_before = invalid_argument_flat;
         test( !tsch_flater_write_scope( &invalid_argument_flat, TSCH_NAM_DEVICE_INFO__info, accept_empty_scope ), LINE( "null output buffer must be rejected" ) );

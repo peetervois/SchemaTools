@@ -429,7 +429,8 @@ bool tsch_iter_enter_scope( tsch_iter_t *scope, const tsch_iter_t *parent )
     if( rv )
     {
         tsch_blob_t contents = { 0 };
-        rv = tsch_blob_slice( &contents, &parent->blob, parent->next, parent->blob.len - parent->next ) != NULL;
+        tsch_size_t contents_len = parent->blob.len - parent->next - 1;
+        rv = (contents_len > 0) && (tsch_blob_slice( &contents, &parent->blob, parent->next, contents_len ) != NULL);
         if( rv ) { *scope = (tsch_iter_t)TSCH_ITER_INIT( contents ); }
     }
     return rv;
@@ -516,6 +517,7 @@ static tsch_size_t tsch_iter_append( tsch_iter_t *iter, tsch_size_t tag, uint8_t
     tsch_size_t available = ok ? position.blob.len - position.idx : 0;
     if( ok ) { ok = (header_len < available) && (len < available - header_len); }
     tsch_size_t encoded_len = header_len + len;
+    if( ok && (lc == 3) ) { ok = (encoded_len < available - 1); }
     if( ok )
     {
         *iter = position;
@@ -577,13 +579,18 @@ bool tsch_iter_write_end( tsch_iter_t *iter, tsch_iter_t *parent )
 {
     bool ok = tsch_iter_is_ok( iter );
     tsch_iter_t advanced_parent = {0};
-    if( ok ) { ok = tsch_iter_is_end( iter ) && (iter->next < iter->blob.len); }
+    tsch_size_t parent_contents_len = 0;
+    if( ok ) { ok = tsch_iter_is_end( iter ); }
     if( ok && (parent != NULL) )
     {
-        ok = (parent != iter) && tsch_iter_is_ok( parent ) && (parent->lc == 3) &&
-            (parent->blob.buf + parent->next == iter->blob.buf) &&
-            (parent->blob.len - parent->next == iter->blob.len);
+        ok = (parent != iter) && tsch_iter_is_ok( parent ) && (parent->lc == 3) && (parent->next < parent->blob.len);
+        if( ok ) { parent_contents_len = parent->blob.len - parent->next; }
+        if( ok )
+        {
+            ok = (parent->blob.buf + parent->next == iter->blob.buf) && (iter->blob.len == parent_contents_len - 1) && (iter->next < parent_contents_len);
+        }
     }
+    if( ok && (parent == NULL) ) { ok = (iter->next < iter->blob.len); }
     if( ok && (parent != NULL) )
     {
         advanced_parent = *parent;
@@ -597,7 +604,8 @@ bool tsch_iter_write_end( tsch_iter_t *iter, tsch_iter_t *parent )
     }
     if( ok )
     {
-        iter->blob.buf[iter->next] = 0;
+        if( parent != NULL ) { parent->blob.buf[parent->next + iter->next] = 0; }
+        else { iter->blob.buf[iter->next] = 0; }
         if( parent != NULL ) { *parent = advanced_parent; }
         *iter = (tsch_iter_t){ 0 };
     }

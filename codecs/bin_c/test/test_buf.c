@@ -75,9 +75,8 @@ bool test_buf( void )
     test( tsch_iter_write_scope( &root, 5 ), LINE("writing TC failed") );
     tsch_iter_t child;
     test( tsch_iter_enter_scope( &child, &root ), LINE("entering TC failed") );
-    test( child.idx == 0 && child.next == 0 && child.val == 0 &&
-        child.blob.buf == root.blob.buf + root.next && child.blob.len == root.blob.len - root.next,
-        LINE("child iterator must use scope-relative storage") );
+    test( child.idx == 0 && child.next == 0 && child.val == 0 && child.blob.buf == root.blob.buf + root.next && child.blob.len == root.blob.len - root.next - 1,
+        LINE("output child iterator must reserve its parent TE") );
     test( !tsch_iter_next( &child ) && tsch_iter_is_end( &child ), LINE("new child must point to TE") );
     bool boolean = true;
     test( tsch_iter_write( &child, 1, &boolean ), LINE("writing BOOL TV failed") );
@@ -85,6 +84,7 @@ bool test_buf( void )
     test( tsch_iter_write_scope( &child, 2 ), LINE("writing nested TC failed") );
     tsch_iter_t grandchild;
     test( tsch_iter_enter_scope( &grandchild, &child ), LINE("entering nested TC failed") );
+    test( grandchild.blob.len == child.blob.len - child.next - 1, LINE("each nested output scope must reserve one additional parent TE") );
     test( !tsch_iter_next( &grandchild ) && tsch_iter_is_end( &grandchild ), LINE("new grandchild must point to TE") );
     uint8_t u8 = 7;
     test( tsch_iter_write( &grandchild, 1, &u8 ), LINE("writing nested TV failed") );
@@ -173,6 +173,22 @@ bool test_buf( void )
     test( exact.idx == 3 && exact.next == 4 && tsch_iter_is_end( &exact ) && exact_storage[3] == 0,
         LINE("exact-fit append must finish at TE") );
 
+    uint8_t exact_scope_storage[4] = { 0xa5, 0xa5, 0xa5, 0xa5 };
+    tsch_blob_t exact_scope_blob = { .buf = exact_scope_storage, .len = sizeof(exact_scope_storage) };
+    tsch_iter_t exact_scope_parent;
+    tsch_iter_t exact_scope_child;
+    test( tsch_iter_init_output( &exact_scope_parent, exact_scope_blob ) == &exact_scope_parent, LINE("exact scope output initialization failed") );
+    test( !tsch_iter_next( &exact_scope_parent ) && tsch_iter_is_end( &exact_scope_parent ), LINE("exact scope root TE missing") );
+    test( tsch_iter_write_scope( &exact_scope_parent, 5 ), LINE("exact scope header write failed") );
+    test( tsch_iter_enter_scope( &exact_scope_child, &exact_scope_parent ) && (exact_scope_child.blob.len == 2), LINE("exact scope child must exclude its parent TE") );
+    test( !tsch_iter_next( &exact_scope_child ) && tsch_iter_is_end( &exact_scope_child ), LINE("exact scope child TE missing") );
+    test( tsch_iter_write_flag( &exact_scope_child, 1 ), LINE("exact scope child item write failed") );
+    tsch_iter_t exact_scope_before = exact_scope_child;
+    test( !tsch_iter_write_flag( &exact_scope_child, 2 ) && (memcmp( &exact_scope_child, &exact_scope_before, sizeof(exact_scope_child) ) == 0) && (exact_scope_storage[3] == 0xa5),
+        LINE("child writer must not consume its reserved parent TE") );
+    test( tsch_iter_write_end( &exact_scope_child, &exact_scope_parent ) && tsch_iter_is_end( &exact_scope_parent ), LINE("exact scope close must use its reserved parent TE") );
+    test( memcmp( exact_scope_storage, "\x17\x04\x00\x00", sizeof(exact_scope_storage) ) == 0, LINE("exact scope encoding differs") );
+
     uint8_t short_storage[3] = { 0, 0xa5, 0x5a };
     uint8_t short_expected[sizeof(short_storage)];
     memcpy( short_expected, short_storage, sizeof(short_storage) );
@@ -225,6 +241,14 @@ bool test_buf( void )
         LINE("bounded root TV failed") );
     test( !tsch_iter_next( &bounded ) && !tsch_iter_is_ok( &bounded ) && !tsch_iter_is_end( &bounded ),
         LINE("root blob boundary must be handled by the application") );
+
+    uint8_t bounded_scope_storage[] = { 0x07, 0x00, 0x00 };
+    tsch_blob_t bounded_scope_blob = { .buf = bounded_scope_storage, .len = sizeof(bounded_scope_storage) };
+    tsch_iter_t bounded_scope_parent = TSCH_ITER_INIT( bounded_scope_blob );
+    tsch_iter_t bounded_scope_child;
+    test( tsch_iter_next( &bounded_scope_parent ) && (bounded_scope_parent.tag == 1) && (bounded_scope_parent.lc == 3), LINE("bounded root TC failed") );
+    test( tsch_iter_enter_scope( &bounded_scope_child, &bounded_scope_parent ) && (bounded_scope_child.blob.len == 1), LINE("input child must exclude its parent TE") );
+    test( !tsch_iter_next( &bounded_scope_child ) && tsch_iter_is_end( &bounded_scope_child ), LINE("input scope boundary TE missing") );
 
     uint8_t truncated_tv[] = { 0x05, 0x80 };
     uint8_t truncated_tv_before[sizeof(truncated_tv)];

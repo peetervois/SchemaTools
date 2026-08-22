@@ -88,12 +88,13 @@ failure, including empty BLOB and UTF8 values. Keep input and output storage
 non-overlapping.
 
 Each iterator represents exactly one scope. When it points at a TC item, initialise a
-separate child iterator with `tsch_iter_enter_scope(&child, &parent)`. The child stops at
-that collection's TE; the parent remains on the TC and its next step skips the complete
-collection. The child's blob begins at the collection contents, and its indexes begin at
-zero, so resetting it returns to the beginning of that scope. No nesting counter is
-retained in either iterator. `tsch_iter_next()` uses a temporary nesting depth only while
-skipping nested TC items.
+separate child iterator with `tsch_iter_enter_scope(&child, &parent)`. Scope entry excludes
+one trailing byte belonging to the parent. Repeating this for nested scopes reduces the
+visible buffer by one byte per enclosing scope without retaining a nesting counter. The
+child stops at that collection's TE; the parent remains on the TC and its next step skips
+the complete collection. The child's blob begins at the collection contents, and its
+indexes begin at zero, so resetting it returns to the beginning of that scope.
+`tsch_iter_next()` uses a temporary nesting depth only while skipping nested TC items.
 
 While writing, the current automatic TE is the append position. An appended item replaces
 that TE and supplies the next one. Primitive writes leave the iterator on this new TE, so
@@ -124,6 +125,8 @@ points at a COLLECTION or VARIADIC, initialise a separate child with
 `tsch_flater_enter_scope(&child, &parent)`. Resetting the child returns to the beginning
 of that child scope, while the parent remains positioned on the scope item. Use a normal
 structure copy when only an independent copy of the same scope is needed.
+`tsch_flater_write_scope()` uses the same scope entry, so its callback sees capacity
+reduced by one byte for every enclosing scope that still needs a TE.
 
 ### Reading a schema-described message
 
