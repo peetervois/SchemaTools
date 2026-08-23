@@ -24,7 +24,8 @@ static bool flater_state_is_equal( const tsch_flater_t *left, const tsch_flater_
     equal = equal && (left->tree.row.ntype == right->tree.row.ntype) && (left->tree.row.sub == right->tree.row.sub) && (left->tree.row.next == right->tree.row.next);
     equal = equal && (left->tree.idx == right->tree.idx) && (left->tree.first == right->tree.first) && (left->tree.scope_type == right->tree.scope_type);
     equal = equal && (left->iter.blob.buf == right->iter.blob.buf) && (left->iter.blob.len == right->iter.blob.len) && (left->iter.idx == right->iter.idx) && (left->iter.next == right->iter.next);
-    equal = equal && (left->iter.val == right->iter.val) && (left->iter.tag == right->iter.tag) && (left->iter.vlen == right->iter.vlen) && (left->iter.lc == right->iter.lc);
+    equal = equal && (left->iter.val == right->iter.val) && (left->iter.tag == right->iter.tag) && (left->iter.vlen == right->iter.vlen) && (left->iter.lc == right->iter.lc) && (left->iter.status == right->iter.status);
+    equal = equal && (left->error_cb == right->error_cb) && (left->root == right->root) && (left->has_errors == right->has_errors) && (left->largest_tag == right->largest_tag);
     return equal;
 }
 
@@ -669,16 +670,111 @@ bool test_flater( void )
         STRCOMP( stringblob.buf, "after", LINE( "" ) );
         test( tsch_flater_next( &structure_input ) && (tsch_flater_tag_n( &structure_input ) == TSCH_NAM_DEVICE_INFO__info), LINE(""));
 
+        printf( "   -- Testing manual flaterator scope writing \n" );
+        uint8_t manual_buf[100] = { 0 };
+        tsch_blob_t manual_msg = { .buf = manual_buf, .len = sizeof(manual_buf) };
+        tsch_flater_t manual_root;
+        tsch_flater_t manual_info;
+        tsch_flater_t manual_slice;
+        tsch_flater_t manual_variadic;
+        tsch_flater_t manual_row;
+        rewind_callback_count = 0;
+        rewind_callback_reason = TSCH_FLATER_MALFORMED_ITEM;
+        test( tsch_flater_init_output( &manual_root, &devinfo_schema, manual_msg, rewind_error_cb ), LINE( "manual output initialization failed" ) );
+        test( tsch_flater_write_scope( &manual_info, &manual_root, TSCH_NAM_DEVICE_INFO__info ), LINE( "manual COLLECTION open failed" ) );
+        test( (manual_root.iter.lc == 3) && (manual_root.tree.row.name == TSCH_NAM_DEVICE_INFO__info) && tsch_iter_is_end( &manual_info.iter ), LINE( "manual COLLECTION positions differ" ) );
+        test( (manual_info.root == &manual_root) && (manual_info.error_cb == rewind_error_cb) && (manual_info.tree.scope_type == TSCH_COLLECTION), LINE( "manual child policy state differs" ) );
+
+        tsch_flater_t rejected_scope = manual_root;
+        tsch_flater_t rejected_scope_before = rejected_scope;
+        tsch_flater_t manual_root_before = manual_root;
+        test( !tsch_flater_write_scope( &rejected_scope, &manual_root, TSCH_NAM_DEVICE_INFO__info ), LINE( "parent positioned on TC must reject another open" ) );
+        test( flater_state_is_equal( &rejected_scope, &rejected_scope_before ) && flater_state_is_equal( &manual_root, &manual_root_before ), LINE( "rejected non-end open changed flaterators" ) );
+
+        uint64_t manual_msglen = 140;
+        test( tsch_flater_write( &manual_info, TSCH_NAM_DEVICE_INFO__info_msglen, &manual_msglen ), LINE( "manual child primitive write failed" ) );
+        test( (rewind_callback_count == 1) && (rewind_callback_reason == TSCH_FLATER_SOURCE_TYPE_WIDER) && manual_root.has_errors, LINE( "manual child did not propagate callback diagnostics to root" ) );
+
+        rejected_scope_before = rejected_scope;
+        tsch_flater_t manual_info_before = manual_info;
+        test( !tsch_flater_write_scope( &rejected_scope, &manual_info, TSCH_NAM_DEVICE_INFO__info_msglen ), LINE( "primitive schema row must not open as a scope" ) );
+        test( flater_state_is_equal( &rejected_scope, &rejected_scope_before ) && flater_state_is_equal( &manual_info, &manual_info_before ), LINE( "rejected primitive scope changed flaterators" ) );
+
+        test( tsch_flater_write_scope( &manual_slice, &manual_info, TSCH_NAM_DEVICE_INFO__info_slice ), LINE( "manual nested COLLECTION open failed" ) );
+        test( !tsch_flater_write_end( NULL, &manual_info ) && !tsch_flater_write_end( &manual_slice, NULL ) && !tsch_flater_write_end( &manual_slice, &manual_slice ), LINE( "manual close must reject invalid arguments" ) );
+        tsch_flater_t reset_slice = manual_slice;
+        (void)tsch_flater_reset( &reset_slice );
+        tsch_flater_t reset_slice_before = reset_slice;
+        manual_info_before = manual_info;
+        test( !tsch_flater_write_end( &reset_slice, &manual_info ), LINE( "reset child must not close" ) );
+        test( flater_state_is_equal( &reset_slice, &reset_slice_before ) && flater_state_is_equal( &manual_info, &manual_info_before ), LINE( "failed close changed flaterators" ) );
+        tsch_flater_t wrong_child_before = manual_slice;
+        manual_root_before = manual_root;
+        test( !tsch_flater_write_end( &manual_slice, &manual_root ), LINE( "scope must close only through its retained parent" ) );
+        test( flater_state_is_equal( &manual_slice, &wrong_child_before ) && flater_state_is_equal( &manual_root, &manual_root_before ), LINE( "wrong-parent close changed flaterators" ) );
+        uint32_t manual_orig = 10;
+        test( tsch_flater_write( &manual_slice, TSCH_NAM_DEVICE_INFO__info_slice_orig, &manual_orig ), LINE( "manual nested primitive write failed" ) );
+        test( tsch_flater_write_end( &manual_slice, &manual_info ) && !tsch_iter_is_ok( &manual_slice.iter ) && tsch_iter_is_end( &manual_info.iter ), LINE( "manual nested COLLECTION close failed" ) );
+        char manual_version[] = "after";
+        test( tsch_flater_write( &manual_info, TSCH_NAM_DEVICE_INFO__info_version, manual_version ), LINE( "parent write after manual close failed" ) );
+
+        test( tsch_flater_write_scope( &manual_variadic, &manual_info, TSCH_NAM_DEVICE_INFO__info_schbin ), LINE( "manual VARIADIC open failed" ) );
+        test( manual_variadic.tree.scope_type == TSCH_VARIADIC, LINE( "manual VARIADIC schema state differs" ) );
+        test( tsch_flater_write_scope( &manual_row, &manual_variadic, TSCH_NAM_DEVICE_INFO__info_schbin_schrow ), LINE( "manual COLLECTION inside VARIADIC open failed" ) );
+        uint16_t manual_idx = 7;
+        test( tsch_flater_write( &manual_row, TSCH_NAM_DEVICE_INFO__info_schbin_schrow_idx, &manual_idx ), LINE( "manual VARIADIC row write failed" ) );
+        test( tsch_flater_write_end( &manual_row, &manual_variadic ) && tsch_flater_write_end( &manual_variadic, &manual_info ) && tsch_flater_write_end( &manual_info, &manual_root ), LINE( "manual nested close chain failed" ) );
+        test( !tsch_iter_is_ok( &manual_info.iter ) && (manual_root.tree.idx == TSCH_NOTHING) && tsch_iter_is_end( &manual_root.iter ), LINE( "manual root did not return to output TE" ) );
+
+        tsch_flater_t manual_input;
+        test( tsch_flater_init_input( &manual_input, &devinfo_schema, manual_msg, NULL ), LINE( "manual message input initialization failed" ) );
+        uint32_t decoded_manual = 0;
+        test( tsch_flater_read( &manual_input, &decoded_manual, TSCH_NAM_DEVICE_INFO__info, TSCH_NAM_DEVICE_INFO__info_msglen ) && (decoded_manual == 140), LINE( "manual message length differs" ) );
+        decoded_manual = 0;
+        test( tsch_flater_read( &manual_input, &decoded_manual, TSCH_NAM_DEVICE_INFO__info, TSCH_NAM_DEVICE_INFO__info_slice, TSCH_NAM_DEVICE_INFO__info_slice_orig ) && (decoded_manual == 10), LINE( "manual nested value differs" ) );
+        uint16_t decoded_idx = 0;
+        test( tsch_flater_read( &manual_input, &decoded_idx, TSCH_NAM_DEVICE_INFO__info, TSCH_NAM_DEVICE_INFO__info_schbin, TSCH_NAM_DEVICE_INFO__info_schbin_schrow, TSCH_NAM_DEVICE_INFO__info_schbin_schrow_idx ) && (decoded_idx == 7), LINE( "manual VARIADIC value differs" ) );
+
+        uint8_t manual_failure_buf[16];
+        memset( manual_failure_buf, 0xa5, sizeof(manual_failure_buf) );
+        tsch_blob_t manual_failure_msg = { .buf = manual_failure_buf, .len = sizeof(manual_failure_buf) };
+        tsch_flater_t manual_failure_parent;
+        tsch_flater_t manual_failure_child;
+        test( tsch_flater_init_output( &manual_failure_parent, &devinfo_schema, manual_failure_msg, NULL ), LINE( "manual failure output initialization failed" ) );
+        memset( &manual_failure_child, 0x5a, sizeof(manual_failure_child) );
+        tsch_flater_t manual_failure_parent_before = manual_failure_parent;
+        tsch_flater_t manual_failure_child_before = manual_failure_child;
+        uint8_t manual_failure_bytes[sizeof(manual_failure_buf)];
+        memcpy( manual_failure_bytes, manual_failure_buf, sizeof(manual_failure_bytes) );
+        test( !tsch_flater_write_scope( NULL, &manual_failure_parent, TSCH_NAM_DEVICE_INFO__info ) && !tsch_flater_write_scope( &manual_failure_child, NULL, TSCH_NAM_DEVICE_INFO__info ) && !tsch_flater_write_scope( &manual_failure_parent, &manual_failure_parent, TSCH_NAM_DEVICE_INFO__info ), LINE( "manual open must reject invalid arguments" ) );
+        test( !tsch_flater_write_scope( &manual_failure_child, &manual_failure_parent, TSCH_NOTHING ), LINE( "manual open must reject a missing schema name" ) );
+        test( flater_state_is_equal( &manual_failure_parent, &manual_failure_parent_before ) && flater_state_is_equal( &manual_failure_child, &manual_failure_child_before ) && (memcmp( manual_failure_buf, manual_failure_bytes, sizeof(manual_failure_buf) ) == 0), LINE( "failed manual open changed state or message" ) );
+        (void)tsch_flater_reset( &manual_failure_parent );
+        manual_failure_parent_before = manual_failure_parent;
+        test( !tsch_flater_write_scope( &manual_failure_child, &manual_failure_parent, TSCH_NAM_DEVICE_INFO__info ) && flater_state_is_equal( &manual_failure_parent, &manual_failure_parent_before ), LINE( "reset parent must reject manual open" ) );
+
+        uint8_t manual_short_buf[2] = { 0xa5, 0xa5 };
+        tsch_blob_t manual_short_msg = { .buf = manual_short_buf, .len = sizeof(manual_short_buf) };
+        tsch_flater_t manual_short_parent;
+        tsch_flater_t manual_short_child;
+        test( tsch_flater_init_output( &manual_short_parent, &devinfo_schema, manual_short_msg, NULL ), LINE( "manual short output initialization failed" ) );
+        memset( &manual_short_child, 0x5a, sizeof(manual_short_child) );
+        tsch_flater_t manual_short_parent_before = manual_short_parent;
+        tsch_flater_t manual_short_child_before = manual_short_child;
+        uint8_t manual_short_before[sizeof(manual_short_buf)];
+        memcpy( manual_short_before, manual_short_buf, sizeof(manual_short_before) );
+        test( !tsch_flater_write_scope( &manual_short_child, &manual_short_parent, TSCH_NAM_DEVICE_INFO__info ), LINE( "manual scope without parent TE capacity must fail" ) );
+        test( flater_state_is_equal( &manual_short_parent, &manual_short_parent_before ) && flater_state_is_equal( &manual_short_child, &manual_short_child_before ) && (memcmp( manual_short_buf, manual_short_before, sizeof(manual_short_buf) ) == 0), LINE( "short manual open changed state or message" ) );
         uint8_t invalid_argument_buf[16] = { 0 };
         tsch_blob_t invalid_argument_msg = { .buf = invalid_argument_buf, .len = sizeof(invalid_argument_buf) };
         tsch_flater_t invalid_argument_flat;
         test( tsch_flater_init_output( &invalid_argument_flat, &devinfo_schema, invalid_argument_msg, NULL ), LINE( "" ) );
         tsch_flater_t invalid_argument_before = invalid_argument_flat;
-        test( !tsch_flater_write_scope( NULL, TSCH_NAM_DEVICE_INFO__info, accept_empty_scope ), LINE( "null flaterator must be rejected" ) );
-        test( !tsch_flater_write_scope( &invalid_argument_flat, TSCH_NAM_DEVICE_INFO__info, NULL ), LINE( "null scope writer must be rejected" ) );
+        test( !tsch_flater_scope_creator( NULL, TSCH_NAM_DEVICE_INFO__info, accept_empty_scope ), LINE( "null flaterator must be rejected" ) );
+        test( !tsch_flater_scope_creator( &invalid_argument_flat, TSCH_NAM_DEVICE_INFO__info, NULL ), LINE( "null scope writer must be rejected" ) );
         test( flater_state_is_equal( &invalid_argument_flat, &invalid_argument_before ), LINE( "rejected scope writer must preserve the flaterator" ) );
         test( invalid_argument_buf[0] == 0, LINE( "rejected scope writer must preserve the message" ) );
-        test( tsch_flater_write_scope( &invalid_argument_flat, TSCH_NAM_DEVICE_INFO__info, accept_empty_scope ), LINE( "empty scope writing failed" ) );
+        test( tsch_flater_scope_creator( &invalid_argument_flat, TSCH_NAM_DEVICE_INFO__info, accept_empty_scope ), LINE( "empty scope writing failed" ) );
         test( (invalid_argument_flat.tree.idx == TSCH_NOTHING) && tsch_iter_is_end( &invalid_argument_flat.iter ), LINE( "empty scope write must advance to TE" ) );
         test( (invalid_argument_buf[0] == 3) && (invalid_argument_buf[1] == 0) && (invalid_argument_buf[2] == 0), LINE( "empty scope encoding differs" ) );
 
@@ -712,7 +808,7 @@ bool test_flater( void )
 
         invalid_argument_flat.iter.blob.buf = NULL;
         invalid_argument_before = invalid_argument_flat;
-        test( !tsch_flater_write_scope( &invalid_argument_flat, TSCH_NAM_DEVICE_INFO__info, accept_empty_scope ), LINE( "null output buffer must be rejected" ) );
+        test( !tsch_flater_scope_creator( &invalid_argument_flat, TSCH_NAM_DEVICE_INFO__info, accept_empty_scope ), LINE( "null output buffer must be rejected" ) );
         test( flater_state_is_equal( &invalid_argument_flat, &invalid_argument_before ), LINE( "rejected output buffer must preserve the flaterator" ) );
 
         uint8_t before_rollback[sizeof(buf)];

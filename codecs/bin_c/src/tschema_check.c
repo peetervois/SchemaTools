@@ -1191,47 +1191,88 @@ bool tsch_flater_write_str( tsch_flater_t *flat, tsch_size_t nam, char *str )
     return tsch_flater_write_any( flat, nam, TSCH_UTF8, (uint8_t*)str, strnlen( str, flat->iter.blob.len ) );
 }
 
-bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_scope_writer_f writer )
+bool tsch_flater_write_scope( tsch_flater_t *scope, tsch_flater_t *parent, tsch_size_t nam )
 {
-    bool rv = (flat != NULL) && (writer != NULL);
-    bool changed = false;
+    bool ok = (scope != NULL) && (parent != NULL) && (scope != parent);
+    tsch_flater_t opened_scope = { 0 };
+    tsch_flater_t opened_parent = { 0 };
+    if( ok ) { ok = tsch_iter_is_ok( &parent->iter ) && tsch_iter_is_end( &parent->iter ); }
+    if( ok )
+    {
+        opened_parent = *parent;
+        (void)tsch_treeiter_reset( &opened_parent.tree );
+        ok = tsch_treeiter_go_to_name( &opened_parent.tree, nam );
+    }
+    if( ok ) { ok = ((opened_parent.tree.row.ntype == TSCH_COLLECTION) || (opened_parent.tree.row.ntype == TSCH_VARIADIC)) && (opened_parent.tree.row.sub != 0); }
+    if( ok )
+    {
+        opened_scope = opened_parent;
+        ok = tsch_treeiter_enter_scope( &opened_scope.tree, &opened_parent.tree );
+    }
+    if( ok ) { ok = tsch_iter_write_scope( &opened_scope.iter, &opened_parent.iter, opened_parent.tree.row.item ); }
+    if( ok )
+    {
+        opened_scope.largest_tag = 0;
+        *parent = opened_parent;
+        *scope = opened_scope;
+    }
+    return ok;
+}
+
+bool tsch_flater_write_end( tsch_flater_t *scope, tsch_flater_t *parent )
+{
+    bool ok = (scope != NULL) && (parent != NULL) && (scope != parent);
+    tsch_flater_t closed_scope = { 0 };
+    tsch_flater_t closed_parent = { 0 };
+    if( ok ) { ok = tsch_iter_is_ok( &scope->iter ) && tsch_iter_is_end( &scope->iter ) && tsch_iter_is_ok( &parent->iter ) && (parent->iter.lc == 3); }
+    if( ok )
+    {
+        ok = (parent->tree.idx > 0) && (parent->tree.idx != TSCH_NOTHING) &&
+             ((parent->tree.row.ntype == TSCH_COLLECTION) || (parent->tree.row.ntype == TSCH_VARIADIC)) &&
+             (parent->tree.row.schema == scope->tree.row.schema) && (parent->tree.row.sub == scope->tree.first) && (parent->tree.row.ntype == scope->tree.scope_type);
+    }
+    if( ok )
+    {
+        closed_scope = *scope;
+        closed_parent = *parent;
+        ok = tsch_iter_write_end( &closed_scope.iter, &closed_parent.iter );
+    }
+    if( ok ) { (void)tsch_treeiter_reset( &closed_parent.tree ); }
+    if( ok )
+    {
+        *parent = closed_parent;
+        *scope = closed_scope;
+    }
+    return ok;
+}
+
+bool tsch_flater_scope_creator( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_scope_writer_f writer )
+{
+    bool ok = (flat != NULL) && (writer != NULL);
+    bool opened = false;
+    bool root_has_errors = false;
     tsch_flater_t child = { 0 };
-    tsch_flater_t scope_item = { 0 };
+    tsch_flater_t parent = { 0 };
     tsch_blob_t message = { 0 };
     tsch_size_t append_idx = 0;
 
-    if( rv ) { child = *flat; }
-    if( rv ) { rv = tsch_flater_prepare_output_end( &child ); }
-    if( rv )
+    if( ok )
     {
-        append_idx = child.iter.idx;
-        message = child.iter.blob;
-        scope_item = child;
-        rv = tsch_treeiter_go_to_name( &scope_item.tree, nam );
+        parent = *flat;
+        message = flat->iter.blob;
+        append_idx = flat->iter.idx;
+        ok = tsch_flater_write_scope( &child, &parent, nam );
+        opened = ok;
     }
-    if( rv ) { rv = (scope_item.tree.row.name == nam) && (scope_item.tree.row.sub != 0); }
-    if( rv )
-    {
-        rv = tsch_iter_write_scope( &child.iter, &scope_item.iter, scope_item.tree.row.item );
-        changed = rv;
-    }
-    if( rv )
-    {
-        rv = tsch_treeiter_enter_scope( &child.tree, &scope_item.tree );
-        child.largest_tag = 0;
-    }
-    if( rv ) { rv = tsch_flater_prepare_output_end( &child ); }
-    if( rv ) { rv = writer( &child ); }
-    if( rv ) { rv = tsch_flater_prepare_output_end( &child ); }
-    if( rv ) { rv = tsch_iter_write_end( &child.iter, &scope_item.iter ); }
-    if( rv ) { rv = tsch_flater_prepare_output_end( &scope_item ); }
+    if( ok ) { ok = writer( &child ); }
+    if( ok ) { ok = tsch_flater_write_end( &child, &parent ); }
+    if( opened ) { root_has_errors = flat->root->has_errors; }
 
-    if( (!rv) && changed ) { message.buf[append_idx] = 0; }
-    if( rv )
+    if( (!ok) && opened ) { message.buf[append_idx] = 0; }
+    if( ok )
     {
-        bool root_has_errors = flat->root->has_errors;
-        *flat = scope_item;
+        *flat = parent;
         flat->root->has_errors = flat->root->has_errors || root_has_errors;
     }
-    return rv;
+    return ok;
 }

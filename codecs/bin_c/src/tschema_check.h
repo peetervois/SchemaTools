@@ -344,7 +344,8 @@ static inline tsch_size_t tsch_flater_tag_n( const tsch_flater_t *flat )
 typedef bool (*tsch_flater_scope_writer_f)( tsch_flater_t *flat );
 
 /**
- * Write the scope (COLLECTION or VARIADIC) that has name index nam according to flat tree.
+ * Transactionally create the scope (COLLECTION or VARIADIC) that has name
+ * index nam according to the flat tree.
  * Writing of the scope body is handled by the writer callback function. Once the writer does return true
  * scope will be closed; otherwise the output is rolled back to its previous end.
  *
@@ -370,7 +371,38 @@ typedef bool (*tsch_flater_scope_writer_f)( tsch_flater_t *flat );
  * TSCH_FLATER_CLOSE_SCOPE;
  * @endcode
  */
-bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_scope_writer_f writer );
+bool tsch_flater_scope_creator( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_scope_writer_f writer );
+
+/**
+ * Open and enter a COLLECTION or VARIADIC for manual writing.
+ *
+ * Parent must be positioned at its decoded output TE and scope must be a
+ * distinct object. On success parent remains on the new TC item and scope is
+ * positioned at the empty child TE, ready for immediate writes. Failure
+ * preserves both flaterators and the binary message. This manual API does not
+ * automatically roll back an opened scope when a later application write
+ * fails; use tsch_flater_scope_creator() when transactional rollback is needed.
+ *
+ * @param scope : tsch_flater_t* - child flaterator storage.
+ * @param parent : tsch_flater_t* - parent positioned at its output TE.
+ * @param nam : tsch_size_t - schema name of the COLLECTION or VARIADIC.
+ * @return bool - true on success, false on failure.
+ */
+bool tsch_flater_write_scope( tsch_flater_t *scope, tsch_flater_t *parent, tsch_size_t nam );
+
+/**
+ * Close a manually written scope.
+ *
+ * Scope must be positioned at its decoded TE and parent must still identify
+ * the TC item opened by tsch_flater_write_scope(). On success parent advances
+ * to the enclosing scope's output TE and scope is invalidated. Failure
+ * preserves both flaterators.
+ *
+ * @param scope : tsch_flater_t* - child positioned at its output TE.
+ * @param parent : tsch_flater_t* - retained parent positioned on the TC item.
+ * @return bool - true on success, false on failure.
+ */
+bool tsch_flater_write_end( tsch_flater_t *scope, tsch_flater_t *parent );
 
 /*
  * Helper macros for combining indexes
@@ -396,10 +428,10 @@ bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_
  * TSCH_FLATER_CLOSE_SCOPE;
  * @endcode
  */
-#define TSCH_FLATER_WRITE_SCOPE( fl, nam )                                                \
-    ({                                                                                      \
-    auto bool COMB( nestfn, __LINE__ )( tsch_flater_t* );                                 \
-    bool rv = tsch_flater_write_scope( (fl), (nam), COMB( nestfn, __LINE__ ) );           \
+#define TSCH_FLATER_WRITE_SCOPE( fl, nam )                                               \
+    ({                                                                                   \
+    auto bool COMB( nestfn, __LINE__ )( tsch_flater_t* );                                \
+    bool rv = tsch_flater_scope_creator( (fl), (nam), COMB( nestfn, __LINE__ ) );        \
     bool COMB( nestfn, __LINE__ )( tsch_flater_t* sfl )
 
 #define TSCH_FLATER_CLOSE_SCOPE rv;});

@@ -208,7 +208,7 @@ bool test_allitems( void )
 
     printf( "   -- Testing signed integer writes into variadic FLOAT items\n" );
     test( tsch_flater_init_output( &flat, &schema, output_message, NULL ), LINE( "signed integer FLOAT output initialization failed" ) );
-    test( tsch_flater_write_scope( &flat, TSCH_NAM_ALLITEMS__test_variadic, write_sint_float_variadic ), LINE( "signed integer FLOAT variadic write failed" ) );
+    test( tsch_flater_scope_creator( &flat, TSCH_NAM_ALLITEMS__test_variadic, write_sint_float_variadic ), LINE( "signed integer FLOAT variadic write failed" ) );
     test( hexcompare( output_storage, "c302 b21f0400e440c6 be1f0800eb2af2548b11c3 00 00" ), LINE( "signed integer FLOAT variadic encoding differs" ) );
     test( (flat.tree.idx == TSCH_NOTHING) && tsch_iter_is_end( &flat.iter ), LINE( "scope write must advance the flaterator to TE" ) );
     test( tsch_flater_init_input( &flat, &schema, output_message, NULL ), LINE( "signed integer FLOAT input initialization failed" ) );
