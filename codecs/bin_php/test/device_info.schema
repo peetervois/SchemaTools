@@ -9,7 +9,7 @@ slice : COLLECTION
   #
   # Slice collection is used for transferring large data piece wize.
   #
-  orig : UINT-32 = 2  # The origin of the blob from the full data, 
+  orig : UINT32 = 2  # The origin of the blob from the full data,
                       #   count as 0 if omitted.
   data : BLOB = 1     # The data slice returned. On request the
                       #   value field is stuffed with zeroes.
@@ -22,20 +22,20 @@ schrow : COLLECTION
   # The schema row in request and response.
   # Some fields are required {req}.
   #
-  item : UINT-16 = 1   # {req} Item number in the binary.
+  item : UINT16 = 1   # {req} Item number in the binary.
   name : slice = 2     # {req} UTF8, Item name in the code 
                        #   and json.
   desc : slice = 3     # UTF8, Description of the item for 
                        #   engineer to read.
-  type : UINT-8 = 4    # {req} Type number of the item.
-  sub  : UINT-16 = 5   # {req} Flat tree index to first subitem 
+  type : UINT8 = 4    # {req} Type number of the item.
+  sub  : UINT16 = 5   # {req} Flat tree index to first subitem
                        #   of this item (COLLECTION and VARIADIC).
-  next : UINT-16 = 6   # {req} Flat tree index to next item at the 
+  next : UINT16 = 6   # {req} Flat tree index to next item at the
                        #   same scope.
-  idx  : UINT-16 = 7   # Index of the row, on request and 
+  idx  : UINT16 = 7   # Index of the row, on request and
                        #   response, if omitted consider as 0.
 schrow : END
- 
+
  
 info : COLLECTION = 1
   #
@@ -54,7 +54,7 @@ info : COLLECTION = 1
   # Description of the device information.
   #
   name : slice = 1       # UTF8, Device name.
-  msglen : UINT-32 = 8   # {req} maximal supported length of message.
+  msglen : UINT32 = 8   # {req} maximal supported length of message.
   version : slice = 2    # UTF8, Device version.
   serial : slice = 3     # UTF8, Device serial code.
   vendor : slice = 4     # UTF8, Device vendor information.
@@ -64,4 +64,3 @@ info : COLLECTION = 1
     .schrow = 1          # Row description
   schbin : END  
 info : END
- 

@@ -42,14 +42,14 @@ SchemaTools contains set of utils to work with schema:
 
 [x] Binary codec for PHP
 [x] Binary <-> object converter for PHP
-[ ] Binary validator for PHP
+[x] Binary validator for PHP
 
 [x] Binary codec for javascript
 [x] Binary <-> JSON for javascript
-[ ] JSON validator in javascript
+[x] JSON validator in javascript
 ```
  
- It is work in progress: (87%) 14/16.
+ It is work in progress: (100%) 16/16.
  
 ## How to use
 
@@ -167,15 +167,17 @@ Messages produced by the C writer contain a root TE, which this check requires.
 tsch_iter_t iter;
 bool is_valid;
 
-tsch_iter_init(&iter, message);
+tsch_iter_init_input(&iter, message);
 while (tsch_iter_next(&iter)) { }
 is_valid = tsch_iter_is_ok(&iter) && tsch_iter_is_end(&iter);
 ```
 
-For schema matching, compile with `TSCH_FLATER_PERMISSIVE=0` and traverse every scope
-with `tsch_flater_next()` and `tsch_flater_enter_scope()`. In that mode the
-flaterator stops at an unknown item or a duplicate `COLLECTION` tag; `VARIADIC`
-duplicates remain valid. The C library does not yet expose one function that performs
+For schema matching, initialize the flaterator with
+`tsch_flater_strict_error_cb` and traverse every scope with `tsch_flater_next()` and
+`tsch_flater_enter_scope()`. Unknown items are reported and skipped, duplicate
+`COLLECTION` tags are reported and skipped, and `VARIADIC` duplicates remain valid.
+Inspect the root flaterator's sticky `has_errors` after traversal. The C library does
+not yet expose one function that performs
 a complete recursive schema-and-value validation: the application must also read each
 known primitive with `tsch_flater_read()` using its expected destination type.
 
@@ -224,10 +226,10 @@ person : COLLECTION
   $include /or/absolute/path/to/schemafile.schema
 person : END
 
-this_is_item : SINT = 1
+this_is_item : SINT32 = 1
   # the item is instance at root scope with instance number 1
   # 'this_is_item' is name of the item
-  # 'this_is_item' is type alias to SINT at the same time
+  # 'this_is_item' is type alias to SINT32 at the same time
   
 param_id : COLLECTION
   width : FLAG = 1
@@ -237,8 +239,8 @@ param_id : COLLECTION
 
 parameters : COLLECTION
   param_id.width  # name 'width', item 1 and type FLAG is derived from param_id.width
-  param_id.height : UINT  # name 'height' and item 2 are derived, but type is changed to UINT
-  param_id.depth : UINT = 4  # name 'depth' is derived but type and item number are changed
+  param_id.height : UINT32  # name 'height' and item 2 are derived, but type is changed to UINT32
+  param_id.depth : UINT32 = 4  # name 'depth' is derived but type and item number are changed
 parameters : END
 
 set : COLLECTION = 2
@@ -336,13 +338,13 @@ true when it does exis and false otherwise.
 
 **BOOL** Boolean type that maps to binary information [False,True] or [0,1].
 
-**UINT** Unsigned integer with undefined length. Values are encoded in binary least 
-significant byte first Remaining most significant bytes shall be considered 0 (zero).
+**UINT8**, **UINT16**, **UINT32**, **UINT64** Unsigned integer schema constraints.
+Simple-TLV encodes their values with its variable-length unsigned TV representation;
+the declared width sets the accepted numeric range, not a fixed wire byte count.
 
-**SINT** Signed integer with undefined length. 
-Values are encoded in binary least significant byte first.
-The highest bit encoded is handled as sign bit. 
-Remaining most significant bytes have value of all bits set to sign bit value.
+**SINT8**, **SINT16**, **SINT32**, **SINT64** Signed integer schema constraints.
+Simple-TLV uses its sign-extending variable-length signed TV representation, while the
+declared width defines the accepted range.
 
 **FLOAT32** IEEE-754 binary32 floating point number.
 

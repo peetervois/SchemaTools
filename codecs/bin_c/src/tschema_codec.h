@@ -74,6 +74,16 @@ typedef struct
     tsch_size_t len;
 } tsch_blob_t;
 
+/** Accumulating raw-iterator diagnostics. Successful operations do not clear them. */
+typedef enum
+{
+    TSCH_ITER_OK = 0,
+    TSCH_ITER_MISSING = 1u << 0,
+    TSCH_ITER_CLAMP_MIN = 1u << 1,
+    TSCH_ITER_CLAMP_MAX = 1u << 2,
+    TSCH_ITER_MALFORMED = 1u << 3
+} tsch_iter_status_t;
+
 /**
  * Compile time creation of blob. It does reserve memory in stack or globals.
  *
@@ -122,6 +132,9 @@ typedef struct
     /// The two-bit simple-TLV item form: TF=0, TV=1, TLV=2, TC=3.
     uint8_t lc;
 
+    /// Accumulated tsch_iter_status_t bits; clear explicitly with tsch_iter_reset_status().
+    uint8_t status;
+
 } tsch_iter_t;
 
 /**
@@ -160,7 +173,8 @@ tsch_iter_t* tsch_iter_init_output( tsch_iter_t *iter, tsch_blob_t blob )
 	.val = 0, \
 	.tag = TSCH_NOTHING, \
 	.vlen = 0, \
-	.lc = 0 \
+	.lc = 0, \
+	.status = TSCH_ITER_OK \
 }
 
 /**
@@ -171,6 +185,9 @@ tsch_iter_t* tsch_iter_init_output( tsch_iter_t *iter, tsch_blob_t blob )
  */
 tsch_iter_t* tsch_iter_reset( tsch_iter_t *iter )
 ;
+
+/** Clear accumulated diagnostics without changing iterator position or decoded state. */
+tsch_iter_t* tsch_iter_reset_status( tsch_iter_t *iter );
 
 /**
  * Methods for copying data out from the TLV value field. Use tsch_iter_vlen()

@@ -168,8 +168,9 @@ bool tsch_flatrow_decode( tsch_flatrow_t *row, tsch_size_t idx )
     tsch_size_t encoded_type = TSCH_NOTHING;
     bool ok = (row != NULL) && (row->schema != NULL) && (idx < row->schema->rows.len);
     static const tsch_ntype_t schema_types[] = {
-        TSCH_NONE, TSCH_FLAG, TSCH_BOOL, TSCH_UINT, TSCH_SINT,
-        TSCH_FLOAT32, TSCH_FLOAT64, TSCH_UTF8, TSCH_BLOB, TSCH_COLLECTION, TSCH_VARIADIC
+        TSCH_NONE, TSCH_FLAG, TSCH_BOOL, TSCH_UINT8, TSCH_UINT16, TSCH_UINT32, TSCH_UINT64,
+        TSCH_SINT8, TSCH_SINT16, TSCH_SINT32, TSCH_SINT64, TSCH_FLOAT32, TSCH_FLOAT64,
+        TSCH_UTF8, TSCH_BLOB, TSCH_COLLECTION, TSCH_VARIADIC
     };
 
     if( ok )
@@ -217,7 +218,60 @@ bool tsch_flatrow_decode( tsch_flatrow_t *row, tsch_size_t idx )
     return ok;
 }
 
-bool tsch_flater_init_input( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg )
+static bool tsch_flater_collection_has_previous_tag( tsch_flater_t *flat )
+{
+    tsch_iter_t scan = TSCH_ITER_INIT( flat->iter.blob );
+    bool duplicate = false;
+    while( (!duplicate) && tsch_iter_next( &scan ) && (scan.idx < flat->iter.idx) )
+    {
+        duplicate = (scan.tag == flat->iter.tag);
+    }
+    return duplicate;
+}
+
+bool tsch_flater_permissive_error_vcb( tsch_flater_t *flat, tsch_flater_error_reason_t reason, va_list args )
+{
+    (void)flat;
+    (void)reason;
+    (void)args;
+    return false;
+}
+
+bool tsch_flater_strict_error_vcb( tsch_flater_t *flat, tsch_flater_error_reason_t reason, va_list args )
+{
+    bool veto = false;
+    (void)args;
+    if( (reason == TSCH_FLATER_SCHEMA_CLAMP_MIN) || (reason == TSCH_FLATER_SCHEMA_CLAMP_MAX) ||
+        (reason == TSCH_FLATER_DESTINATION_CLAMP_MIN) || (reason == TSCH_FLATER_DESTINATION_CLAMP_MAX) ||
+        (reason == TSCH_FLATER_SOURCE_TYPE_WIDER) || (reason == TSCH_FLATER_FLAG_FALSE_OMITTED) ||
+        (reason == TSCH_FLATER_UNSAFE_WIRE_STRUCTURE) )
+    {
+        veto = true;
+    }
+    else if( reason == TSCH_FLATER_COLLECTION_TAG_CHECK ) { veto = tsch_flater_collection_has_previous_tag( flat ); }
+    else { }
+    return veto;
+}
+
+bool tsch_flater_permissive_error_cb( tsch_flater_t *flat, tsch_flater_error_reason_t reason, ... )
+{
+    va_list args;
+    va_start( args, reason );
+    bool veto = tsch_flater_permissive_error_vcb( flat, reason, args );
+    va_end( args );
+    return veto;
+}
+
+bool tsch_flater_strict_error_cb( tsch_flater_t *flat, tsch_flater_error_reason_t reason, ... )
+{
+    va_list args;
+    va_start( args, reason );
+    bool veto = tsch_flater_strict_error_vcb( flat, reason, args );
+    va_end( args );
+    return veto;
+}
+
+bool tsch_flater_init_input( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg, tsch_flater_error_cb_t error_cb )
 {
     bool ok = (flat != NULL) && (schema != NULL) && (msg.buf != NULL) && (msg.len > 0);
     if( ok )
@@ -226,13 +280,17 @@ bool tsch_flater_init_input( tsch_flater_t *flat, tsch_schema_t *schema, tsch_bl
         (void)tsch_flatrow_init( &flat->row, schema );
         flat->scope = 0;
         flat->idx = TSCH_NOTHING;
+        flat->error_cb = error_cb != NULL ? error_cb : tsch_flater_permissive_error_cb;
+        flat->root = flat;
+        flat->has_errors = false;
+        flat->largest_tag = 0;
     }
     return ok;
 }
 
-bool tsch_flater_init_output( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg )
+bool tsch_flater_init_output( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg, tsch_flater_error_cb_t error_cb )
 {
-    bool ok = tsch_flater_init_input( flat, schema, msg );
+    bool ok = tsch_flater_init_input( flat, schema, msg, error_cb );
     if( ok ) { ok = (tsch_iter_init_output( &flat->iter, msg ) != NULL); }
     if( ok ) { ok = (!tsch_iter_next( &flat->iter )) && tsch_iter_is_end( &flat->iter ); }
     return ok;
@@ -247,8 +305,15 @@ tsch_flater_t* tsch_flater_reset( tsch_flater_t *flat )
         flat->idx = TSCH_NOTHING;
         (void)tsch_flatrow_decode( &flat->row, flat->scope );
         (void)tsch_iter_reset( &flat->iter );
+        flat->largest_tag = 0;
     }
     return rv;
+}
+
+tsch_flater_t* tsch_flater_reset_errors( tsch_flater_t *flat )
+{
+    if( (flat != NULL) && (flat->root != NULL) ) { flat->root->has_errors = false; }
+    return flat;
 }
 
 bool tsch_flater_enter_scope( tsch_flater_t *scope, const tsch_flater_t *parent )
@@ -262,6 +327,7 @@ bool tsch_flater_enter_scope( tsch_flater_t *scope, const tsch_flater_t *parent 
         child = *parent;
         child.scope = parent->idx;
         child.idx = TSCH_NOTHING;
+        child.largest_tag = 0;
     }
     if( (ok) && (child.iter.blob.buf != NULL) ) { ok = tsch_iter_enter_scope( &child.iter, &parent->iter ); }
     if( ok ) { *scope = child; }
@@ -313,6 +379,7 @@ static tsch_flater_t* v_tausch_flater_go_to( tsch_flater_t *flat, const tsch_fla
                     break;
                 }
                 flat->idx = 0;
+                break;
             }
             else
             {
@@ -359,46 +426,19 @@ static bool tsch_flater_prepare_output_end( tsch_flater_t *flat )
     return ok;
 }
 
-#if !TSCH_FLATER_PERMISSIVE
-static bool tsch_iter_tag_is_first_in_scope( tsch_iter_t *item )
+static bool ntype_is_uint( tsch_ntype_t typ );
+static bool ntype_is_sint( tsch_ntype_t typ );
+static bool ntype_is_float( tsch_ntype_t typ );
+
+static uint8_t tsch_ntype_lc( tsch_ntype_t type )
 {
-    tsch_iter_t scan = TSCH_ITER_INIT( item->blob );
-    bool ok = false;
-
-    while( !ok && tsch_iter_next( &scan ) )
-    {
-        if( scan.idx == item->idx ) { ok = true; }
-        else if( (scan.idx > item->idx) || (scan.tag == item->tag) ) { break; }
-    }
-    return ok;
+    uint8_t lc = 0;
+    if( (type == TSCH_BOOL) || ntype_is_uint( type ) || ntype_is_sint( type ) ) { lc = 1; }
+    else if( ntype_is_float( type ) || (type == TSCH_UTF8) || (type == TSCH_BLOB) ) { lc = 2; }
+    else if( (type == TSCH_COLLECTION) || (type == TSCH_VARIADIC) ) { lc = 3; }
+    else { }
+    return lc;
 }
-
-static bool tsch_iter_collection_is_unique( tsch_iter_t *scope )
-{
-    tsch_iter_t item = TSCH_ITER_INIT( scope->blob );
-    bool ok = true;
-
-    while( ok && tsch_iter_next( &item ) )
-    {
-        ok = tsch_iter_tag_is_first_in_scope( &item );
-    }
-    if( ok ) { ok = (tsch_iter_is_ok( &item )) && (tsch_iter_is_end( &item )); }
-    return ok;
-}
-
-static bool tsch_flater_collection_item_is_valid( tsch_flater_t *flat )
-{
-    bool ok = true;
-    if( flat->scope != 0 )
-    {
-        tsch_flatrow_t scope;
-        ok = (tsch_flatrow_init( &scope, flat->row.schema )) && (tsch_flatrow_decode( &scope, flat->scope ));
-        if( ok && (scope.ntype != TSCH_VARIADIC) ) { ok = (scope.ntype == TSCH_COLLECTION); }
-    }
-    if( ok ) { ok = tsch_iter_tag_is_first_in_scope( &flat->iter ); }
-    return ok;
-}
-#endif
 
 bool tsch_flater_next( tsch_flater_t *flat )
 {
@@ -424,10 +464,16 @@ bool tsch_flater_next( tsch_flater_t *flat )
     // now if we iterate with binary message too, the approach is different
     else if( ok )
     {
+        bool accepted = false;
         do
         {
             if( !tsch_iter_next( &flat->iter ) )
             {
+                if( !tsch_iter_is_end( &flat->iter ) && (flat->error_cb != NULL) )
+                {
+                    if( flat->root != NULL ) { flat->root->has_errors = true; }
+                    (void)flat->error_cb( flat, TSCH_FLATER_UNSAFE_WIRE_STRUCTURE );
+                }
                 flat->idx = 0;
                 tsch_flatrow_decode( &flat->row, flat->idx );
                 break;
@@ -443,17 +489,36 @@ bool tsch_flater_next( tsch_flater_t *flat )
                 flat->idx = flat->row.next;
                 tsch_flatrow_decode( &flat->row, flat->idx );
             }
-#if !TSCH_FLATER_PERMISSIVE
-            if( flat->idx != 0 && flat->idx != TSCH_NOTHING &&
-                !tsch_flater_collection_item_is_valid( flat ) )
+
+            if( (flat->idx == 0) || (flat->idx == TSCH_NOTHING) )
             {
-                flat->idx = 0;
-                tsch_flatrow_decode( &flat->row, flat->idx );
+                if( flat->root != NULL ) { flat->root->has_errors = true; }
+                (void)flat->error_cb( flat, TSCH_FLATER_SCHEMA_UNKNOWN_ITEM );
             }
-#endif
+            else
+            {
+                tsch_flatrow_t scope_row;
+                bool collection = tsch_flatrow_init( &scope_row, flat->row.schema ) && tsch_flatrow_decode( &scope_row, flat->scope ) && (scope_row.ntype == TSCH_COLLECTION);
+                bool veto = false;
+                if( (flat->iter.lc != tsch_ntype_lc( flat->row.ntype )) ||
+                    (ntype_is_float( flat->row.ntype ) && (flat->iter.vlen != sizeof(float)) && (flat->iter.vlen != sizeof(double))) )
+                {
+                    if( flat->root != NULL ) { flat->root->has_errors = true; }
+                    (void)flat->error_cb( flat, TSCH_FLATER_MALFORMED_ITEM );
+                    flat->idx = 0;
+                    veto = true;
+                }
+                else if( collection && (flat->iter.tag <= flat->largest_tag) )
+                {
+                    veto = flat->error_cb( flat, TSCH_FLATER_COLLECTION_TAG_CHECK );
+                    if( veto && (flat->root != NULL) ) { flat->root->has_errors = true; }
+                }
+                if( collection && (flat->iter.tag > flat->largest_tag) ) { flat->largest_tag = flat->iter.tag; }
+                accepted = !veto;
+            }
         }
-        while( TSCH_FLATER_PERMISSIVE && flat->idx == 0 );
-        if( ok ) { ok = (flat->idx > 0) && (flat->idx != TSCH_NOTHING); }
+        while( !accepted && tsch_iter_is_ok( &flat->iter ) && !tsch_iter_is_end( &flat->iter ) );
+        if( ok ) { ok = accepted && (flat->idx > 0) && (flat->idx != TSCH_NOTHING); }
     }
     return ok;
 }
@@ -473,7 +538,239 @@ char* tsch_flater_tag_x( tsch_flater_t *flat )
 
 static bool ntype_is_numeric( tsch_ntype_t typ )
 {
-    return (typ == TSCH_BOOL) || (typ == TSCH_UINT) || (typ == TSCH_SINT) || (typ == TSCH_FLOAT32) || (typ == TSCH_FLOAT64);
+    return (typ == TSCH_BOOL) || ((typ >= TSCH_UINT8) && (typ <= TSCH_SINT64)) || (typ == TSCH_FLOAT32) || (typ == TSCH_FLOAT64);
+}
+
+static bool ntype_is_uint( tsch_ntype_t typ )
+{
+    return (typ >= TSCH_UINT8) && (typ <= TSCH_UINT64);
+}
+
+static bool ntype_is_sint( tsch_ntype_t typ )
+{
+    return (typ >= TSCH_SINT8) && (typ <= TSCH_SINT64);
+}
+
+static tsch_size_t ntype_int_len( tsch_ntype_t typ )
+{
+    tsch_size_t rv = 0;
+    if( ntype_is_uint( typ ) ) { rv = (tsch_size_t)1 << (typ - TSCH_UINT8); }
+    else if( ntype_is_sint( typ ) ) { rv = (tsch_size_t)1 << (typ - TSCH_SINT8); }
+    else { }
+    return rv;
+}
+
+static uint64_t ntype_uint_max( tsch_ntype_t typ )
+{
+    tsch_size_t len = ntype_int_len( typ );
+    return len == sizeof(uint64_t) ? UINT64_MAX : (UINT64_C(1) << (len * 8)) - 1;
+}
+
+static int64_t ntype_sint_min( tsch_ntype_t typ )
+{
+    tsch_size_t len = ntype_int_len( typ );
+    return len == sizeof(int64_t) ? INT64_MIN : -(INT64_C(1) << (len * 8 - 1));
+}
+
+static int64_t ntype_sint_max( tsch_ntype_t typ )
+{
+    tsch_size_t len = ntype_int_len( typ );
+    return len == sizeof(int64_t) ? INT64_MAX : (INT64_C(1) << (len * 8 - 1)) - 1;
+}
+
+static bool valconv( tsch_ntype_t totyp, uint8_t *to, tsch_size_t tolen, tsch_ntype_t fromtyp, uint8_t *from, tsch_size_t fromlen );
+static bool valconv_store_float( uint8_t *to, tsch_size_t tolen, double value );
+static bool ntype_is_float( tsch_ntype_t typ );
+
+static bool tsch_flater_report_uint( tsch_flater_t *flat, tsch_flater_error_reason_t reason, tsch_ntype_t peer_type, uint64_t original )
+{
+    if( flat->root != NULL ) { flat->root->has_errors = true; }
+    return flat->error_cb( flat, reason, peer_type, original );
+}
+
+static bool tsch_flater_report_sint( tsch_flater_t *flat, tsch_flater_error_reason_t reason, tsch_ntype_t peer_type, int64_t original )
+{
+    if( flat->root != NULL ) { flat->root->has_errors = true; }
+    return flat->error_cb( flat, reason, peer_type, original );
+}
+
+static bool tsch_flater_report_float( tsch_flater_t *flat, tsch_flater_error_reason_t reason, tsch_ntype_t peer_type, double original )
+{
+    if( flat->root != NULL ) { flat->root->has_errors = true; }
+    return flat->error_cb( flat, reason, peer_type, original );
+}
+
+static bool tsch_flater_read_uint_value( tsch_flater_t *flat, tsch_ntype_t destination_type, uint8_t *destination, tsch_size_t destination_len, uint64_t original )
+{
+    bool ok = true;
+    bool veto = false;
+    uint64_t value = original;
+    if( destination_type == TSCH_BOOL )
+    {
+        bool output = (value != 0);
+        memcpy( destination, &output, sizeof(output) );
+    }
+    else if( ntype_is_uint( destination_type ) )
+    {
+        uint64_t schema_max = ntype_uint_max( flat->row.ntype );
+        uint64_t destination_max = ntype_uint_max( destination_type );
+        uint64_t maximum = schema_max <= destination_max ? schema_max : destination_max;
+        if( value > maximum )
+        {
+            tsch_flater_error_reason_t reason = schema_max <= destination_max ? TSCH_FLATER_SCHEMA_CLAMP_MAX : TSCH_FLATER_DESTINATION_CLAMP_MAX;
+            value = maximum;
+            veto = tsch_flater_report_uint( flat, reason, destination_type, original );
+        }
+        memcpy( destination, &value, destination_len );
+    }
+    else if( ntype_is_sint( destination_type ) )
+    {
+        uint64_t schema_max = ntype_uint_max( flat->row.ntype );
+        uint64_t destination_max = (uint64_t)ntype_sint_max( destination_type );
+        uint64_t maximum = schema_max <= destination_max ? schema_max : destination_max;
+        if( value > maximum )
+        {
+            tsch_flater_error_reason_t reason = schema_max <= destination_max ? TSCH_FLATER_SCHEMA_CLAMP_MAX : TSCH_FLATER_DESTINATION_CLAMP_MAX;
+            value = maximum;
+            veto = tsch_flater_report_uint( flat, reason, destination_type, original );
+        }
+        int64_t output = (int64_t)value;
+        memcpy( destination, &output, destination_len );
+    }
+    else { ok = valconv( destination_type, destination, destination_len, TSCH_UINT64, (uint8_t*)&original, sizeof(original) ); }
+    return ok && !veto;
+}
+
+static bool tsch_flater_read_sint_value( tsch_flater_t *flat, tsch_ntype_t destination_type, uint8_t *destination, tsch_size_t destination_len, int64_t original )
+{
+    bool ok = true;
+    bool veto = false;
+    int64_t value = original;
+    if( destination_type == TSCH_BOOL )
+    {
+        bool output = (value != 0);
+        memcpy( destination, &output, sizeof(output) );
+    }
+    else if( ntype_is_uint( destination_type ) )
+    {
+        int64_t schema_min = ntype_sint_min( flat->row.ntype );
+        uint64_t schema_max = (uint64_t)ntype_sint_max( flat->row.ntype );
+        uint64_t destination_max = ntype_uint_max( destination_type );
+        if( value < 0 )
+        {
+            value = 0;
+            veto = tsch_flater_report_sint( flat, schema_min >= 0 ? TSCH_FLATER_SCHEMA_CLAMP_MIN : TSCH_FLATER_DESTINATION_CLAMP_MIN, destination_type, original );
+        }
+        else if( (uint64_t)value > (schema_max <= destination_max ? schema_max : destination_max) )
+        {
+            uint64_t maximum = schema_max <= destination_max ? schema_max : destination_max;
+            value = (int64_t)maximum;
+            veto = tsch_flater_report_sint( flat, schema_max <= destination_max ? TSCH_FLATER_SCHEMA_CLAMP_MAX : TSCH_FLATER_DESTINATION_CLAMP_MAX, destination_type, original );
+        }
+        uint64_t output = (uint64_t)value;
+        memcpy( destination, &output, destination_len );
+    }
+    else if( ntype_is_sint( destination_type ) )
+    {
+        int64_t schema_min = ntype_sint_min( flat->row.ntype );
+        int64_t schema_max = ntype_sint_max( flat->row.ntype );
+        int64_t destination_min = ntype_sint_min( destination_type );
+        int64_t destination_max = ntype_sint_max( destination_type );
+        int64_t minimum = schema_min >= destination_min ? schema_min : destination_min;
+        int64_t maximum = schema_max <= destination_max ? schema_max : destination_max;
+        if( value < minimum )
+        {
+            value = minimum;
+            veto = tsch_flater_report_sint( flat, schema_min >= destination_min ? TSCH_FLATER_SCHEMA_CLAMP_MIN : TSCH_FLATER_DESTINATION_CLAMP_MIN, destination_type, original );
+        }
+        else if( value > maximum )
+        {
+            value = maximum;
+            veto = tsch_flater_report_sint( flat, schema_max <= destination_max ? TSCH_FLATER_SCHEMA_CLAMP_MAX : TSCH_FLATER_DESTINATION_CLAMP_MAX, destination_type, original );
+        }
+        else { }
+        memcpy( destination, &value, destination_len );
+    }
+    else { ok = valconv( destination_type, destination, destination_len, TSCH_SINT64, (uint8_t*)&original, sizeof(original) ); }
+    return ok && !veto;
+}
+
+static bool tsch_flater_read_float_value( tsch_flater_t *flat, tsch_ntype_t destination_type, uint8_t *destination, tsch_size_t destination_len, double original )
+{
+    bool ok = !isnan( original );
+    bool veto = false;
+    double schema_min = flat->row.ntype == TSCH_FLOAT32 ? -(double)FLT_MAX : -DBL_MAX;
+    double schema_max = flat->row.ntype == TSCH_FLOAT32 ? (double)FLT_MAX : DBL_MAX;
+    double value = original;
+    if( ok && (destination_type == TSCH_BOOL) )
+    {
+        bool output = (value != 0.0);
+        memcpy( destination, &output, sizeof(output) );
+    }
+    else if( ok && ntype_is_uint( destination_type ) )
+    {
+        double destination_min = 0.0;
+        double destination_max = (double)ntype_uint_max( destination_type );
+        double minimum = schema_min >= destination_min ? schema_min : destination_min;
+        double maximum = schema_max <= destination_max ? schema_max : destination_max;
+        value = trunc( value );
+        if( value < minimum )
+        {
+            value = minimum;
+            veto = tsch_flater_report_float( flat, schema_min >= destination_min ? TSCH_FLATER_SCHEMA_CLAMP_MIN : TSCH_FLATER_DESTINATION_CLAMP_MIN, destination_type, original );
+        }
+        else if( (value > maximum) || ((destination_type == TSCH_UINT64) && (value >= 0x1p64)) )
+        {
+            value = maximum;
+            veto = tsch_flater_report_float( flat, schema_max <= destination_max ? TSCH_FLATER_SCHEMA_CLAMP_MAX : TSCH_FLATER_DESTINATION_CLAMP_MAX, destination_type, original );
+        }
+        else { }
+        uint64_t output = ((destination_type == TSCH_UINT64) && (value >= (double)UINT64_MAX)) ? UINT64_MAX : (uint64_t)value;
+        memcpy( destination, &output, destination_len );
+    }
+    else if( ok && ntype_is_sint( destination_type ) )
+    {
+        double destination_min = (double)ntype_sint_min( destination_type );
+        double destination_max = (double)ntype_sint_max( destination_type );
+        double minimum = schema_min >= destination_min ? schema_min : destination_min;
+        double maximum = schema_max <= destination_max ? schema_max : destination_max;
+        value = trunc( value );
+        if( value < minimum )
+        {
+            value = minimum;
+            veto = tsch_flater_report_float( flat, schema_min >= destination_min ? TSCH_FLATER_SCHEMA_CLAMP_MIN : TSCH_FLATER_DESTINATION_CLAMP_MIN, destination_type, original );
+        }
+        else if( (value > maximum) || ((destination_type == TSCH_SINT64) && (value >= 0x1p63)) )
+        {
+            value = maximum;
+            veto = tsch_flater_report_float( flat, schema_max <= destination_max ? TSCH_FLATER_SCHEMA_CLAMP_MAX : TSCH_FLATER_DESTINATION_CLAMP_MAX, destination_type, original );
+        }
+        else { }
+        int64_t output = (destination_type == TSCH_SINT64) && (value <= (double)INT64_MIN) ? INT64_MIN :
+            (destination_type == TSCH_SINT64) && (value >= (double)INT64_MAX) ? INT64_MAX : (int64_t)value;
+        memcpy( destination, &output, destination_len );
+    }
+    else if( ok && ntype_is_float( destination_type ) )
+    {
+        double destination_min = destination_type == TSCH_FLOAT32 ? -(double)FLT_MAX : -DBL_MAX;
+        double destination_max = destination_type == TSCH_FLOAT32 ? (double)FLT_MAX : DBL_MAX;
+        double minimum = schema_min >= destination_min ? schema_min : destination_min;
+        double maximum = schema_max <= destination_max ? schema_max : destination_max;
+        if( value < minimum )
+        {
+            value = minimum;
+            veto = tsch_flater_report_float( flat, schema_min >= destination_min ? TSCH_FLATER_SCHEMA_CLAMP_MIN : TSCH_FLATER_DESTINATION_CLAMP_MIN, destination_type, original );
+        }
+        else if( value > maximum )
+        {
+            value = maximum;
+            veto = tsch_flater_report_float( flat, schema_max <= destination_max ? TSCH_FLATER_SCHEMA_CLAMP_MAX : TSCH_FLATER_DESTINATION_CLAMP_MAX, destination_type, original );
+        }
+        else { }
+        ok = valconv_store_float( destination, destination_len, value );
+    }
+    else { ok = false; }
+    return ok && !veto;
 }
 
 static bool ntype_is_float( tsch_ntype_t typ )
@@ -628,25 +925,24 @@ static bool valconv( tsch_ntype_t totyp, uint8_t *to, tsch_size_t tolen, tsch_nt
             memcpy( result, &value, sizeof(value) );
             converted = true;
         }
-        else if( totyp == TSCH_UINT ) { converted = valconv_store_uint( result, tolen, value ? 1 : 0 ); }
-        else if( totyp == TSCH_SINT ) { converted = valconv_store_sint( result, tolen, value ? 1 : 0 ); }
+        else if( ntype_is_uint( totyp ) ) { converted = valconv_store_uint( result, tolen, value ? 1 : 0 ); }
+        else if( ntype_is_sint( totyp ) ) { converted = valconv_store_sint( result, tolen, value ? 1 : 0 ); }
         else if( ntype_is_float( totyp ) ) { converted = valconv_store_uint_float( result, tolen, value ? 1 : 0 ); }
         else { }
     }
-    else if( ok && (fromtyp == TSCH_UINT) )
+    else if( ok && ntype_is_uint( fromtyp ) )
     {
         uint64_t value;
         ok = valconv_load_uint( &value, from, fromlen );
         if( !ok ) { }
         else if( totyp == TSCH_BOOL )
         {
-            ok = (value <= 1);
             bool output = value != 0;
             memcpy( result, &output, sizeof(output) );
             converted = true;
         }
-        else if( totyp == TSCH_UINT ) { converted = valconv_store_uint( result, tolen, value ); }
-        else if( totyp == TSCH_SINT )
+        else if( ntype_is_uint( totyp ) ) { converted = valconv_store_uint( result, tolen, value ); }
+        else if( ntype_is_sint( totyp ) )
         {
             ok = (value <= INT64_MAX);
             converted = valconv_store_sint( result, tolen, (int64_t)value );
@@ -654,23 +950,22 @@ static bool valconv( tsch_ntype_t totyp, uint8_t *to, tsch_size_t tolen, tsch_nt
         else if( ntype_is_float( totyp ) ) { converted = valconv_store_uint_float( result, tolen, value ); }
         else { }
     }
-    else if( ok && (fromtyp == TSCH_SINT) )
+    else if( ok && ntype_is_sint( fromtyp ) )
     {
         int64_t value;
         ok = valconv_load_sint( &value, from, fromlen );
         if( ok && (totyp == TSCH_BOOL) )
         {
-            ok = (value >= 0) && (value <= 1);
             bool output = value != 0;
             memcpy( result, &output, sizeof(output) );
             converted = true;
         }
-        else if( ok && (totyp == TSCH_UINT) )
+        else if( ok && ntype_is_uint( totyp ) )
         {
             ok = (value >= 0);
             converted = valconv_store_uint( result, tolen, (uint64_t)value );
         }
-        else if( totyp == TSCH_SINT ) { converted = valconv_store_sint( result, tolen, value ); }
+        else if( ntype_is_sint( totyp ) ) { converted = valconv_store_sint( result, tolen, value ); }
         else if( ntype_is_float( totyp ) ) { converted = valconv_store_sint_float( result, tolen, value ); }
         else { }
     }
@@ -680,12 +975,11 @@ static bool valconv( tsch_ntype_t totyp, uint8_t *to, tsch_size_t tolen, tsch_nt
         ok = valconv_load_float( &value, from, fromlen );
         if( ok && !converted && (totyp == TSCH_BOOL) )
         {
-            ok = (value == 0.0) || (value == 1.0);
             bool output = value != 0.0;
             memcpy( result, &output, sizeof(output) );
             converted = true;
         }
-        else if( ok && !converted && (totyp == TSCH_UINT) )
+        else if( ok && !converted && ntype_is_uint( totyp ) )
         {
             ok = isfinite( value ) && (value >= 0.0) && (value < 0x1p64);
             if( ok )
@@ -694,7 +988,7 @@ static bool valconv( tsch_ntype_t totyp, uint8_t *to, tsch_size_t tolen, tsch_nt
                 converted = valconv_store_uint( result, tolen, output );
             }
         }
-        else if( ok && !converted && (totyp == TSCH_SINT) )
+        else if( ok && !converted && ntype_is_sint( totyp ) )
         {
             ok = isfinite( value ) && (value >= -0x1p63) && (value < 0x1p63);
             if( ok )
@@ -713,6 +1007,123 @@ static bool valconv( tsch_ntype_t totyp, uint8_t *to, tsch_size_t tolen, tsch_nt
     return ok;
 }
 
+static bool tsch_flater_convert_write_integer( tsch_flater_t *flat, tsch_ntype_t source_type, const uint8_t *source, tsch_size_t source_len, uint8_t *result )
+{
+    bool ok = (source != NULL) && (result != NULL);
+    bool veto = false;
+    tsch_size_t schema_len = ntype_int_len( flat->row.ntype );
+    if( ok && ntype_is_uint( source_type ) )
+    {
+        uint64_t original = 0;
+        ok = valconv_load_uint( &original, source, source_len );
+        uint64_t value = original;
+        uint64_t maximum = ntype_is_uint( flat->row.ntype ) ? ntype_uint_max( flat->row.ntype ) : (uint64_t)ntype_sint_max( flat->row.ntype );
+        if( ok && (value > maximum) )
+        {
+            value = maximum;
+            veto = tsch_flater_report_uint( flat, TSCH_FLATER_SCHEMA_CLAMP_MAX, source_type, original );
+        }
+        else if( ok && (source_len > schema_len) ) { veto = tsch_flater_report_uint( flat, TSCH_FLATER_SOURCE_TYPE_WIDER, source_type, original ); }
+        else { }
+        if( ok && ntype_is_uint( flat->row.ntype ) ) { memcpy( result, &value, schema_len ); }
+        else if( ok )
+        {
+            int64_t output = (int64_t)value;
+            memcpy( result, &output, schema_len );
+        }
+        else { }
+    }
+    else if( ok && ntype_is_sint( source_type ) )
+    {
+        int64_t original = 0;
+        ok = valconv_load_sint( &original, source, source_len );
+        int64_t value = original;
+        if( ntype_is_uint( flat->row.ntype ) )
+        {
+            uint64_t maximum = ntype_uint_max( flat->row.ntype );
+            if( ok && (value < 0) )
+            {
+                value = 0;
+                veto = tsch_flater_report_sint( flat, TSCH_FLATER_SCHEMA_CLAMP_MIN, source_type, original );
+            }
+            else if( ok && ((uint64_t)value > maximum) )
+            {
+                value = (int64_t)maximum;
+                veto = tsch_flater_report_sint( flat, TSCH_FLATER_SCHEMA_CLAMP_MAX, source_type, original );
+            }
+            else if( ok && (source_len > schema_len) ) { veto = tsch_flater_report_sint( flat, TSCH_FLATER_SOURCE_TYPE_WIDER, source_type, original ); }
+            else { }
+            uint64_t output = (uint64_t)value;
+            if( ok ) { memcpy( result, &output, schema_len ); }
+        }
+        else
+        {
+            int64_t minimum = ntype_sint_min( flat->row.ntype );
+            int64_t maximum = ntype_sint_max( flat->row.ntype );
+            if( ok && (value < minimum) )
+            {
+                value = minimum;
+                veto = tsch_flater_report_sint( flat, TSCH_FLATER_SCHEMA_CLAMP_MIN, source_type, original );
+            }
+            else if( ok && (value > maximum) )
+            {
+                value = maximum;
+                veto = tsch_flater_report_sint( flat, TSCH_FLATER_SCHEMA_CLAMP_MAX, source_type, original );
+            }
+            else if( ok && (source_len > schema_len) ) { veto = tsch_flater_report_sint( flat, TSCH_FLATER_SOURCE_TYPE_WIDER, source_type, original ); }
+            else { }
+            if( ok ) { memcpy( result, &value, schema_len ); }
+        }
+    }
+    else if( ok && ntype_is_float( source_type ) )
+    {
+        double original = 0;
+        ok = valconv_load_float( &original, source, source_len ) && !isnan( original );
+        double minimum = ntype_is_uint( flat->row.ntype ) ? 0.0 : (double)ntype_sint_min( flat->row.ntype );
+        double maximum = ntype_is_uint( flat->row.ntype ) ? (double)ntype_uint_max( flat->row.ntype ) : (double)ntype_sint_max( flat->row.ntype );
+        double value = trunc( original );
+        if( ok && (value < minimum) )
+        {
+            value = minimum;
+            veto = tsch_flater_report_float( flat, TSCH_FLATER_SCHEMA_CLAMP_MIN, source_type, original );
+        }
+        else if( ok && (value > maximum) )
+        {
+            value = maximum;
+            veto = tsch_flater_report_float( flat, TSCH_FLATER_SCHEMA_CLAMP_MAX, source_type, original );
+        }
+        else { }
+        if( ok && ntype_is_uint( flat->row.ntype ) )
+        {
+            uint64_t output = (uint64_t)value;
+            memcpy( result, &output, schema_len );
+        }
+        else if( ok )
+        {
+            int64_t output = (int64_t)value;
+            memcpy( result, &output, schema_len );
+        }
+        else { }
+    }
+    else if( ok && (source_type == TSCH_BOOL) )
+    {
+        bool value = false;
+        memcpy( &value, source, sizeof(value) );
+        if( ntype_is_uint( flat->row.ntype ) )
+        {
+            uint64_t output = value ? 1 : 0;
+            memcpy( result, &output, schema_len );
+        }
+        else
+        {
+            int64_t output = value ? 1 : 0;
+            memcpy( result, &output, schema_len );
+        }
+    }
+    else { ok = false; }
+    return ok && !veto;
+}
+
 static bool v_tsch_flater_read_any( tsch_flater_t *flat, tsch_ntype_t typ, uint8_t *buf,
     tsch_size_t len, tsch_size_t *value_len, va_list argptr )
 {
@@ -722,6 +1133,11 @@ static bool v_tsch_flater_read_any( tsch_flater_t *flat, tsch_ntype_t typ, uint8
     tsch_flater_t fl;
     if( ok ) { ok = (v_tausch_flater_go_to( &fl, flat, argptr ) != NULL); }
 
+    if( ok && (fl.idx == 0) && (fl.row.ntype == TSCH_FLAG) && ntype_is_numeric( typ ) )
+    {
+        bool value = false;
+        rv = valconv( typ, buf, len, TSCH_BOOL, (uint8_t*)&value, sizeof(value) );
+    }
     if( ok ) { ok = (fl.idx != 0); }   // finding the item has failed, nothing to read
 
     // now we are in position for reading
@@ -732,23 +1148,27 @@ static bool v_tsch_flater_read_any( tsch_flater_t *flat, tsch_ntype_t typ, uint8
         rv = tsch_iter_read_blob( &fl.iter, &tmp );
         if( rv && (value_len != NULL) ) { *value_len = tmp.len; }
     }
-    else if( ok && (fl.row.ntype == TSCH_UINT) )
+    else if( ok && ntype_is_uint( fl.row.ntype ) )
     {
         uint64_t res = 0;
-        if( !tsch_iter_read_uint( &fl.iter, (uint8_t*)&res, sizeof(res) ) ) { rv = false; }
-        else if( valconv( typ, buf, len, TSCH_UINT, (uint8_t*)&res, sizeof(res) ) )
+        (void)tsch_iter_reset_status( &fl.iter );
+        if( tsch_iter_read_uint( &fl.iter, (uint8_t*)&res, sizeof(res) ) ) { rv = tsch_flater_read_uint_value( &fl, typ, buf, len, res ); }
+        else if( (fl.iter.status & TSCH_ITER_MALFORMED) != 0 )
         {
-            rv = true;
+            if( fl.root != NULL ) { fl.root->has_errors = true; }
+            (void)fl.error_cb( &fl, TSCH_FLATER_MALFORMED_ITEM );
         }
         else { }
     }
-    else if( ok && (fl.row.ntype == TSCH_SINT) )
+    else if( ok && ntype_is_sint( fl.row.ntype ) )
     {
         int64_t res = 0;
-        if( !tsch_iter_read_sint( &fl.iter, (uint8_t*)&res, sizeof(res) ) ) { rv = false; }
-        else if( valconv( typ, buf, len, TSCH_SINT, (uint8_t*)&res, sizeof(res) ) )
+        (void)tsch_iter_reset_status( &fl.iter );
+        if( tsch_iter_read_sint( &fl.iter, (uint8_t*)&res, sizeof(res) ) ) { rv = tsch_flater_read_sint_value( &fl, typ, buf, len, res ); }
+        else if( (fl.iter.status & TSCH_ITER_MALFORMED) != 0 )
         {
-            rv = true;
+            if( fl.root != NULL ) { fl.root->has_errors = true; }
+            (void)fl.error_cb( &fl, TSCH_FLATER_MALFORMED_ITEM );
         }
         else { }
     }
@@ -757,11 +1177,11 @@ static bool v_tsch_flater_read_any( tsch_flater_t *flat, tsch_ntype_t typ, uint8
         tsch_size_t vlen = tsch_iter_vlen( &fl.iter );
         uint64_t res = 0;
         if( (vlen > sizeof(res)) || (!tsch_iter_read_typX( &fl.iter, (uint8_t*)&res, vlen )) ) { rv = false; }
-        else if( valconv( typ, buf, len, vlen == sizeof(float) ? TSCH_FLOAT32 : TSCH_FLOAT64, (uint8_t*)&res, vlen ) )
+        else
         {
-            rv = true;
+            double original = 0;
+            if( valconv_load_float( &original, (uint8_t*)&res, vlen ) ) { rv = tsch_flater_read_float_value( &fl, typ, buf, len, original ); }
         }
-        else { }
     }
     else if( ok && (fl.row.ntype == TSCH_BOOL) )
     {
@@ -780,10 +1200,8 @@ static bool v_tsch_flater_read_any( tsch_flater_t *flat, tsch_ntype_t typ, uint8
         if( valconv( typ, buf, len, TSCH_BOOL, (uint8_t*)&res, sizeof(res) ) ) { rv = true; }
         else { }
     }
-    else
-    {
-        rv = false;   // we do not know how to read such thing
-    }
+    else if( ok ) { rv = false; }   // we do not know how to read such thing
+    else { }
 
     return rv;
 }
@@ -822,10 +1240,10 @@ bool tsch_flater_read_blob( tsch_flater_t *flat, tsch_blob_t *blob, ... )
     return rv;
 }
 
-tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_ntype_t typ, uint8_t *buf,
+bool tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_ntype_t typ, uint8_t *buf,
     tsch_size_t len )
 {
-    tsch_size_t rv = 0;
+    bool rv = false;
     bool ok = (flat != NULL) && (flat->iter.blob.buf != NULL);
 
     tsch_flater_t initial = { 0 };
@@ -846,7 +1264,7 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
         if( (fl.row.ntype == TSCH_BLOB) || (fl.row.ntype == TSCH_UTF8) )
         {
             tsch_blob_t tmp = { .buf = buf, .len = len };
-            rv = tsch_iter_write_blob( &fl.iter, fl.row.item, &tmp ) ? ((len > 0) ? len : 1) : 0;
+            rv = tsch_iter_write_blob( &fl.iter, fl.row.item, &tmp );
         }
         else
         {
@@ -859,16 +1277,23 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
         if( fl.row.ntype == TSCH_FLAG )
         {
             bool value = false;
-            ok = (buf != NULL) && (valconv( TSCH_BOOL, (uint8_t*)&value, sizeof(value), typ, buf, len )) && (value);
-            if( ok )
+            ok = (buf != NULL) && valconv( TSCH_BOOL, (uint8_t*)&value, sizeof(value), typ, buf, len );
+            if( ok && value )
             {
-                rv = tsch_iter_write_flag( &fl.iter, fl.row.item ) ? 1 : 0;
+                rv = tsch_iter_write_flag( &fl.iter, fl.row.item );
                 ok = false;
             }
+            else if( ok )
+            {
+                if( fl.root != NULL ) { fl.root->has_errors = true; }
+                rv = !fl.error_cb( &fl, TSCH_FLATER_FLAG_FALSE_OMITTED );
+                ok = false;
+            }
+            else { }
         }
         if( ok && (fl.row.ntype != TSCH_FLAG) ) { ok = ntype_is_numeric( fl.row.ntype ); }
         tsch_size_t tolen = fl.row.ntype == TSCH_BOOL ? sizeof(bool) :
-            ntype_is_float( fl.row.ntype ) ? ntype_float_len( fl.row.ntype ) : sizeof(uint64_t);
+            ntype_is_float( fl.row.ntype ) ? ntype_float_len( fl.row.ntype ) : ntype_int_len( fl.row.ntype );
 
         if( ok && (tolen == 0) )
         {
@@ -884,7 +1309,7 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
                 else { result[0] = (uint8_t)true; }
                 if( ok )
                 {
-                    rv = tsch_iter_write_bool( &fl.iter, fl.row.item, buf ? (bool*)result : (bool*)NULL ) ? 1 : 0;
+                    rv = tsch_iter_write_bool( &fl.iter, fl.row.item, buf ? (bool*)result : (bool*)NULL );
                     ok = false;
                 }
             }
@@ -898,7 +1323,7 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
             // writing cleared field
             if( ntype_is_float( fl.row.ntype ) )
             {
-                rv = tsch_iter_write_typX( &fl.iter, fl.row.item, NULL, tolen ) ? tolen : 0;
+                rv = tsch_iter_write_typX( &fl.iter, fl.row.item, NULL, tolen );
             }
             ok = false; // writing a cleared non-float field is not supported
         }
@@ -906,53 +1331,65 @@ tsch_size_t tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_nt
         {
             // go through conversion
             bool converted = false;
-            converted = valconv( fl.row.ntype, result, tolen, typ, buf, len );
+            if( ntype_is_uint( fl.row.ntype ) || ntype_is_sint( fl.row.ntype ) ) { converted = tsch_flater_convert_write_integer( &fl, typ, buf, len, result ); }
+            else
+            {
+                converted = valconv( fl.row.ntype, result, tolen, typ, buf, len );
+                if( converted && (typ == TSCH_FLOAT64) && (fl.row.ntype == TSCH_FLOAT32) ) { converted = !tsch_flater_report_float( &fl, TSCH_FLATER_SOURCE_TYPE_WIDER, typ, *(double*)buf ); }
+            }
             ok = converted;
         }
-        if( ok && (fl.row.ntype == TSCH_UINT) )
+        if( ok && ntype_is_uint( fl.row.ntype ) )
         {
             uint64_t value = 0;
             tsch_size_t write_idx = fl.iter.idx;
             memcpy( &value, result, tolen );
-            if( tsch_iter_write_uint( &fl.iter, fl.row.item, value ) ) { rv = fl.iter.idx - write_idx - tsch_vluint_len( (fl.row.item << 2) | 1 ); }
+            (void)write_idx;
+            rv = tsch_iter_write_uint( &fl.iter, fl.row.item, value );
         }
-        if( ok && (fl.row.ntype == TSCH_SINT) )
+        if( ok && ntype_is_sint( fl.row.ntype ) )
         {
             int64_t value = result[tolen - 1] & 0x80 ? -1 : 0;
             tsch_size_t write_idx = fl.iter.idx;
             memcpy( &value, result, tolen );
-            if( tsch_iter_write_sint( &fl.iter, fl.row.item, value ) ) { rv = fl.iter.idx - write_idx - tsch_vluint_len( (fl.row.item << 2) | 1 ); }
+            (void)write_idx;
+            rv = tsch_iter_write_sint( &fl.iter, fl.row.item, value );
         }
         if( ok && (fl.row.ntype == TSCH_BOOL) )
         {
             bool value = result[0] != 0;
-            rv = tsch_iter_write_bool( &fl.iter, fl.row.item, &value ) ? 1 : 0;
+            rv = tsch_iter_write_bool( &fl.iter, fl.row.item, &value );
         }
         if( ok && ntype_is_float( fl.row.ntype ) )
         {
-            rv = tsch_iter_write_typX( &fl.iter, fl.row.item, result, tolen ) ? tolen : 0;
+            rv = tsch_iter_write_typX( &fl.iter, fl.row.item, result, tolen );
         }
     }
     else { }
 
-    if( rv > 0 )
+    if( rv )
     {
+        bool root_has_errors = (flat->root != NULL) && flat->root->has_errors;
         initial.iter = fl.iter;
         initial.iter.blob = message;
         ok = tsch_flater_prepare_output_end( &initial );
-        if( ok ) { *flat = initial; }
-        else { rv = 0; }
+        if( ok )
+        {
+            *flat = initial;
+            if( flat->root != NULL ) { flat->root->has_errors = flat->root->has_errors || root_has_errors; }
+        }
+        else { rv = false; }
     }
 
     return rv;
 }
 
-tsch_size_t tsch_flater_write_blob( tsch_flater_t *flat, tsch_size_t nam, tsch_blob_t *blob )
+bool tsch_flater_write_blob( tsch_flater_t *flat, tsch_size_t nam, tsch_blob_t *blob )
 {
     return tsch_flater_write_any( flat, nam, TSCH_BLOB, blob->buf, blob->len );
 }
 
-tsch_size_t tsch_flater_write_str( tsch_flater_t *flat, tsch_size_t nam, char *str )
+bool tsch_flater_write_str( tsch_flater_t *flat, tsch_size_t nam, char *str )
 {
     return tsch_flater_write_any( flat, nam, TSCH_UTF8, (uint8_t*)str, strnlen( str, flat->iter.blob.len ) );
 }
@@ -990,6 +1427,11 @@ bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_
     if( rv ) { rv = tsch_flater_prepare_output_end( &scope_item ); }
 
     if( (!rv) && changed ) { message.buf[append_idx] = 0; }
-    if( rv ) { *flat = scope_item; }
+    if( rv )
+    {
+        bool root_has_errors = (flat->root != NULL) && flat->root->has_errors;
+        *flat = scope_item;
+        if( flat->root != NULL ) { flat->root->has_errors = flat->root->has_errors || root_has_errors; }
+    }
     return rv;
 }

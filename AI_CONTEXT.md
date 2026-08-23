@@ -9,8 +9,9 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
 ## Current repository state
 
 - Repository: `/home/peeter/Projektid/Tauria/SchemaTools`, branch `simple_tlv`.
-- HEAD: `1a128ec refactor(bin_c): split input and output iterator initialization`.
-- The worktree was clean when this handoff was updated.
+- HEAD: `fc38172 buffer size reduction to leave room for parent TE.`
+- The worktree contains the uncommitted fixed-width integer codec task across all
+  languages and regenerated schema outputs.
 - There are no current `FIXME` or `TODO` markers under the codec source directories.
 
 ## Core format and design decisions
@@ -27,9 +28,9 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
   iterator whose `idx` is zero and whose blob starts at the scope contents. Scope entry
   hides one trailing parent byte for both input and output, accumulating the required
   scope reduction without a stored depth counter.
-- The C flaterator is schema-aware: it skips Simple-TLV items not represented in the
-  current schema scope. `TSCH_FLATER_PERMISSIVE` defaults to `1`; strict mode rejects
-  unknown/malformed contents and duplicate collection items. Variadics allow repeats.
+- The C flaterator is schema-aware and callback-driven. Unknown items are reported and
+  skipped. Permissive policy accepts collection duplicates; strict policy confirms and
+  skips them. Variadics allow repeats. Strictness is not stored as a boolean.
 - Public identifiers use `tsch_*` / `TSCH_*` / `tschema_*`; legacy `tausch_*` names
   have been renamed except for explicitly identified private compatibility remnants.
 
@@ -37,6 +38,8 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
 
 - `codecs/bin_c/src/tschema_codec.h/.c`
   - Data: `tsch_blob_t`, `tsch_iter_t`, `tsch_size_t`, and Simple-TLV constants.
+  - Raw iterators accumulate `MISSING`, `CLAMP_MIN`, `CLAMP_MAX`, and `MALFORMED`
+    status bits; `tsch_iter_reset_status()` clears only those diagnostics.
   - Input: `tsch_iter_init_input()` and `tsch_iter_next()`.
   - Output: `tsch_iter_init_output()`, `tsch_iter_append()`,
     `tsch_iter_write_scope()`, and `tsch_iter_write_end()`.
@@ -44,8 +47,11 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
   - Removed obsolete predicates: `tsch_iter_is_null()` and `tsch_iter_is_scope()`.
 - `codecs/bin_c/src/tschema_check.h/.c`
   - Data: `tsch_schema_t`, flat schema rows, and `tsch_flater_t`.
-  - `tsch_flater_init_input()` and `tsch_flater_init_output()` replace the generic
-    initializer.
+  - `tsch_flater_init_input()` and `tsch_flater_init_output()` take an error callback;
+    NULL selects permissive policy. Public permissive/strict variadic and va_list
+    callbacks are available for delegation.
+  - Every diagnostic propagates through `flat->root` to sticky `has_errors`;
+    `tsch_flater_reset_errors()` clears it explicitly.
   - Flaterator navigation, typed read/write wrappers, validation, scope callbacks,
     conversion helpers, and rollback are implemented here.
 - `codecs/bin_c/test/test_buf.c`, `test_flater.c`, and `test_allitems.c`
@@ -54,6 +60,14 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
 
 ## Numeric rules
 
+- Schemas use `UINT8`, `UINT16`, `UINT32`, `UINT64`, `SINT8`, `SINT16`, and
+  `SINT32`, `SINT64`. `UINT`, `SINT`, and `FLOAT` are no longer built-ins but remain
+  legal user-defined schema names. The Simple-TLV integer wire encoding is unchanged.
+- Reads and writes clamp to schema/destination boundaries and report only the most
+  restrictive active boundary. Permissive policy accepts clamps; strict policy vetoes
+  them. A vetoed read still publishes its clamp, while a vetoed write rolls back.
+- C reports a fitting fixed-width source wider than the schema through
+  `SOURCE_TYPE_WIDER`. Dynamic-language codecs do not.
 - Schema types use explicit `FLOAT32` and `FLOAT64`; `FLOAT32` keeps the former
   `FLOAT` type code and `FLOAT64` immediately follows it. Later type codes were moved
   consistently in generated schemas and all language implementations.
@@ -82,8 +96,9 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
 
 ## Tests and coverage
 
-- Last verified C run: `codecs/bin_c/test/bin/bin_c_test -V` reported **436 checks,
-  0 failures**. CTest's `1/1` counts test executables, not individual checks.
+- The latest C coverage run reported **589 checks, 0 failures**. CTest's `1/1`
+  counts test executables, not individual checks. Source-only coverage is **87.0%**
+  lines, **100.0%** functions, and **68.1%** branches.
 - C coverage is generated with:
 
   `cmake --build codecs/bin_c/test/build --target coverage`
@@ -92,8 +107,11 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
   `codecs/bin_c/test/reports/bin_c_test/index.html`. The gcovr filter covers only
   `codecs/bin_c/src/`; generated report files are tracked output.
 - Fedora installation command for coverage: `sudo dnf install gcovr`.
-- JavaScript tests run with `codecs/bin_js/test/run_tests.sh`. PHP tests are under
-  `codecs/bin_php/test/`; Python tests are under `codecs/bin_py3/test/`.
+- JavaScript tests run with `codecs/bin_js/test/run_tests.sh` (8 codec and 32
+  allitems checks). PHP tests run with `codecs/bin_php/test/run_tests.sh` (46 raw,
+  12 flaterator, 4 conversion, and 18 allitems checks). Python tests run with
+  `codecs/bin_py3/test/run_tests.sh` (8 codec and 32 allitems checks). The schema
+  structure suite currently passes all 38 checks.
 - Allitems cross-language tests use committed literal hexadecimal reference messages.
   They cover nested collections/variadics, multibyte tags, both float widths, evolution
   reads, NaN/infinity, and cross-language byte equality.

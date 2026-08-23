@@ -37,15 +37,20 @@ members are optional and may occur in any order, while variadic order is preserv
 In a browser, include `src/codec.js` directly and use the same API through
 `window.TschCodec.decode()` and `window.TschCodec.encode()`.
 
-Conversion is strict. Unknown binary items are skipped with `console.error` warnings;
-malformed messages, unsafe numeric values, type mismatches, unknown JSON fields, and
-invalid blob bytes return `null`. The first duplicate in a collection is retained.
-Variadic duplicates are valid. Non-canonical VLUINT encodings are accepted. A missing
-root TE is accepted when the input ends exactly at the message boundary.
+Schemas use `UINT8`–`UINT64` and `SINT8`–`SINT64`; these widths constrain values while
+the TV wire representation stays variable-length. Out-of-range values clamp. Pass
+`{strict: true}` as the third argument to make the built-in policy veto clamps, or pass
+`{errorCallback(reason, details) { ... }}` for application policy. The callback may
+delegate to `permissiveErrorCallback` or `strictErrorCallback`; exceptions propagate.
+Unknown binary items are reported and skipped. Collection duplicates are accepted by
+the permissive default and skipped when strict policy confirms them. Variadic
+duplicates are valid. Malformed messages and invalid known values return `null`.
 
 Schemas use explicit `FLOAT32` and `FLOAT64` types. Encoding always uses the declared
 four- or eight-byte width. Decoding accepts either finite wire width for schema-evolution
 support; NaN items are skipped and infinities clamp to the corresponding finite limit.
+Writing false to a `FLAG` reports `FLAG_FALSE_OMITTED` and omits the item; permissive
+policy succeeds while strict policy vetoes it.
 
 Run the included test script with:
 

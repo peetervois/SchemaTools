@@ -16,9 +16,11 @@ schema = json.loads((pathlib.Path(__file__).parent / "tschema_allitems_schema.js
 message = [
     "test_flag", {"test_bool": False}, {"test_uint": 34567}, {"test_sint": -34567},
     {"test_float32": 12.345}, {"test_float64": 12.345678901234567}, {"test_utf8": "abcdöäõüøå"},
-    {"test_blob": bytes.fromhex("123456789012345678901234567890")}, "test_flag",
+    {"test_blob": bytes.fromhex("123456789012345678901234567890")},
+    {"test_uint16": 65535}, {"test_uint32": 4294967295}, {"test_uint8": 255},
+    {"test_sint16": -32768}, {"test_sint32": -2147483648}, {"test_sint8": -128}, "test_flag",
 ]
-message_hex = "a01f a51f00 a91f878e02 ad1ff9f17d b21f041f854541 be1f087a702fd3fcb02840 b61f1061626364c3b6c3a4c3b5c3bcc3b8c3a5 ba1f0f123456789012345678901234567890 a01f 00"
+message_hex = "a01f a51f00 a91f878e02 ad1ff9f17d b21f041f854541 be1f087a702fd3fcb02840 b61f1061626364c3b6c3a4c3b5c3bcc3b8c3a5 ba1f0f123456789012345678901234567890 c11fffff03 c51fffffffff0f c91fff01 cd1f80807e d11f8080808078 d51f807f a01f 00"
 assert encode(schema, message) == blob(message_hex)
 decoded = decode(schema, blob(message_hex))
 assert decoded[:4] == message[:4]
@@ -56,4 +58,17 @@ evolved_decoded = decode(evolved, blob(message_hex))
 assert math.isclose(evolved_decoded[4]["test_float32"], 12.345, abs_tol=0.0005)
 assert evolved_decoded[5]["test_float64"] == 12.345678901234567
 
-print("Python 3 allitems tests passed: 25")
+policy_reasons = []
+def accept_policy(reason, details):
+    policy_reasons.append(reason)
+    return False
+
+assert encode(schema, [{"test_uint8": 300}], error_callback=accept_policy) == blob("c91fff01 00")
+assert decode(schema, blob("c91fac02 00"), error_callback=accept_policy) == [{"test_uint8": 255}]
+assert policy_reasons.count("SCHEMA_CLAMP_MAX") == 2
+assert encode(schema, [{"test_uint8": 300}], strict=True) is None
+assert decode(schema, blob("c91fac02 00"), strict=True) is None
+assert encode(schema, [{"test_flag": False}], error_callback=accept_policy) == b"\0"
+assert encode(schema, [{"test_flag": False}], strict=True) is None
+
+print("Python 3 allitems tests passed: 32")

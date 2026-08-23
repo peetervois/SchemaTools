@@ -10,7 +10,19 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 
 _SKIP = object()
+_INVALID = object()
 _FLOAT32_MAX = float.fromhex("0x1.fffffep+127")
+
+SCHEMA_CLAMP_MIN = "SCHEMA_CLAMP_MIN"
+SCHEMA_CLAMP_MAX = "SCHEMA_CLAMP_MAX"
+DESTINATION_CLAMP_MIN = "DESTINATION_CLAMP_MIN"
+DESTINATION_CLAMP_MAX = "DESTINATION_CLAMP_MAX"
+SOURCE_TYPE_WIDER = "SOURCE_TYPE_WIDER"
+FLAG_FALSE_OMITTED = "FLAG_FALSE_OMITTED"
+MALFORMED_ITEM = "MALFORMED_ITEM"
+SCHEMA_UNKNOWN_ITEM = "SCHEMA_UNKNOWN_ITEM"
+UNSAFE_WIRE_STRUCTURE = "UNSAFE_WIRE_STRUCTURE"
+COLLECTION_TAG_CHECK = "COLLECTION_TAG_CHECK"
 
 
 def _warn(message: str) -> None:
@@ -18,7 +30,28 @@ def _warn(message: str) -> None:
 
 
 def _type_name(value: str) -> str:
-    return value.split("-", 1)[0].upper() if isinstance(value, str) else ""
+    return value.upper() if isinstance(value, str) else ""
+
+
+def permissive_error_callback(reason: str, details: Mapping[str, Any]) -> bool:
+    _warn(f"{reason}: {details.get('message', '')}".rstrip())
+    return False
+
+
+def strict_error_callback(reason: str, details: Mapping[str, Any]) -> bool:
+    permissive_error_callback(reason, details)
+    return reason in {SCHEMA_CLAMP_MIN, SCHEMA_CLAMP_MAX, DESTINATION_CLAMP_MIN,
+                      DESTINATION_CLAMP_MAX, SOURCE_TYPE_WIDER, FLAG_FALSE_OMITTED,
+                      UNSAFE_WIRE_STRUCTURE, COLLECTION_TAG_CHECK}
+
+
+def _integer_bounds(kind: str) -> Optional[Tuple[int, int, bool]]:
+    if len(kind) < 5 or kind[:4] not in ("UINT", "SINT") or kind[4:] not in ("8", "16", "32", "64"):
+        return None
+    bits = int(kind[4:])
+    if kind.startswith("UINT"):
+        return 0, (1 << bits) - 1, False
+    return -(1 << (bits - 1)), (1 << (bits - 1)) - 1, True
 
 
 def _rows(schema: Any) -> Optional[Sequence[Mapping[str, Any]]]:
@@ -38,7 +71,7 @@ class _Item:
 
 
 class _Codec:
-    def __init__(self, schema: Any):
+    def __init__(self, schema: Any, strict: bool = False, error_callback: Any = None):
         source = _rows(schema)
         if not source:
             raise ValueError("invalid schema")
@@ -72,6 +105,26 @@ class _Codec:
             self.scopes[scope] = members
         if 0 not in self.scopes:
             raise ValueError("schema has no root scope")
+        self.has_errors = False
+        self.error_callback = error_callback if callable(error_callback) else (strict_error_callback if strict else permissive_error_callback)
+
+    def report(self, reason: str, details: Optional[Mapping[str, Any]] = None, probe: bool = False) -> bool:
+        veto = bool(self.error_callback(reason, dict(details or {})))
+        if not probe or veto:
+            self.has_errors = True
+        return veto
+
+    def clamp_integer(self, row: Mapping[str, Any], value: Any) -> Any:
+        bounds = _integer_bounds(_type_name(row["type"]))
+        if bounds is None or not isinstance(value, (int, float)) or isinstance(value, bool) or (isinstance(value, float) and not math.isfinite(value)):
+            return _INVALID
+        original = value
+        value = math.trunc(value)
+        if value < bounds[0]:
+            return _INVALID if self.report(SCHEMA_CLAMP_MIN, {"row": row, "original_value": original}) else bounds[0]
+        if value > bounds[1]:
+            return _INVALID if self.report(SCHEMA_CLAMP_MAX, {"row": row, "original_value": original}) else bounds[1]
+        return value
 
     @staticmethod
     def read_vlu(data: bytes, pos: int = 0) -> Optional[Tuple[int, int]]:
@@ -182,18 +235,20 @@ class _Codec:
         kind = _type_name(row["type"])
         if kind == "FLAG":
             return True if item.lc == 0 else None
-        if kind in ("BOOL", "UINT", "SINT") and item.lc != 1:
+        integer = _integer_bounds(kind)
+        if (kind == "BOOL" or integer is not None) and item.lc != 1:
             return None
         if kind in ("FLOAT32", "FLOAT64", "UTF8", "BLOB") and item.lc != 2:
             return None
         if kind == "BOOL":
             value = self.read_vlu(item.payload)
-            return None if value is None or value[1] != len(item.payload) or value[0] not in (0, 1) else bool(value[0])
-        if kind == "UINT":
+            return None if value is None or value[1] != len(item.payload) else bool(value[0])
+        if integer is not None and not integer[2]:
             value = self.read_vlu(item.payload)
-            return None if value is None or value[1] != len(item.payload) else value[0]
-        if kind == "SINT":
-            return self.read_sint(item.payload)
+            return None if value is None or value[1] != len(item.payload) else self.clamp_integer(row, value[0])
+        if integer is not None and integer[2]:
+            value = self.read_sint(item.payload)
+            return None if value is None else self.clamp_integer(row, value)
         if kind in ("FLOAT32", "FLOAT64"):
             if len(item.payload) not in (4, 8):
                 return None
@@ -218,15 +273,16 @@ class _Codec:
         for item in items:
             row = members.get(item.tag)
             if row is None:
-                _warn(f"skipping unknown item tag {item.tag} (LC {item.lc})")
+                self.report(SCHEMA_UNKNOWN_ITEM, {"item": item, "message": f"tag {item.tag}"})
                 continue
-            if not variadic and row["name"] in seen:
-                _warn(f"skipping duplicate collection item {row['name']}")
+            if not variadic and row["name"] in seen and self.report(COLLECTION_TAG_CHECK, {"row": row, "item": item}, True):
                 continue
             seen.add(row["name"])
             value = self.decode_scope(row["sub"], item.children or [], _type_name(row["type"]) == "VARIADIC") if row["sub"] > 0 else self.primitive_decode(row, item)
             if value is _SKIP:
                 continue
+            if value is _INVALID:
+                return None
             if value is None:
                 return None
             if variadic:
@@ -240,19 +296,24 @@ class _Codec:
             return None
         parsed = self.parse_scope(bytes(binary), 0, False)
         if parsed is None:
+            self.report(UNSAFE_WIRE_STRUCTURE, {"message": "malformed simple-TLV message"})
             return None
         return self.decode_scope(0, parsed[0], True)
 
     def primitive_encode(self, row: Mapping[str, Any], value: Any) -> Optional[Tuple[int, bytes]]:
         kind = _type_name(row["type"])
         if kind == "FLAG":
-            return (0, b"") if value is True else None
+            if value is True:
+                return 0, b""
+            return _INVALID if self.report(FLAG_FALSE_OMITTED, {"row": row, "original_value": value}) else _SKIP
         if kind == "BOOL":
             return (1, self.write_vlu(1 if value else 0)) if isinstance(value, bool) else None
-        if kind == "UINT":
-            return (1, self.write_vlu(value)) if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
-        if kind == "SINT":
-            return (1, self.write_sint(value)) if isinstance(value, int) and not isinstance(value, bool) else None
+        integer = _integer_bounds(kind)
+        if integer is not None:
+            clamped = self.clamp_integer(row, value)
+            if clamped is _INVALID:
+                return _INVALID
+            return 1, self.write_sint(clamped) if integer[2] else self.write_vlu(clamped)
         if kind in ("FLOAT32", "FLOAT64"):
             if not isinstance(value, (int, float)) or isinstance(value, bool):
                 return None
@@ -289,6 +350,8 @@ class _Codec:
         primitive = self.primitive_encode(row, value)
         if primitive is _SKIP:
             return _SKIP
+        if primitive is _INVALID:
+            return None
         if primitive is None:
             return None
         lc, payload = primitive
@@ -329,22 +392,18 @@ class _Codec:
         return None if content is None else content + b"\0"
 
 
-def decode(schema: Any, binary: bytes) -> Optional[List[Any]]:
+def decode(schema: Any, binary: bytes, strict: bool = False, error_callback: Any = None) -> Optional[List[Any]]:
     """Decode a complete simple-TLV message, returning Python-native values."""
-    try:
-        return _Codec(schema).decode(binary)
-    except (TypeError, ValueError, struct.error, OverflowError) as error:
-        _warn(str(error))
-        return None
+    return _Codec(schema, strict, error_callback).decode(binary)
 
 
-def encode(schema: Any, data: Any) -> Optional[bytes]:
+def encode(schema: Any, data: Any, strict: bool = False, error_callback: Any = None) -> Optional[bytes]:
     """Encode Python-native values as a complete simple-TLV message."""
-    try:
-        return _Codec(schema).encode(data)
-    except (TypeError, ValueError, struct.error, OverflowError) as error:
-        _warn(str(error))
-        return None
+    return _Codec(schema, strict, error_callback).encode(data)
 
 
-__all__ = ["decode", "encode"]
+__all__ = ["decode", "encode", "permissive_error_callback", "strict_error_callback",
+           "SCHEMA_CLAMP_MIN", "SCHEMA_CLAMP_MAX", "DESTINATION_CLAMP_MIN",
+           "DESTINATION_CLAMP_MAX", "SOURCE_TYPE_WIDER", "FLAG_FALSE_OMITTED",
+           "MALFORMED_ITEM", "SCHEMA_UNKNOWN_ITEM", "UNSAFE_WIRE_STRUCTURE",
+           "COLLECTION_TAG_CHECK"]

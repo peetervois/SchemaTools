@@ -23,14 +23,14 @@
   {
     "item": 1002,
     "name": "test_uint",
-    "type": "UINT",
+    "type": "UINT64",
     "sub": 0,
     "next": 4
   },
   {
     "item": 1003,
     "name": "test_sint",
-    "type": "SINT",
+    "type": "SINT64",
     "sub": 0,
     "next": 5
   },
@@ -63,65 +63,149 @@
     "next": 9
   },
   {
+    "item": 1008,
+    "name": "test_uint16",
+    "type": "UINT16",
+    "sub": 0,
+    "next": 10
+  },
+  {
+    "item": 1009,
+    "name": "test_uint32",
+    "type": "UINT32",
+    "sub": 0,
+    "next": 11
+  },
+  {
+    "item": 1010,
+    "name": "test_uint8",
+    "type": "UINT8",
+    "sub": 0,
+    "next": 12
+  },
+  {
+    "item": 1011,
+    "name": "test_sint16",
+    "type": "SINT16",
+    "sub": 0,
+    "next": 13
+  },
+  {
+    "item": 1012,
+    "name": "test_sint32",
+    "type": "SINT32",
+    "sub": 0,
+    "next": 14
+  },
+  {
+    "item": 1013,
+    "name": "test_sint8",
+    "type": "SINT8",
+    "sub": 0,
+    "next": 15
+  },
+  {
     "item": 10,
     "name": "test_collection",
     "type": "COLLECTION",
-    "sub": 10,
-    "next": 18
+    "sub": 16,
+    "next": 30
   },
   {
     "item": 1000,
     "name": "a_flag",
     "type": "FLAG",
     "sub": 0,
-    "next": 11
+    "next": 17
   },
   {
     "item": 1001,
     "name": "a_bool",
     "type": "BOOL",
     "sub": 0,
-    "next": 12
+    "next": 18
   },
   {
     "item": 1002,
     "name": "a_uint",
-    "type": "UINT",
+    "type": "UINT64",
     "sub": 0,
-    "next": 13
+    "next": 19
   },
   {
     "item": 1003,
     "name": "a_sint",
-    "type": "SINT",
+    "type": "SINT64",
     "sub": 0,
-    "next": 14
+    "next": 20
   },
   {
     "item": 1004,
     "name": "a_float32",
     "type": "FLOAT32",
     "sub": 0,
-    "next": 15
+    "next": 21
   },
   {
     "item": 1007,
     "name": "a_float64",
     "type": "FLOAT64",
     "sub": 0,
-    "next": 16
+    "next": 22
   },
   {
     "item": 1005,
     "name": "a_utf8",
     "type": "UTF8",
     "sub": 0,
-    "next": 17
+    "next": 23
   },
   {
     "item": 1006,
     "name": "a_blob",
     "type": "BLOB",
+    "sub": 0,
+    "next": 24
+  },
+  {
+    "item": 1008,
+    "name": "a_uint16",
+    "type": "UINT16",
+    "sub": 0,
+    "next": 25
+  },
+  {
+    "item": 1009,
+    "name": "a_uint32",
+    "type": "UINT32",
+    "sub": 0,
+    "next": 26
+  },
+  {
+    "item": 1010,
+    "name": "a_uint8",
+    "type": "UINT8",
+    "sub": 0,
+    "next": 27
+  },
+  {
+    "item": 1011,
+    "name": "a_sint16",
+    "type": "SINT16",
+    "sub": 0,
+    "next": 28
+  },
+  {
+    "item": 1012,
+    "name": "a_sint32",
+    "type": "SINT32",
+    "sub": 0,
+    "next": 29
+  },
+  {
+    "item": 1013,
+    "name": "a_sint8",
+    "type": "SINT8",
     "sub": 0,
     "next": 0
   },
@@ -129,7 +213,7 @@
     "item": 80,
     "name": "test_variadic",
     "type": "VARIADIC",
-    "sub": 19,
+    "sub": 31,
     "next": 0
   },
   {
@@ -137,54 +221,96 @@
     "name": "a_flag",
     "type": "FLAG",
     "sub": 0,
-    "next": 20
+    "next": 32
   },
   {
     "item": 1001,
     "name": "a_bool",
     "type": "BOOL",
     "sub": 0,
-    "next": 21
+    "next": 33
   },
   {
     "item": 1002,
     "name": "a_uint",
-    "type": "UINT",
+    "type": "UINT64",
     "sub": 0,
-    "next": 22
+    "next": 34
   },
   {
     "item": 1003,
     "name": "a_sint",
-    "type": "SINT",
+    "type": "SINT64",
     "sub": 0,
-    "next": 23
+    "next": 35
   },
   {
     "item": 1004,
     "name": "a_float32",
     "type": "FLOAT32",
     "sub": 0,
-    "next": 24
+    "next": 36
   },
   {
     "item": 1007,
     "name": "a_float64",
     "type": "FLOAT64",
     "sub": 0,
-    "next": 25
+    "next": 37
   },
   {
     "item": 1005,
     "name": "a_utf8",
     "type": "UTF8",
     "sub": 0,
-    "next": 26
+    "next": 38
   },
   {
     "item": 1006,
     "name": "a_blob",
     "type": "BLOB",
+    "sub": 0,
+    "next": 39
+  },
+  {
+    "item": 1008,
+    "name": "a_uint16",
+    "type": "UINT16",
+    "sub": 0,
+    "next": 40
+  },
+  {
+    "item": 1009,
+    "name": "a_uint32",
+    "type": "UINT32",
+    "sub": 0,
+    "next": 41
+  },
+  {
+    "item": 1010,
+    "name": "a_uint8",
+    "type": "UINT8",
+    "sub": 0,
+    "next": 42
+  },
+  {
+    "item": 1011,
+    "name": "a_sint16",
+    "type": "SINT16",
+    "sub": 0,
+    "next": 43
+  },
+  {
+    "item": 1012,
+    "name": "a_sint32",
+    "type": "SINT32",
+    "sub": 0,
+    "next": 44
+  },
+  {
+    "item": 1013,
+    "name": "a_sint8",
+    "type": "SINT8",
     "sub": 0,
     "next": 0
   }

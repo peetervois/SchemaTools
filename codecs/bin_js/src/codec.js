@@ -10,10 +10,37 @@
   var MAX_SAFE = Number.MAX_SAFE_INTEGER;
   var FLOAT32_MAX = 3.4028234663852886e38;
   var SKIP = {};
+  var INVALID = {};
+  var REASONS = Object.freeze({
+    SCHEMA_CLAMP_MIN: 'SCHEMA_CLAMP_MIN', SCHEMA_CLAMP_MAX: 'SCHEMA_CLAMP_MAX',
+    DESTINATION_CLAMP_MIN: 'DESTINATION_CLAMP_MIN', DESTINATION_CLAMP_MAX: 'DESTINATION_CLAMP_MAX',
+    SOURCE_TYPE_WIDER: 'SOURCE_TYPE_WIDER', FLAG_FALSE_OMITTED: 'FLAG_FALSE_OMITTED',
+    MALFORMED_ITEM: 'MALFORMED_ITEM', SCHEMA_UNKNOWN_ITEM: 'SCHEMA_UNKNOWN_ITEM',
+    UNSAFE_WIRE_STRUCTURE: 'UNSAFE_WIRE_STRUCTURE', COLLECTION_TAG_CHECK: 'COLLECTION_TAG_CHECK'
+  });
 
   function fail(message) {
     if (typeof console !== 'undefined' && console.error) { console.error('TschCodec: ' + message); }
     return null;
+  }
+
+  function permissiveErrorCallback(reason, details) {
+    if (typeof console !== 'undefined' && console.error) { console.error('TschCodec: ' + reason + (details && details.message ? ': ' + details.message : '')); }
+    return false;
+  }
+
+  function strictErrorCallback(reason, details) {
+    permissiveErrorCallback(reason, details);
+    return reason === REASONS.SCHEMA_CLAMP_MIN || reason === REASONS.SCHEMA_CLAMP_MAX ||
+      reason === REASONS.DESTINATION_CLAMP_MIN || reason === REASONS.DESTINATION_CLAMP_MAX ||
+      reason === REASONS.SOURCE_TYPE_WIDER || reason === REASONS.FLAG_FALSE_OMITTED ||
+      reason === REASONS.UNSAFE_WIRE_STRUCTURE || reason === REASONS.COLLECTION_TAG_CHECK;
+  }
+
+  function report(ctx, reason, details, probe) {
+    var veto = !!ctx.errorCallback(reason, details || {});
+    if (!probe || veto) { ctx.hasErrors = true; }
+    return veto;
   }
 
   function rowsOf(schema) {
@@ -22,7 +49,7 @@
     return null;
   }
 
-  function prepare(schema) {
+  function prepare(schema, options) {
     var rows = rowsOf(schema);
     if (!rows || !rows.length) { return null; }
     var byScope = new Map();
@@ -45,12 +72,37 @@
         byScope.set(scopeKey, map);
       }
     }
-    return { rows: rows, byScope: byScope };
+    options = options || {};
+    return { rows: rows, byScope: byScope, hasErrors: false,
+      errorCallback: typeof options.errorCallback === 'function' ? options.errorCallback : (options.strict ? strictErrorCallback : permissiveErrorCallback) };
   }
 
   function typeName(type) {
     if (typeof type !== 'string') { return ''; }
-    return type.split('-', 1)[0].toUpperCase();
+    return type.toUpperCase();
+  }
+
+  function integerBounds(type) {
+    var match = /^(U|S)INT(8|16|32|64)$/.exec(type);
+    if (!match) { return null; }
+    var bits = Number(match[2]);
+    if (match[1] === 'U') { return { min: 0, max: bits === 64 ? MAX_SAFE : Math.pow(2, bits) - 1, signed: false }; }
+    return { min: bits === 64 ? -MAX_SAFE : -Math.pow(2, bits - 1), max: bits === 64 ? MAX_SAFE : Math.pow(2, bits - 1) - 1, signed: true };
+  }
+
+  function clampInteger(ctx, row, value) {
+    var bounds = integerBounds(typeName(row.type));
+    if (!bounds || !Number.isFinite(value)) { return INVALID; }
+    value = Math.trunc(value);
+    if (value < bounds.min) {
+      var vetoMin = report(ctx, REASONS.SCHEMA_CLAMP_MIN, { row: row, originalValue: value });
+      return { value: bounds.min, veto: vetoMin };
+    }
+    if (value > bounds.max) {
+      var vetoMax = report(ctx, REASONS.SCHEMA_CLAMP_MAX, { row: row, originalValue: value });
+      return { value: bounds.max, veto: vetoMax };
+    }
+    return { value: value, veto: false };
   }
 
   function readVlu(data, pos) {
@@ -150,21 +202,27 @@
     return nested ? null : { items: items, pos: pos, closed: false };
   }
 
-  function decodePrimitive(row, item) {
+  function decodePrimitive(ctx, row, item) {
     var type = typeName(row.type);
     if (type === 'FLAG') { return item.lc === 0 ? true : null; }
-    if ((type === 'BOOL' || type === 'UINT' || type === 'SINT') && item.lc !== 1) { return null; }
+    var integer = integerBounds(type);
+    if ((type === 'BOOL' || integer) && item.lc !== 1) { return null; }
     if ((type === 'FLOAT32' || type === 'FLOAT64' || type === 'UTF8' || type === 'BLOB') && item.lc !== 2) { return null; }
     if (type === 'BOOL') {
       for (var b = 0; b < item.bytes.length; ++b) { if (item.bytes[b] !== 0) { return true; } }
       return false;
     }
-    if (type === 'UINT') {
+    if (integer && !integer.signed) {
       var uint = readVlu(item.bytes, 0);
-      return uint && uint.pos === item.bytes.length ? uint.value : null;
+      if (!uint || uint.pos !== item.bytes.length) { return null; }
+      var clampedUint = clampInteger(ctx, row, uint.value);
+      return clampedUint === INVALID || clampedUint.veto ? INVALID : clampedUint.value;
     }
-    if (type === 'SINT') {
-      return readSint(item.bytes);
+    if (integer && integer.signed) {
+      var sint = readSint(item.bytes);
+      if (sint === null) { return null; }
+      var clampedSint = clampInteger(ctx, row, sint);
+      return clampedSint === INVALID || clampedSint.veto ? INVALID : clampedSint.value;
     }
     if (type === 'FLOAT32' || type === 'FLOAT64') {
       if (item.bytes.length !== 4 && item.bytes.length !== 8) { return null; }
@@ -188,16 +246,17 @@
     for (var i = 0; i < items.length; ++i) {
       var item = items[i];
       var row = ctx.byScope.get(scopeIndex) && ctx.byScope.get(scopeIndex).get(item.tag);
-      if (!row) { fail('skipping unknown item tag ' + item.tag + ' (LC ' + item.lc + ')'); continue; }
-      if (!variadic && seen.has(row.name)) { fail('skipping duplicate collection item ' + row.name); continue; }
+      if (!row) { report(ctx, REASONS.SCHEMA_UNKNOWN_ITEM, { item: item, message: 'tag ' + item.tag }); continue; }
+      if (!variadic && seen.has(row.name) && report(ctx, REASONS.COLLECTION_TAG_CHECK, { row: row, item: item }, true)) { continue; }
       seen.add(row.name);
       var value;
       if (row.sub > 0) {
         value = decodeScope(ctx, row.sub, item.children || [], typeName(row.type) === 'VARIADIC');
       } else {
-        value = decodePrimitive(row, item);
+        value = decodePrimitive(ctx, row, item);
       }
       if (value === SKIP) { continue; }
+      if (value === INVALID) { return null; }
       if (value === null) { return null; }
       if (variadic) {
         result.push(typeName(row.type) === 'FLAG' ? row.name : (row.sub > 0 || typeName(row.type) !== 'FLAG' ? (function () { var x = {}; x[row.name] = value; return x; }()) : row.name));
@@ -208,23 +267,29 @@
     return result;
   }
 
-  function decode(schema, binary) {
-    var ctx = prepare(schema);
+  function decode(schema, binary, options) {
+    var ctx = prepare(schema, options);
     if (!ctx || !(binary instanceof Uint8Array)) { return fail('invalid schema or binary message'); }
-    try {
-      var parsed = parseScope(binary, 0, false);
-      if (!parsed) { return fail('malformed simple-TLV message'); }
-      var result = decodeScope(ctx, 0, parsed.items, true);
-      return result === null ? fail('schema value conversion failed') : result;
-    } catch (e) { return fail(e.message); }
+    var parsed = parseScope(binary, 0, false);
+    if (!parsed) { report(ctx, REASONS.UNSAFE_WIRE_STRUCTURE, { message: 'malformed simple-TLV message' }); return null; }
+    var result = decodeScope(ctx, 0, parsed.items, true);
+    return result === null ? fail('schema value conversion failed') : result;
   }
 
-  function encodePrimitive(row, value) {
+  function encodePrimitive(ctx, row, value) {
     var type = typeName(row.type);
-    if (type === 'FLAG') { return value === true ? { lc: 0, bytes: [] } : null; }
+    if (type === 'FLAG') {
+      if (value === true) { return { lc: 0, bytes: [] }; }
+      return report(ctx, REASONS.FLAG_FALSE_OMITTED, { row: row, originalValue: value }) ? INVALID : SKIP;
+    }
     if (type === 'BOOL') { return typeof value === 'boolean' ? { lc: 1, bytes: writeVlu(value ? 1 : 0) } : null; }
-    if (type === 'UINT') { return Number.isSafeInteger(value) && value >= 0 ? { lc: 1, bytes: writeVlu(value) } : null; }
-    if (type === 'SINT') { return Number.isSafeInteger(value) ? { lc: 1, bytes: writeSint(value) } : null; }
+    var integer = integerBounds(type);
+    if (integer) {
+      if (typeof value !== 'number' || !Number.isFinite(value) || !Number.isSafeInteger(Math.trunc(value))) { return null; }
+      var clamped = clampInteger(ctx, row, value);
+      if (clamped === INVALID || clamped.veto) { return INVALID; }
+      return { lc: 1, bytes: integer.signed ? writeSint(clamped.value) : writeVlu(clamped.value) };
+    }
     if (type === 'FLOAT32' || type === 'FLOAT64') {
       if (typeof value !== 'number') { return null; }
       if (Number.isNaN(value)) { return SKIP; }
@@ -259,8 +324,9 @@
       head = writeVlu(row.item * 4 + 3);
       return head.concat(children, [0]);
     }
-    var primitive = encodePrimitive(row, value);
+    var primitive = encodePrimitive(ctx, row, value);
     if (primitive === SKIP) { return SKIP; }
+    if (primitive === INVALID) { return null; }
     if (!primitive) { return null; }
     head = writeVlu(row.item * 4 + primitive.lc);
     if (primitive.lc === 2) { head = head.concat(writeVlu(primitive.bytes.length)); }
@@ -299,14 +365,13 @@
     return out;
   }
 
-  function encode(schema, data) {
-    var ctx = prepare(schema);
+  function encode(schema, data, options) {
+    var ctx = prepare(schema, options);
     if (!ctx || !Array.isArray(data)) { return fail('invalid schema or root JSON array'); }
-    try {
-      var bytes = encodeScope(ctx, 0, data, true);
-      return bytes === null ? fail('JSON value conversion failed') : new Uint8Array(bytes.concat([0]));
-    } catch (e) { return fail(e.message); }
+    var bytes = encodeScope(ctx, 0, data, true);
+    return bytes === null ? fail('JSON value conversion failed') : new Uint8Array(bytes.concat([0]));
   }
 
-  return { decode: decode, encode: encode };
+  return { decode: decode, encode: encode, reasons: REASONS,
+    permissiveErrorCallback: permissiveErrorCallback, strictErrorCallback: strictErrorCallback };
 }));

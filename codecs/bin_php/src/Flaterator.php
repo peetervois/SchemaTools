@@ -42,12 +42,26 @@ class Flaterator
      *            string | int $message - reference to buffer or integer
      * @param array $schema
      */
-    function __construct(Array &$schema, &$message = Null)
+    function __construct(Array &$schema, &$message = Null, ?callable $error_cb = null, bool $strict = false)
     {
         $this->p_schema = $schema;
-        $this->p_iter = new Iterator($message);
+        $this->p_error_cb = $error_cb ?? ($strict ? [Iterator::class, 'strict_error_callback'] : [Iterator::class, 'permissive_error_callback']);
+        $this->p_error_state = (object)['has_errors' => false];
+        $this->p_iter = new Iterator($message, $this->p_error_cb, $strict);
         $this->reset();
     }
+
+    private function report(string $reason, array $details = [], bool $probe = false): bool
+    {
+        $callback = $this->p_error_cb;
+        $veto = (bool)$callback($reason, $details);
+        if (!$probe || $veto) { $this->p_error_state->has_errors = true; }
+        return $veto;
+    }
+
+    function has_errors(): bool { return $this->p_error_state->has_errors; }
+
+    function reset_errors(): self { $this->p_error_state->has_errors = false; return $this; }
 
     /**
      * Reset the flaterator to beginning
@@ -59,6 +73,7 @@ class Flaterator
         $this->p_idx = - 1;
         $this->p_scope = 0;
         $this->p_iter->reset();
+        $this->p_seen_tags = [];
         return $this;
     }
 
@@ -170,20 +185,17 @@ class Flaterator
                 $this->p_idx = $this->get()["next"];
             }
         } else {
-            // now if we iterate with binary message too, the approach is different
-            if (! $this->p_iter->next()) {
-                // iteration in binary to next failed
-                $this->p_idx = 0;
-                return $this;
-            }
-
-            // start search from the beginning of the scope of schema
-            $this->p_idx = $this->p_schema[$this->p_scope]["sub"];
-
-            while (($this->p_idx > 0) && ($this->p_iter->tag() != $this->get()["item"])) {
-                $this->p_idx = $this->get()["next"];
-            }
-            // if the schemaitem was not found in the scope, then pidx is 0
+            do {
+                if (! $this->p_iter->next()) { $this->p_idx = 0; return $this; }
+                $this->p_idx = $this->p_schema[$this->p_scope]["sub"];
+                while (($this->p_idx > 0) && ($this->p_iter->tag() != $this->get()["item"])) { $this->p_idx = $this->get()["next"]; }
+                if ($this->p_idx == 0) { $this->report('SCHEMA_UNKNOWN_ITEM', ['tag' => $this->p_iter->tag()]); continue; }
+                $collection = ($this->p_schema[$this->p_scope]['type'] ?? '') === 'COLLECTION';
+                $tag = $this->p_iter->tag();
+                if ($collection && isset($this->p_seen_tags[$tag]) && $this->report('COLLECTION_TAG_CHECK', ['tag' => $tag, 'row' => $this->get()], true)) { $this->p_idx = 0; continue; }
+                $this->p_seen_tags[$tag] = true;
+                break;
+            } while (true);
         }
         return $this;
     }
@@ -230,14 +242,18 @@ class Flaterator
      */
     function clone($enter = true)
     {
-        $rv = new Flaterator($this->p_schema);
+        $message = Null;
+        $rv = new Flaterator($this->p_schema, $message, $this->p_error_cb);
         $rv->p_idx = $this->p_idx;
         $rv->p_scope = $this->p_scope;
+        $rv->p_error_state = $this->p_error_state;
+        $rv->p_seen_tags = $this->p_seen_tags;
         $rv->p_iter = is_null($this->p_iter) ? Null : $this->p_iter->clone();
         if ($enter && ($rv->p_idx > 0) && ($rv->p_schema[$rv->p_idx]["sub"] > 0) && ($this->p_scope != $this->p_idx)) {
             // the iterator has been stopping on the scope
             // in this case we advance the scope pointer
             $rv->p_scope = $rv->p_idx;
+            $rv->p_seen_tags = [];
             // $this->p_idx = $this->p_schema[$this->p_idx]["sub"];
             if ((! is_null($this->p_iter)) && (! $rv->p_iter->enter_scope())) {
                 $rv->p_idx = 0; // dead end
@@ -460,6 +476,12 @@ class Flaterator
      * @var Iterator
      */
     private ?Iterator $p_iter = Null;
+
+    private $p_error_cb;
+
+    private object $p_error_state;
+
+    private array $p_seen_tags = [];
     
     /**
      * Return current message decoded as HEX strings

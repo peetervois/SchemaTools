@@ -87,6 +87,12 @@ tsch_iter_t* tsch_iter_reset( tsch_iter_t *iter )
     return iter;
 }
 
+tsch_iter_t* tsch_iter_reset_status( tsch_iter_t *iter )
+{
+    if( iter != NULL ) { iter->status = TSCH_ITER_OK; }
+    return iter;
+}
+
 /**
  * Return true when the iterator points at a decoded TE.
  *
@@ -125,6 +131,7 @@ __attribute__((weak))
 #endif
 void tsch_iter_invalidate( tsch_iter_t *iter )
 {
+    iter->status |= TSCH_ITER_MALFORMED;
     iter->blob.len = 0;
 }
 
@@ -623,7 +630,6 @@ bool tsch_iter_read_bool( tsch_iter_t *iter, bool *value )
     uint64_t decoded = 0;
     bool rv = (value != NULL);
     if( rv ) { rv = tsch_iter_read_uint( iter, (uint8_t *)&decoded, sizeof(decoded) ); }
-    if( rv ) { rv = (decoded <= 1); }
     if( rv ) { *value = (decoded != 0); }
     return rv;
 }
@@ -672,22 +678,42 @@ bool tsch_iter_write_uint( tsch_iter_t *iter, tsch_size_t tag, uint64_t value )
 
 bool tsch_iter_read_uint( tsch_iter_t *iter, uint8_t *value, tsch_size_t size )
 {
-    bool ok = tsch_iter_is_ok( iter ) && (iter->lc == 1) && (value != NULL) && (size > 0) && (size <= 8);
+    bool ok = (iter != NULL) && tsch_iter_is_ok( iter ) && (value != NULL) && (size > 0) && (size <= 8);
+    bool clamped = false;
     uint64_t decoded = 0;
     uint8_t shift = 0;
+    if( ok && tsch_iter_is_end( iter ) )
+    {
+        iter->status |= TSCH_ITER_MISSING;
+        ok = false;
+    }
+    if( ok && (iter->lc != 1) )
+    {
+        iter->status |= TSCH_ITER_MALFORMED;
+        ok = false;
+    }
     for( tsch_size_t i = 0; (ok) && (i < iter->vlen); i++ )
     {
         uint8_t byte = iter->blob.buf[iter->val + i];
-        if( (shift >= 64) || ((shift == 63) && ((byte & 0x7e) != 0)) ) { ok = false; }
+        if( (shift >= 64) || ((shift == 63) && ((byte & 0x7e) != 0)) )
+        {
+            iter->status |= TSCH_ITER_MALFORMED;
+            ok = false;
+        }
         if( ok )
         {
             decoded |= (uint64_t)(byte & 0x7f) << shift;
             shift += 7;
         }
     }
-    if( ok && (size < 8) ) { ok = (decoded < ((uint64_t)1 << (size * 8))); }
+    if( ok && (size < 8) && (decoded >= ((uint64_t)1 << (size * 8))) )
+    {
+        decoded = ((uint64_t)1 << (size * 8)) - 1;
+        iter->status |= TSCH_ITER_CLAMP_MAX;
+        clamped = true;
+    }
     if( ok ) { memcpy( value, &decoded, size ); }
-    return ok;
+    return ok && !clamped;
 }
 
 bool tsch_iter_write_sint( tsch_iter_t *iter, tsch_size_t tag, int64_t value )
@@ -709,18 +735,33 @@ bool tsch_iter_write_sint( tsch_iter_t *iter, tsch_size_t tag, int64_t value )
 
 bool tsch_iter_read_sint( tsch_iter_t *iter, uint8_t *value, tsch_size_t size )
 {
-    bool ok = tsch_iter_is_ok( iter ) && (iter->lc == 1) && (value != NULL) && (size > 0) && (size <= 8);
+    bool ok = (iter != NULL) && tsch_iter_is_ok( iter ) && (value != NULL) && (size > 0) && (size <= 8);
     uint64_t encoded = 0;
     uint8_t shift = 0;
     uint8_t byte = 0;
+    if( ok && tsch_iter_is_end( iter ) )
+    {
+        iter->status |= TSCH_ITER_MISSING;
+        ok = false;
+    }
+    if( ok && (iter->lc != 1) )
+    {
+        iter->status |= TSCH_ITER_MALFORMED;
+        ok = false;
+    }
     for( tsch_size_t i = 0; (ok) && (i < iter->vlen); i++ )
     {
         byte = iter->blob.buf[iter->val + i];
         uint8_t payload = byte & 0x7f;
-        if( shift > 63 ) { ok = false; }
+        if( shift > 63 )
+        {
+            iter->status |= TSCH_ITER_MALFORMED;
+            ok = false;
+        }
         if( ok && (shift == 63) )
         {
             ok = (payload == 0) || (payload == 0x7f);
+            if( !ok ) { iter->status |= TSCH_ITER_MALFORMED; }
             if( ok ) { encoded |= (uint64_t)(payload & 1) << 63; }
         }
         else if( ok )
@@ -732,14 +773,27 @@ bool tsch_iter_read_sint( tsch_iter_t *iter, uint8_t *value, tsch_size_t size )
     if( ok && (shift < 64) && ((byte & 0x40) != 0) ) { encoded |= UINT64_MAX << shift; }
     int64_t decoded;
     memcpy( &decoded, &encoded, sizeof(decoded) );
+    bool clamped = false;
     if( ok && (size < 8) )
     {
         int64_t min = -((int64_t)1 << (size * 8 - 1));
         int64_t max = ((int64_t)1 << (size * 8 - 1)) - 1;
-        ok = (decoded >= min) && (decoded <= max);
+        if( decoded < min )
+        {
+            decoded = min;
+            iter->status |= TSCH_ITER_CLAMP_MIN;
+            clamped = true;
+        }
+        else if( decoded > max )
+        {
+            decoded = max;
+            iter->status |= TSCH_ITER_CLAMP_MAX;
+            clamped = true;
+        }
+        else { }
     }
     if( ok ) { memcpy( value, &decoded, size ); }
-    return ok;
+    return ok && !clamped;
 }
 
 /**
@@ -754,8 +808,17 @@ bool tsch_iter_read_sint( tsch_iter_t *iter, uint8_t *value, tsch_size_t size )
  */
 bool tsch_iter_read_typX( tsch_iter_t *iter, uint8_t *value, tsch_size_t len )
 {
-    bool ok = tsch_iter_is_ok( iter );
-    if( ok ) { ok = (iter->lc == 2) && (value != NULL) && (iter->vlen == len); }
+    bool ok = (iter != NULL) && tsch_iter_is_ok( iter );
+    if( ok && tsch_iter_is_end( iter ) )
+    {
+        iter->status |= TSCH_ITER_MISSING;
+        ok = false;
+    }
+    if( ok && ((iter->lc != 2) || (value == NULL) || (iter->vlen != len)) )
+    {
+        iter->status |= TSCH_ITER_MALFORMED;
+        ok = false;
+    }
     if( ok ) { memcpy( (void*)value, (void*)&iter->blob.buf[iter->val], len ); }
     return ok;
 }
@@ -777,13 +840,23 @@ bool tsch_iter_read_typX( tsch_iter_t *iter, uint8_t *value, tsch_size_t len )
  */
 bool tsch_iter_read_blob( tsch_iter_t *iter, tsch_blob_t *value )
 {
-    bool ok = tsch_iter_is_ok( iter );
+    bool ok = (iter != NULL) && tsch_iter_is_ok( iter );
     tsch_size_t capacity = 0;
-    if( ok ) { ok = (iter->lc == 2) && (value != NULL); }
+    if( ok && tsch_iter_is_end( iter ) )
+    {
+        iter->status |= TSCH_ITER_MISSING;
+        ok = false;
+    }
+    if( ok && ((iter->lc != 2) || (value == NULL)) )
+    {
+        iter->status |= TSCH_ITER_MALFORMED;
+        ok = false;
+    }
     if( ok )
     {
         capacity = value->len;
         ok = (iter->vlen <= capacity) && ((capacity == 0) || (value->buf != NULL));
+        if( !ok ) { iter->status |= TSCH_ITER_MALFORMED; }
     }
     if( ok )
     {

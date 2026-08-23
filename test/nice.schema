@@ -13,7 +13,7 @@ nspace : END
 
 asjandus : nspace.subcoll = 11
 
-commentbase : UINT = 9
+commentbase : UINT32 = 9
 	#withcomment
 	
 derivecomment : COLLECTION = 10
@@ -53,11 +53,11 @@ bits : VARIADIC = 2
 :END
 
 sints : COLLECTION = 3
-	sint : SINT = 1
+	sint : SINT32 = 1
 :END
 
 uints : COLLECTION = 4
-	uint : UINT = 1
+	uint : UINT32 = 1
 :END
 
 floats : COLLECTION = 5
@@ -75,14 +75,13 @@ blob : COLLECTION = 7
 
 
 circular : COLLECTION = 8
-	before: SINT = 1
+	before: SINT32 = 1
 	#.circular = 2
-	after: SINT = 3
+	after: SINT32 = 3
 	#cir : .circular =5
 	varcirc : VARIADIC = 4
 		#.circular = 1
 	:END
 :END
-
 
 

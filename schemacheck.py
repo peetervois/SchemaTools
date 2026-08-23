@@ -46,7 +46,7 @@ class SchemaItem:
     
     [<scope>.[<scope>.[...]]]<name> [: [<scope>.[<scope>.[...]]]<type>] [= <instance>]
     
-    special primitive types: FLAG, BOOL, INT[-<bits>], UINT[-<bits>], FLOAT32, FLOAT64, UTF8
+    special primitive types: FLAG, BOOL, UINT8..UINT64, SINT8..SINT64, FLOAT32, FLOAT64, UTF8
     special complex types: COLLECTION, VARIADIC 
     """
     
@@ -115,9 +115,11 @@ class SchemaFactory:
     
     type_enum = {
         ''          : 0,    'FLAG'      : 1,    'BOOL'      : 2,
-        'UINT'      : 3,    'SINT'      : 4,    'FLOAT32'   : 5,
-        'FLOAT64'   : 6,    'UTF8'      : 7,    'BLOB'      : 8,
-        'COLLECTION': 9,   'VARIADIC'   : 10
+        'UINT8'     : 3,    'UINT16'    : 4,    'UINT32'    : 5,
+        'UINT64'    : 6,    'SINT8'     : 7,    'SINT16'    : 8,
+        'SINT32'    : 9,    'SINT64'    : 10,   'FLOAT32'   : 11,
+        'FLOAT64'   : 12,   'UTF8'      : 13,   'BLOB'      : 14,
+        'COLLECTION': 15,   'VARIADIC'  : 16
     }
     """
     The enumerator of different primitive types
@@ -285,7 +287,7 @@ class SchemaFactory:
             self._cur_item.type = self._cur_item.derived.type
             self._cur_item.type_scope = self._cur_item.derived.type_scope
             return
-        primitives = ["FLAG", "BOOL", "SINT", "UINT", "UTF8", "BLOB", "FLOAT32", "FLOAT64"]
+        primitives = ["FLAG", "BOOL", "UINT8", "UINT16", "UINT32", "UINT64", "SINT8", "SINT16", "SINT32", "SINT64", "FLOAT32", "FLOAT64", "UTF8", "BLOB"]
         primitive = None
         for i in primitives :
             for j in typ :
@@ -480,14 +482,22 @@ class SchemaFactory:
                     ex( "error: key '{}' must be '{}' in scope '{}'".format(key,inst.type,schscope.name))
                     return False
                 return True
-            if inst.type in ['SINT'] :
+            if inst.type in ['SINT8', 'SINT16', 'SINT32', 'SINT64'] :
                 if (not isinstance( val, int ) and not isinstance(val,float)) or val != int( val ):
                     ex( "error: key '{}' must be '{}' in scope '{}'".format(key,inst.type,schscope.name))
                     return False
+                bits = int(inst.type[4:])
+                if val < -(1 << (bits - 1)) or val > (1 << (bits - 1)) - 1:
+                    ex( "error: key '{}' exceeds '{}' range in scope '{}'".format(key,inst.type,schscope.name))
+                    return False
                 return True
-            if inst.type in ['UINT'] :
+            if inst.type in ['UINT8', 'UINT16', 'UINT32', 'UINT64'] :
                 if (not isinstance( val, int ) and not isinstance( val, float )) or val < 0 or  val != int( val ):
                     ex( "error: key '{}' must be '{}' in scope '{}'".format(key,inst.type,schscope.name))
+                    return False
+                bits = int(inst.type[4:])
+                if val > (1 << bits) - 1:
+                    ex( "error: key '{}' exceeds '{}' range in scope '{}'".format(key,inst.type,schscope.name))
                     return False
                 return True
             if inst.type in ['FLOAT32', 'FLOAT64'] :
@@ -991,7 +1001,7 @@ class SchemaFactory:
                 id += 3
             if k['type'] in ["UTF8","BLOB","FLOAT32","FLOAT64"]:
                 id += 2
-            if k['type'] in ["UINT","SINT","BOOL"]:
+            if k['type'] in ["UINT8","UINT16","UINT32","UINT64","SINT8","SINT16","SINT32","SINT64","BOOL"]:
                 id += 1
             else: #FLAG
                 id += 0

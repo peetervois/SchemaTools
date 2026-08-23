@@ -4,14 +4,14 @@ require_once __DIR__ . '/Iterator.php';
 require_once __DIR__ . '/Flaterator.php';
 
 /** Encode a PHP message structure using a generated flat schema. */
-function encode_message(array &$schema, array $data, int $capacity = 4096): string
+function encode_message(array &$schema, array $data, int $capacity = 4096, bool $strict = false, ?callable $error_cb = null): string
 {
     if ($capacity <= 0) {
         throw new InvalidArgumentException('Output capacity must be positive');
     }
-    $iter = new \Tauria\Schematools\Iterator($capacity);
+    $iter = new \Tauria\Schematools\Iterator($capacity, $error_cb, $strict);
     $iter->next();
-    $schemaFlat = encoder_schema_flaterator($schema);
+    $schemaFlat = encoder_schema_flaterator($schema, $error_cb, $strict);
     encode_message_scope($iter, $schemaFlat, $data, true);
     $message = $iter->message();
     $scan = new \Tauria\Schematools\Iterator($message);
@@ -24,9 +24,10 @@ function encode_message(array &$schema, array $data, int $capacity = 4096): stri
 }
 
 /** Create the schema-only flaterator used to resolve names without a message. */
-function encoder_schema_flaterator(array &$schema): \Tauria\Schematools\Flaterator
+function encoder_schema_flaterator(array &$schema, ?callable $error_cb = null, bool $strict = false): \Tauria\Schematools\Flaterator
 {
-    $flat = new \Tauria\Schematools\Flaterator($schema);
+    $message = null;
+    $flat = new \Tauria\Schematools\Flaterator($schema, $message, $error_cb, $strict);
     $property = new \ReflectionProperty(\Tauria\Schematools\Flaterator::class, 'p_iter');
     $property->setAccessible(true);
     $property->setValue($flat, null);
@@ -85,7 +86,8 @@ function encode_message_named(\Tauria\Schematools\Iterator $iter, \Tauria\Schema
     }
     if ($row['type'] === 'FLAG') {
         if ($value !== true && $value !== 1) {
-            throw new InvalidArgumentException("Flag {$name} must be true");
+            if ($iter->diagnose('FLAG_FALSE_OMITTED', ['row' => $row, 'original_value' => $value])) { throw new RuntimeException("Flag {$name} omission was vetoed"); }
+            return;
         }
         if (! $iter->write_bool($row['item'], null)) {
             throw new RuntimeException("Unable to write flag {$name}");

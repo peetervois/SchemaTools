@@ -5,11 +5,10 @@
 
 subcoll : COLLECTION = 1
     # this collection is from \ "subschem"
-	asi : UINT = 1
+	asi : UINT32 = 1
 : END
 
 koll : subcoll = 2
 
 #  $include nice.schema 
   
- 

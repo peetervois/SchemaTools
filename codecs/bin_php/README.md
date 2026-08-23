@@ -33,9 +33,9 @@ The namespace is `Tauria\Schematools`; there is no standalone `tschema_codec.php
 
 ## Lean message processing
 
-Iterate over the input and decode each value using its schema type. Use `UINT` and `SINT`
-for the variable-length integer forms; fixed-width names such as `UINT-32` and `SINT-32`
-are not part of the lean wire format.
+Iterate over the input and decode each value using its schema type. Schemas use
+`UINT8`–`UINT64` and `SINT8`–`SINT64`; the width constrains the value while the lean TV
+wire representation remains variable-length.
 
 Build the response in different storage and append only the fields that should be
 returned. Collections must be opened with TC and closed with TE. A response must never
@@ -67,6 +67,11 @@ function handle(string $request): string
 
 `Iterator` is the raw TLV interface. `Flaterator` combines an iterator with a generated
 flat-tree schema and should be preferred when untrusted messages need schema validation.
+Both accept an optional error callback and strict-policy selection. The permissive and
+strict defaults are `Iterator::permissive_error_callback` and
+`Iterator::strict_error_callback`; callbacks receive a reason string and details array.
+Clamped reads publish the clamp even when strict policy makes the operation fail, and
+callback exceptions propagate normally.
 
 ## Iterator API
 
@@ -87,7 +92,9 @@ while ($iter->next()) {
 }
 ```
 
-The supported value formats are `UINT`, `SINT`, `FLOAT32`, `FLOAT64`, `BOOL`, `UTF8`, and `BLOB`.
+The schema-aware formats are `UINT8`–`UINT64`, `SINT8`–`SINT64`, `FLOAT32`, `FLOAT64`,
+`BOOL`, `UTF8`, and `BLOB`. Raw `UINT` and `SINT` remain iterator wire-format names,
+not schema primitives.
 `write_bool($tag, NULL)` writes a tag-only TF flag; a PHP boolean writes a generic
 integer value. A collection is opened and closed explicitly:
 
@@ -154,7 +161,7 @@ The intended mapping is:
 | nested collection/variadic | recursively nested associative or indexed array |
 | `FLAG` / TF | boolean `true` when the tag is present |
 | `BOOL` | PHP boolean |
-| `UINT`, `SINT` | PHP integer when the value fits the platform integer type |
+| `UINT8`–`UINT64`, `SINT8`–`SINT64` | PHP integer, clamped to the schema width and platform range |
 | `FLOAT32`, `FLOAT64` | PHP floating-point value |
 | `UTF8` | PHP string decoded from the TLV bytes |
 | `BLOB` | PHP binary string |

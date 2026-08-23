@@ -4,9 +4,9 @@ require_once __DIR__ . '/Iterator.php';
 require_once __DIR__ . '/Flaterator.php';
 
 /** Decode a complete simple-TLV message into PHP values described by a flat schema. */
-function decode_message(array &$schema, string &$message): array
+function decode_message(array &$schema, string &$message, bool $strict = false, ?callable $error_cb = null): array
 {
-    $flat = new \Tauria\Schematools\Flaterator($schema, $message);
+    $flat = new \Tauria\Schematools\Flaterator($schema, $message, $error_cb, $strict);
     $result = array();
     $flat->reset();
     while ($flat->next()->tag_s() !== '') {

@@ -298,5 +298,26 @@ bool test_buf( void )
     test( !tsch_iter_is_ok( &detached ) && detached_storage[1] == 0,
         LINE("standalone scope close must invalidate child and supply parent TE") );
 
+    uint8_t status_storage[32] = { 0 };
+    tsch_blob_t status_blob = { .buf = status_storage, .len = sizeof(status_storage) };
+    tsch_iter_t status_iter;
+    test( tsch_iter_init_output( &status_iter, status_blob ) == &status_iter && !tsch_iter_next( &status_iter ), LINE("status output initialization failed") );
+    test( tsch_iter_write_uint( &status_iter, 1, 300 ) && tsch_iter_write_sint( &status_iter, 2, -129 ), LINE("status input creation failed") );
+    tsch_iter_reset( &status_iter );
+    uint8_t clamped_uint = 0;
+    test( tsch_iter_next( &status_iter ) && !tsch_iter_read( &status_iter, &clamped_uint ) && (clamped_uint == UINT8_MAX) && (status_iter.status == TSCH_ITER_CLAMP_MAX), LINE("raw UINT clamp status failed") );
+    int8_t clamped_sint = 0;
+    test( tsch_iter_next( &status_iter ) && !tsch_iter_read( &status_iter, &clamped_sint ) && (clamped_sint == INT8_MIN) && ((status_iter.status & (TSCH_ITER_CLAMP_MIN | TSCH_ITER_CLAMP_MAX)) == (TSCH_ITER_CLAMP_MIN | TSCH_ITER_CLAMP_MAX)), LINE("raw SINT clamp status must accumulate") );
+    test( tsch_iter_reset_status( &status_iter ) == &status_iter && (status_iter.status == TSCH_ITER_OK), LINE("status reset must preserve position and clear diagnostics") );
+    test( !tsch_iter_next( &status_iter ) && tsch_iter_is_end( &status_iter ), LINE("status iterator TE missing") );
+    clamped_uint = 42;
+    test( !tsch_iter_read( &status_iter, &clamped_uint ) && (clamped_uint == 42) && (status_iter.status == TSCH_ITER_MISSING), LINE("missing raw value must preserve destination") );
+
+    uint8_t malformed_read_storage[] = { 0x04, 0x00 };
+    tsch_blob_t malformed_read_blob = { .buf = malformed_read_storage, .len = sizeof(malformed_read_storage) };
+    status_iter = (tsch_iter_t)TSCH_ITER_INIT( malformed_read_blob );
+    clamped_uint = 42;
+    test( tsch_iter_next( &status_iter ) && !tsch_iter_read( &status_iter, &clamped_uint ) && (clamped_uint == 42) && (status_iter.status == TSCH_ITER_MALFORMED), LINE("malformed raw value must preserve destination") );
+
     return true;
 }

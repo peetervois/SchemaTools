@@ -44,8 +44,9 @@ class Iterator
      * @param
      *            string | int $message - reference to buffer or integer
      */
-    function __construct(&$message)
+    function __construct(&$message, ?callable $error_cb = null, bool $strict = false)
     {
+        $this->p_error_cb = $error_cb ?? ($strict ? [self::class, 'strict_error_callback'] : [self::class, 'permissive_error_callback']);
         if (is_int($message) && ($message > 0)) {
             // start of empty buffer with length
             $msg = str_repeat(chr(0), $message);
@@ -60,6 +61,50 @@ class Iterator
             $this->p_msg = &$msg;
         }
         $this->p_ebuf = strlen($this->p_msg);
+    }
+
+    static function permissive_error_callback(string $reason, array $details = []): bool
+    {
+        error_log('TschCodec: ' . $reason . (isset($details['message']) ? ': ' . $details['message'] : ''));
+        return false;
+    }
+
+    static function strict_error_callback(string $reason, array $details = []): bool
+    {
+        self::permissive_error_callback($reason, $details);
+        return in_array($reason, ['SCHEMA_CLAMP_MIN', 'SCHEMA_CLAMP_MAX', 'DESTINATION_CLAMP_MIN', 'DESTINATION_CLAMP_MAX', 'SOURCE_TYPE_WIDER', 'FLAG_FALSE_OMITTED', 'UNSAFE_WIRE_STRUCTURE', 'COLLECTION_TAG_CHECK'], true);
+    }
+
+    private function report(string $reason, array $details = []): bool
+    {
+        $callback = $this->p_error_cb;
+        return (bool)$callback($reason, $details);
+    }
+
+    function diagnose(string $reason, array $details = []): bool { return $this->report($reason, $details); }
+
+    private static function integer_bounds(string $format): ?array
+    {
+        if (!preg_match('/^(U|S)INT(8|16|32|64)$/', strtoupper($format), $match)) { return null; }
+        $bits = (int)$match[2];
+        if ($match[1] === 'U') {
+            $max = $bits === 64 ? PHP_INT_MAX : (2 ** $bits) - 1;
+            return [0, $max, false];
+        }
+        if ($bits === 64) { return [PHP_INT_MIN, PHP_INT_MAX, true]; }
+        return [-(2 ** ($bits - 1)), (2 ** ($bits - 1)) - 1, true];
+    }
+
+    private function clamp_integer($value, string $format, bool &$veto)
+    {
+        $bounds = self::integer_bounds($format);
+        if (is_null($bounds) || (!is_int($value) && !is_float($value)) || !is_finite((float)$value)) { return null; }
+        $original = $value;
+        $value = (int)$value;
+        if ($value < $bounds[0]) { $value = $bounds[0]; $veto = $this->report('SCHEMA_CLAMP_MIN', ['type' => $format, 'original_value' => $original]); }
+        else if ($value > $bounds[1]) { $value = $bounds[1]; $veto = $this->report('SCHEMA_CLAMP_MAX', ['type' => $format, 'original_value' => $original]); }
+        else { }
+        return $value;
     }
 
     /**
@@ -600,7 +645,9 @@ class Iterator
     {
         if (! $this->is_ok())
             throw new \Exception("The iterator is not ok");
-        switch ($format) {
+        $bounds = self::integer_bounds($format);
+        $base_format = is_null($bounds) ? $format : ($bounds[2] ? 'SINT' : 'UINT');
+        switch ($base_format) {
             // PHP's pack/unpack formats are selected explicitly below.
             case "BOOL":
                 {
@@ -610,11 +657,13 @@ class Iterator
             case "UINT":
                 $decoded = $this->decoded_uint();
                 if (is_null($decoded)) { return 0; }
+                if (!is_null($bounds)) { $veto = false; $decoded = $this->clamp_integer($decoded, $format, $veto); $value = $decoded; if ($veto) { return 0; } }
                 $value = $decoded;
                 return $this->p_vlen;
             case "SINT":
                 $decoded = $this->decoded_sint();
                 if (is_null($decoded)) { return 0; }
+                if (!is_null($bounds)) { $veto = false; $decoded = $this->clamp_integer($decoded, $format, $veto); $value = $decoded; if ($veto) { return 0; } }
                 $value = $decoded;
                 return $this->p_vlen;
             case "FLOAT32":
@@ -677,7 +726,14 @@ class Iterator
     {
         if (! $this->is_ok())
             throw new \Exception("The iterator is not ok");
-        if ($format == "BOOL") {
+        $bounds = self::integer_bounds($format);
+        $wire_format = is_null($bounds) ? $format : ($bounds[2] ? 'SINT' : 'UINT');
+        if (!is_null($bounds) && !is_null($value)) {
+            $veto = false;
+            $value = $this->clamp_integer($value, $format, $veto);
+            if (is_null($value) || $veto) { return 0; }
+        }
+        if ($wire_format == "BOOL") {
             return $this->write_bool($tag, $value);
         }
         if ($this->is_complete() && $this->p_writable) { $this->next(); }
@@ -749,10 +805,10 @@ class Iterator
             $tag <<= 2;
             $str = '';
             if (! is_null($value))
-                $str = $write_val($value, $format);
+            $str = $write_val($value, $wire_format);
             $len = strlen($str);
             if ($len > 0) {
-                $tag += (($format == "UINT") || ($format == "SINT")) ? 1 : 2;
+                $tag += (($wire_format == "UINT") || ($wire_format == "SINT")) ? 1 : 2;
             }
             $this->p_lc = $tag & 3;
             $headerLength = $this->vluint_len($tag);
@@ -877,6 +933,8 @@ class Iterator
 
     private bool $p_writable = true;
 
+    private $p_error_cb;
+
     /**
      * Return current message decoded as HEX strings 
      *
@@ -976,6 +1034,7 @@ class Iterator
         $this->p_scope = $iter->p_scope;
         $this->p_lc = $iter->p_lc;
         $this->p_writable = $iter->p_writable;
+        $this->p_error_cb = $iter->p_error_cb;
     }
 
     /**

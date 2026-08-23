@@ -5,12 +5,18 @@
 
 test_flag : FLAG = 1000
 test_bool : BOOL = 1001
-test_uint : UINT = 1002
-test_sint : SINT = 1003
+test_uint : UINT64 = 1002
+test_sint : SINT64 = 1003
 test_float32 : FLOAT32 = 1004
 test_utf8 : UTF8 = 1005
 test_blob : BLOB = 1006
 test_float64 : FLOAT64 = 1007
+test_uint16 : UINT16 = 1008
+test_uint32 : UINT32 = 1009
+test_uint8 : UINT8 = 1010
+test_sint16 : SINT16 = 1011
+test_sint32 : SINT32 = 1012
+test_sint8 : SINT8 = 1013
 
 test_collection : COLLECTION = 10
   a_flag : test_flag
@@ -21,6 +27,12 @@ test_collection : COLLECTION = 10
   a_float64 : test_float64
   a_utf8 : test_utf8
   a_blob : test_blob
+  a_uint16 : test_uint16
+  a_uint32 : test_uint32
+  a_uint8 : test_uint8
+  a_sint16 : test_sint16
+  a_sint32 : test_sint32
+  a_sint8 : test_sint8
 test_collection : END
 
 test_variadic : VARIADIC = 80
@@ -32,4 +44,10 @@ test_variadic : VARIADIC = 80
   a_float64 : test_float64
   a_utf8 : test_utf8
   a_blob : test_blob
+  a_uint16 : test_uint16
+  a_uint32 : test_uint32
+  a_uint8 : test_uint8
+  a_sint16 : test_sint16
+  a_sint32 : test_sint32
+  a_sint8 : test_sint8
 test_variadic : END

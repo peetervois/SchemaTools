@@ -15,8 +15,8 @@ The codec has two layers:
 - `src/tschema_check.h` combines the TLV iterator with a generated flat-tree schema. Use
   it when incoming tags and types must be checked against a schema.
 
-Neither layer changes the wire-format rules. `FLAG` uses TF; `BOOL`, `UINT` and `SINT`
-use TV; byte strings use TLV; and collections use TC followed by TE.
+Neither layer changes the wire-format rules. `FLAG` uses TF; `BOOL`, `UINT8`–`UINT64`
+and `SINT8`–`SINT64` use TV; byte strings use TLV; and collections use TC followed by TE.
 
 ## Generate and load a schema
 
@@ -146,7 +146,7 @@ bool read_device_info(
     tsch_flater_t info;
     bool rv = true;
 
-    if (rv) { rv = tsch_flater_init_input(&root, schema, message); }
+    if (rv) { rv = tsch_flater_init_input(&root, schema, message, NULL); }
     if (rv) {
         rv = tsch_flater_go_to(
                  &info_item,
@@ -183,7 +183,7 @@ bool write_device_info(tsch_schema_t *schema, tsch_blob_t response)
 {
     tsch_flater_t root;
     bool rv = true;
-    if (rv) { rv = tsch_flater_init_output(&root, schema, response); }
+    if (rv) { rv = tsch_flater_init_output(&root, schema, response, NULL); }
 
     if (rv) { rv = TSCH_FLATER_WRITE_SCOPE(
         &root,
@@ -224,7 +224,7 @@ bool write_device_info(tsch_schema_t *schema, tsch_blob_t response)
 
 The canonical device-information schema is
 [`test/device_info.schema`](test/device_info.schema). Its UTF8 fields are direct TLV
-values, `serial` is a TV `UINT`, slices are requested through `info.slice`, and binary
+values, `serial` is a TV `UINT64`, slices are requested through `info.slice`, and binary
 schema rows are carried by the `info.schbin` variadic.
 
 Both `tsch_iter_read()` and `tsch_flater_read()` return `bool`. For a `tsch_blob_t`,
@@ -240,23 +240,23 @@ pointer type selected by `_Generic`. Schemas use explicit `FLOAT32` and `FLOAT64
 writing always emits the declared four- or eight-byte width. Reading uses the wire width
 and converts it to the caller's `float` or `double`, which supports schema evolution.
 
-| Conversion | Exactness rule |
+| Conversion | Rule |
 | ---------- | -------------- |
-| `UINT` to a narrower `UINT` | The value must fit all destination bits. |
-| `SINT` to a narrower `SINT` | The value must be within the destination's signed range. |
-| `UINT` to `SINT` | The value must be no greater than the destination's signed maximum. |
-| `SINT` to `UINT` | The value must be non-negative and fit the destination. |
+| Unsigned integer narrowing | Clamp to the most restrictive schema/destination maximum. |
+| Signed integer narrowing | Clamp to the most restrictive signed range. |
+| Unsigned to signed | Clamp values above the signed maximum. |
+| Signed to unsigned | Clamp negative values to zero and high values to the unsigned maximum. |
 | Integer to `FLOAT32`/`FLOAT64` | Normal IEEE rounding is accepted; finite overflow clamps to the type's limit. |
 | `FLOAT32`/`FLOAT64` to integer | The value must be finite and within the destination range; its fractional part is discarded toward zero. |
 | float32 to float64 | Every finite float32 value is represented exactly. |
 | float64 to float32 | Fractional rounding is accepted when truncation toward zero keeps the same integral value; overflow clamps. |
 | `BOOL` to numeric | False becomes zero and true becomes one. |
-| Numeric to `BOOL` | Only the exact values zero and one are accepted. |
+| Numeric to `BOOL` | Zero is false and every nonzero value is true. |
 
-The integer wire representation has no fixed width. Reading a schema `UINT` or `SINT`
-into an 8-, 16-, 32- or 64-bit C integer therefore performs a range check, not a wire-size
-check. For example, a schema `UINT` containing 255 can be read into `uint8_t`, while 256
-cannot. A failed read returns zero and leaves the destination object unchanged.
+The integer wire representation has no fixed width. `UINT8`–`UINT64` and
+`SINT8`–`SINT64` are schema constraints. A permissive clamped read writes the clamp and
+returns true; a strict-policy clamped read writes the same clamp and returns false.
+Missing and malformed reads leave the destination unchanged.
 
 `FLOAT32` always writes an IEEE float32 and `FLOAT64` always writes an IEEE float64.
 NaN is not written; the failed write leaves the automatic TE and existing bytes intact.
@@ -264,9 +264,19 @@ Positive/negative infinity and finite values outside the target float range clam
 largest/smallest finite value. A wire NaN produces no C value, while wire infinity is
 clamped before conversion.
 
-A schema `FLAG` is handled as the exact boolean value true when read. Writing a `FLAG`
-succeeds only when the supplied value converts exactly to true; false, zero and other
-numeric values do not append a flag.
+A present schema `FLAG` reads as true; an explicitly requested absent `FLAG` reads
+successfully as false. Writing false omits the item and reports
+`TSCH_FLATER_FLAG_FALSE_OMITTED`; policy decides whether omission returns success.
+
+## Validation policy and diagnostics
+
+Both flaterator initializers accept an `error_cb`. `NULL` selects
+`tsch_flater_permissive_error_cb`; pass `tsch_flater_strict_error_cb` for the built-in
+strict policy. Every confirmed diagnostic sets the sticky root `has_errors` flag.
+`tsch_flater_reset()` preserves it and `tsch_flater_reset_errors()` clears it explicitly.
+Custom variadic callbacks can delegate through the public `*_error_vcb()` helpers; use
+`va_copy` if the application also inspects the arguments. Scoped flaterators retain a
+pointer to the initialized root, which must therefore remain at a stable address.
 
 ## License
 

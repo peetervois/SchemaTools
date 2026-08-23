@@ -32,24 +32,8 @@
 #ifndef SRC_TAUSCHEMA_CHECK_H_
 #define SRC_TAUSCHEMA_CHECK_H_
 
+#include <stdarg.h>
 #include "tschema_codec.h"
-
-/**
- * Schema matching mode for the flaterator.
- *
- * The deployed default skips well-formed message items that are not present in
- * the schema and does not check COLLECTION tags for duplicates. Define this as
- * 0 at compile time to reject unknown items and duplicate COLLECTION tags in
- * application and protocol validation builds. VARIADIC tags may repeat in both
- * modes.
- */
-#ifndef TSCH_FLATER_PERMISSIVE
-#define TSCH_FLATER_PERMISSIVE 1
-#endif
-
-#if TSCH_FLATER_PERMISSIVE != 0 && TSCH_FLATER_PERMISSIVE != 1
-#error "TSCH_FLATER_PERMISSIVE must be 0 or 1"
-#endif
 
 /**
  * Enumeration of the TLV primitives
@@ -57,21 +41,65 @@
 typedef enum
 {
     TSCH_NONE = 0,
-    TSCH_BOOL = 1,
-    TSCH_UINT,
-    TSCH_SINT,
+    TSCH_FLAG,
+    TSCH_BOOL,
+    TSCH_UINT8,
+    TSCH_UINT16,
+    TSCH_UINT32,
+    TSCH_UINT64,
+    TSCH_SINT8,
+    TSCH_SINT16,
+    TSCH_SINT32,
+    TSCH_SINT64,
     TSCH_FLOAT32,
     TSCH_FLOAT64,
     TSCH_UTF8,
     TSCH_BLOB,
     TSCH_COLLECTION,
-    TSCH_VARIADIC,
-    TSCH_FLAG
+    TSCH_VARIADIC
 } tsch_ntype_t;
 
 typedef struct tsch_schema_s tsch_schema_t;
 typedef struct tsch_flatrow_s tsch_flatrow_t;
 typedef struct tsch_flaterator_s tsch_flater_t;
+
+typedef enum
+{
+    TSCH_FLATER_SCHEMA_CLAMP_MIN,
+    TSCH_FLATER_SCHEMA_CLAMP_MAX,
+    TSCH_FLATER_DESTINATION_CLAMP_MIN,
+    TSCH_FLATER_DESTINATION_CLAMP_MAX,
+    TSCH_FLATER_SOURCE_TYPE_WIDER,
+    TSCH_FLATER_FLAG_FALSE_OMITTED,
+    TSCH_FLATER_MALFORMED_ITEM,
+    TSCH_FLATER_SCHEMA_UNKNOWN_ITEM,
+    TSCH_FLATER_UNSAFE_WIRE_STRUCTURE,
+    TSCH_FLATER_COLLECTION_TAG_CHECK
+} tsch_flater_error_reason_t;
+
+/**
+ * Report a schema-aware codec condition. Return false to report without veto
+ * and true to veto the affected item. The callback receives the scoped working
+ * flaterator, so its current row, tag, name, schema type, iterator state, and
+ * root diagnostic state are available for inspection.
+ *
+ * Clamp reasons and TSCH_FLATER_SOURCE_TYPE_WIDER append a tsch_ntype_t peer
+ * type followed by the original value. The peer is the destination type while
+ * reading and source type while writing. While reading, retrieve the original
+ * value according to the current schema row type; while writing, use the peer
+ * source type: uint64_t for unsigned, int64_t for signed, and double for
+ * floating values. Other reasons append no arguments.
+ *
+ * A custom callback should normally delegate to one of the public *_error_vcb
+ * policies before applying additional rules. Use va_copy when the callback
+ * needs to inspect arguments after delegation.
+ */
+typedef bool (*tsch_flater_error_cb_t)( tsch_flater_t *flat, tsch_flater_error_reason_t reason, ... );
+
+bool tsch_flater_permissive_error_vcb( tsch_flater_t *flat, tsch_flater_error_reason_t reason, va_list args );
+bool tsch_flater_strict_error_vcb( tsch_flater_t *flat, tsch_flater_error_reason_t reason, va_list args );
+bool tsch_flater_permissive_error_cb( tsch_flater_t *flat, tsch_flater_error_reason_t reason, ... );
+bool tsch_flater_strict_error_cb( tsch_flater_t *flat, tsch_flater_error_reason_t reason, ... );
 
 /**
  * Structure that describes how to read out the schema from the memory.
@@ -265,6 +293,18 @@ struct tsch_flaterator_s
 
     tsch_iter_t iter;
 
+    /// Callback-selected validation policy; never NULL after initialization.
+    tsch_flater_error_cb_t error_cb;
+
+    /// Stable root initialized to self; scoped and navigation copies retain it.
+    tsch_flater_t *root;
+
+    /// Sticky root diagnostic state. Access child state through child.root.
+    bool has_errors;
+
+    /// Largest tag observed in the current COLLECTION scope.
+    tsch_size_t largest_tag;
+
 };
 
 /**
@@ -275,7 +315,7 @@ struct tsch_flaterator_s
  * @param msg : tsch_blob_t - message storage and length.
  * @return bool - true on success false on failure.
  */
-bool tsch_flater_init_input( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg );
+bool tsch_flater_init_input( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg, tsch_flater_error_cb_t error_cb );
 
 /**
  * Initialise a flaterator for a new empty message. The returned flaterator is
@@ -286,7 +326,7 @@ bool tsch_flater_init_input( tsch_flater_t *flat, tsch_schema_t *schema, tsch_bl
  * @param msg : tsch_blob_t - writable message storage and capacity.
  * @return bool - true on success false on failure.
  */
-bool tsch_flater_init_output( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg );
+bool tsch_flater_init_output( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg, tsch_flater_error_cb_t error_cb );
 
 /**
  * Reset the flaterator to the beginning of its current scope.
@@ -295,6 +335,9 @@ bool tsch_flater_init_output( tsch_flater_t *flat, tsch_schema_t *schema, tsch_b
  * @return tsch_flater_t* - pointer to the same object as the argument.
  */
 tsch_flater_t* tsch_flater_reset( tsch_flater_t *flat );
+
+/** Clear only the sticky root diagnostic flag. */
+tsch_flater_t* tsch_flater_reset_errors( tsch_flater_t *flat );
 
 /**
  * Initialise a separate flaterator for the contents of the COLLECTION or
@@ -339,12 +382,10 @@ bool tsch_flater_enter_scope( tsch_flater_t *scope, const tsch_flater_t *parent 
  * Advance the iterator to the next schema-described message element. It stays
  * in the same scope and jumps over subscopes.
  *
- * With TSCH_FLATER_PERMISSIVE set to 1, well-formed items absent from the
- * current schema scope are skipped and duplicate COLLECTION tags are accepted
- * with undefined lookup results. With it set to 0, iteration stops on the first
- * unknown item or duplicate COLLECTION tag with flat->idx set to 0 while the
- * low-level iterator remains positioned on that item. VARIADIC tags may repeat
- * in both modes.
+ * Schema-unknown items are reported through error_cb and skipped. COLLECTION
+ * duplicate policy is selected by error_cb; the permissive default accepts a
+ * duplicate and the strict default reports and skips it. VARIADIC tags may
+ * repeat under every policy.
  *
  * @param flat : tsch_flater_t* -the flaterator to advance.
  * @return bool - true when the flaterator advanced to a schema-described item;
@@ -392,10 +433,10 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  * It does know if BLOB or UTF-8 is read and will call relevant methods.
  * Passing a value pointer type not listed by tsch_flater_read_select produces
  * a compile-time error.
- * Numeric conversion succeeds only when the value is represented exactly by
- * the destination type. Overflow and fractional float-to-integer conversion are
- * rejected without modifying the output. FLOAT32/FLOAT64 conversions use the
- * schema width for writing and the wire width for reading.
+ * Integer values are clamped to the intersection of schema and destination
+ * ranges. The clamped destination is written even when policy veto makes the
+ * call return false. FLOAT32/FLOAT64 conversions use the schema width for
+ * writing and the wire width for reading.
  *
  * The terminating 0 will be attended by the macros to the flater_rd function call.
  *
@@ -432,14 +473,14 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  */
 #define tsch_flater_read_select( flat, value, ... ) _Generic((value),                                                     \
  bool*          : tsch_flater_read_any((flat), TSCH_BOOL,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- uint8_t*       : tsch_flater_read_any((flat), TSCH_UINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- uint16_t*      : tsch_flater_read_any((flat), TSCH_UINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- uint32_t*      : tsch_flater_read_any((flat), TSCH_UINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- uint64_t*      : tsch_flater_read_any((flat), TSCH_UINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- int8_t*        : tsch_flater_read_any((flat), TSCH_SINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- int16_t*       : tsch_flater_read_any((flat), TSCH_SINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- int32_t*       : tsch_flater_read_any((flat), TSCH_SINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
- int64_t*       : tsch_flater_read_any((flat), TSCH_SINT,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ uint8_t*       : tsch_flater_read_any((flat), TSCH_UINT8,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ uint16_t*      : tsch_flater_read_any((flat), TSCH_UINT16, (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ uint32_t*      : tsch_flater_read_any((flat), TSCH_UINT32, (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ uint64_t*      : tsch_flater_read_any((flat), TSCH_UINT64, (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ int8_t*        : tsch_flater_read_any((flat), TSCH_SINT8,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ int16_t*       : tsch_flater_read_any((flat), TSCH_SINT16, (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ int32_t*       : tsch_flater_read_any((flat), TSCH_SINT32, (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
+ int64_t*       : tsch_flater_read_any((flat), TSCH_SINT64, (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
  float*         : tsch_flater_read_any((flat), TSCH_FLOAT32, (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
  double*        : tsch_flater_read_any((flat), TSCH_FLOAT64, (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
  tsch_blob_t*   : tsch_flater_read_blob((flat), (tsch_blob_t*)(value), ##__VA_ARGS__,0),                    \
@@ -455,9 +496,9 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  * It does know if BLOB or UTF-8 is written and will call relevant methods.
  * Passing a value pointer type not listed by tsch_flater_write_select produces
  * a compile-time error.
- * Numeric conversion succeeds only when the value is represented exactly by
- * the schema type. FLOAT32 writes four bytes and FLOAT64 writes eight bytes;
- * normal numeric rounding and finite-range clamping are applied when needed.
+ * Numeric values are clamped to the schema range. Policy acceptance writes the
+ * clamped value; veto rolls the item back. FLOAT32 writes four bytes and
+ * FLOAT64 writes eight bytes.
  *
  * The name is resolved in the current schema scope. If the name is not found or the
  * flaterator is not at the current end, writing fails and the flaterator is unchanged.
@@ -465,26 +506,26 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  * @param flat : tsch_flater_t* - the flaterator to use basis for the writing.
  * @param name : size_t - index of tlv item's name field for location change before write.
  * @param value : mixed* - pointer to the variable memory.
- * @return size_t - number of data bytes copied, 0 on error.
+ * @return bool - true on success, false on failure.
  */
 #define tsch_flater_write( flat, name, value ) ({                                                               \
-  tsch_size_t tsch_flater_write_any( tsch_flater_t*, tsch_size_t, tsch_ntype_t, uint8_t*, tsch_size_t );    \
-  tsch_size_t tsch_flater_write_blob( tsch_flater_t*, tsch_size_t, tsch_blob_t* );                          \
-  tsch_size_t tsch_flater_write_str( tsch_flater_t*, tsch_size_t, char* );                                    \
-  tsch_size_t tsch_flater_write_donotuse( void )                                                            \
+  bool tsch_flater_write_any( tsch_flater_t*, tsch_size_t, tsch_ntype_t, uint8_t*, tsch_size_t );          \
+  bool tsch_flater_write_blob( tsch_flater_t*, tsch_size_t, tsch_blob_t* );                                \
+  bool tsch_flater_write_str( tsch_flater_t*, tsch_size_t, char* );                                       \
+  bool tsch_flater_write_donotuse( void )                                                                 \
       __attribute__((error("tsch_flater_write does not support this value type")));                        \
-  tsch_size_t rv = tsch_flater_write_select( (flat), (name), (value) ); rv; })
+  bool rv = tsch_flater_write_select( (flat), (name), (value) ); rv; })
 
 #define tsch_flater_write_select( flat, nam, value ) _Generic((value),                                         \
  bool*          : tsch_flater_write_any((flat), (nam), TSCH_BOOL,     (uint8_t*)(value), sizeof((value)[0]) ), \
- uint8_t*       : tsch_flater_write_any((flat), (nam), TSCH_UINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
- uint16_t*      : tsch_flater_write_any((flat), (nam), TSCH_UINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
- uint32_t*      : tsch_flater_write_any((flat), (nam), TSCH_UINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
- uint64_t*      : tsch_flater_write_any((flat), (nam), TSCH_UINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
- int8_t*        : tsch_flater_write_any((flat), (nam), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
- int16_t*       : tsch_flater_write_any((flat), (nam), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
- int32_t*       : tsch_flater_write_any((flat), (nam), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
- int64_t*       : tsch_flater_write_any((flat), (nam), TSCH_SINT,     (uint8_t*)(value), sizeof((value)[0]) ), \
+ uint8_t*       : tsch_flater_write_any((flat), (nam), TSCH_UINT8,    (uint8_t*)(value), sizeof((value)[0]) ), \
+ uint16_t*      : tsch_flater_write_any((flat), (nam), TSCH_UINT16,   (uint8_t*)(value), sizeof((value)[0]) ), \
+ uint32_t*      : tsch_flater_write_any((flat), (nam), TSCH_UINT32,   (uint8_t*)(value), sizeof((value)[0]) ), \
+ uint64_t*      : tsch_flater_write_any((flat), (nam), TSCH_UINT64,   (uint8_t*)(value), sizeof((value)[0]) ), \
+ int8_t*        : tsch_flater_write_any((flat), (nam), TSCH_SINT8,    (uint8_t*)(value), sizeof((value)[0]) ), \
+ int16_t*       : tsch_flater_write_any((flat), (nam), TSCH_SINT16,   (uint8_t*)(value), sizeof((value)[0]) ), \
+ int32_t*       : tsch_flater_write_any((flat), (nam), TSCH_SINT32,   (uint8_t*)(value), sizeof((value)[0]) ), \
+ int64_t*       : tsch_flater_write_any((flat), (nam), TSCH_SINT64,   (uint8_t*)(value), sizeof((value)[0]) ), \
  float*         : tsch_flater_write_any((flat), (nam), TSCH_FLOAT32,  (uint8_t*)(value), sizeof((value)[0]) ), \
  double*        : tsch_flater_write_any((flat), (nam), TSCH_FLOAT64,  (uint8_t*)(value), sizeof((value)[0]) ), \
  tsch_blob_t* : tsch_flater_write_blob((flat), (nam), (tsch_blob_t*)(value) ),  \

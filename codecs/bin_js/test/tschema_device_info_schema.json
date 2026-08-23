@@ -18,7 +18,7 @@
   {
     "item": 1,
     "name": "msglen",
-    "type": "UINT",
+    "type": "UINT32",
     "sub": 0,
     "next": 3,
     "desc": " maximal supported length of message.\n   use 0 if unlimited or streaming is supported.\n   server shall use the most restrictive value in\n   request or from its own capability."
@@ -42,7 +42,7 @@
   {
     "item": 4,
     "name": "serial",
-    "type": "UINT",
+    "type": "UINT64",
     "sub": 0,
     "next": 6,
     "desc": " Device serial code."
@@ -82,7 +82,7 @@
   {
     "item": 4,
     "name": "id",
-    "type": "UINT",
+    "type": "UINT16",
     "sub": 0,
     "next": 11,
     "desc": " {req} {exp} The item tag id from the collection"
@@ -90,7 +90,7 @@
   {
     "item": 2,
     "name": "orig",
-    "type": "UINT",
+    "type": "UINT32",
     "sub": 0,
     "next": 12,
     "desc": " The origin of the blob from the full data,\n   count as 0 if omitted."
@@ -98,7 +98,7 @@
   {
     "item": 3,
     "name": "size",
-    "type": "UINT",
+    "type": "UINT32",
     "sub": 0,
     "next": 13,
     "desc": " {req} {exp} Max number of bytes in requested\n   elements. On response it is returned as\n   total number of bytes in the field."
@@ -130,7 +130,7 @@
   {
     "item": 7,
     "name": "idx",
-    "type": "UINT",
+    "type": "UINT16",
     "sub": 0,
     "next": 17,
     "desc": " {req}{exp} Index of the row"
@@ -138,7 +138,7 @@
   {
     "item": 1,
     "name": "item",
-    "type": "UINT",
+    "type": "UINT16",
     "sub": 0,
     "next": 18,
     "desc": " {exp} Item number in the binary."
@@ -146,7 +146,7 @@
   {
     "item": 4,
     "name": "type",
-    "type": "UINT",
+    "type": "UINT8",
     "sub": 0,
     "next": 19,
     "desc": " {exp} Type number of the item."
@@ -154,7 +154,7 @@
   {
     "item": 5,
     "name": "sub",
-    "type": "UINT",
+    "type": "UINT16",
     "sub": 0,
     "next": 20,
     "desc": " {exp} Flat tree index to first subitem\n   of this item (COLLECTION and VARIADIC)."
@@ -162,7 +162,7 @@
   {
     "item": 6,
     "name": "next",
-    "type": "UINT",
+    "type": "UINT16",
     "sub": 0,
     "next": 21,
     "desc": " {exp} Flat tree index to next item at the same scope."
@@ -202,7 +202,7 @@
   {
     "item": 1,
     "name": "master",
-    "type": "UINT",
+    "type": "UINT64",
     "sub": 0,
     "next": 26,
     "desc": " U64, Serial code of the master device broadcasting,\n  when slave does have different number stored, it has to return\n  into un-configured state and store this master's serial."
@@ -210,7 +210,7 @@
   {
     "item": 2,
     "name": "found",
-    "type": "UINT",
+    "type": "UINT64",
     "sub": 0,
     "next": 27,
     "desc": " U64, Serial of slave to be marked as found\n  This slave is allowed to respond with message. Response is expected."
@@ -218,7 +218,7 @@
   {
     "item": 3,
     "name": "mask",
-    "type": "UINT",
+    "type": "UINT64",
     "sub": 0,
     "next": 0,
     "desc": " U64, Serial bit-mask of the device searched\n\n Mask is broadcasted. Value is defined all lowest bits starting from highest set bit.\n Un-configured and not-found devices verify whether the mask bits are a match.\n On match, they signal ACK. On UART bus it may be 0xFF forming short start bit.\n The sending 0xFF results master to receive something random when many devices respond with\n different response delays.\n Master checks if it receives something. Also framing errors are accepted.\n On any match, master will keep the bit, if no match then it does reset the bit.\n Master does repeat search with next bit set.\n On overflow of U64, the serial is known.\n Master sends the found serial code to remove the device from search on current power cycle.\n Master repeats the search.\n When all the bits of the mask are 0 then any not found devices will respond with ACK.\n This is how master does know if there are any devices to be found.\n"
@@ -234,7 +234,7 @@
   {
     "item": 1,
     "name": "address",
-    "type": "UINT",
+    "type": "UINT8",
     "sub": 0,
     "next": 30,
     "desc": " address of the device, 0 - un-addressed device"
@@ -242,7 +242,7 @@
   {
     "item": 2,
     "name": "baud",
-    "type": "UINT",
+    "type": "UINT32",
     "sub": 0,
     "next": 31,
     "desc": " baud rate of the device\n   9600 - default rate, un-addressed devices\n   19200, 38400, 57600, 115200, 230400, 460800, 921600\n device will respond with settings accepted"
@@ -250,7 +250,7 @@
   {
     "item": 3,
     "name": "parity",
-    "type": "UINT",
+    "type": "UINT8",
     "sub": 0,
     "next": 32,
     "desc": " 0 - No parity default and un-addressed, 1 - Odd, 2 -Even"
@@ -258,7 +258,7 @@
   {
     "item": 4,
     "name": "serial",
-    "type": "UINT",
+    "type": "UINT64",
     "sub": 0,
     "next": 0,
     "desc": " Master defines that the device must have this serial to\n  accept the uart configuration command."
@@ -274,7 +274,7 @@
   {
     "item": 1,
     "name": "serial",
-    "type": "UINT",
+    "type": "UINT64",
     "sub": 0,
     "next": 0,
     "desc": " the serial that must match, response is expected"

@@ -11,10 +11,10 @@ slice : COLLECTION # generic slice
   #
   # Slice collection is used for transferring a piece of large data.
   #
-  id   : UINT = 4  # {req} {exp} The item tag id from the collection
-  orig : UINT = 2  # The origin of the blob from the full data, 
+  id   : UINT16 = 4  # {req} {exp} The item tag id from the collection
+  orig : UINT32 = 2  # The origin of the blob from the full data,
                    #   count as 0 if omitted.
-  size : UINT = 3  # {req} {exp} Max number of bytes in requested
+  size : UINT32 = 3  # {req} {exp} Max number of bytes in requested
                    #   elements. On response it is returned as 
                    #   total number of bytes in the field.
   data : BLOB = 1  # {exp} The data slice returned.
@@ -32,12 +32,12 @@ schrow : COLLECTION # Schema row
   # When slices are omitted in request, they are not responded
   # When UTF8 and blobs are omitted in request, they are not responded
   #
-  idx  : UINT = 7   # {req}{exp} Index of the row
-  item : UINT = 1   # {exp} Item number in the binary.
-  type : UINT = 4   # {exp} Type number of the item.
-  sub  : UINT = 5   # {exp} Flat tree index to first subitem 
+  idx  : UINT16 = 7   # {req}{exp} Index of the row
+  item : UINT16 = 1   # {exp} Item number in the binary.
+  type : UINT8 = 4   # {exp} Type number of the item.
+  sub  : UINT16 = 5   # {exp} Flat tree index to first subitem
                     #   of this item (COLLECTION and VARIADIC).
-  next : UINT = 6   # {exp} Flat tree index to next item at the same scope.
+  next : UINT16 = 6   # {exp} Flat tree index to next item at the same scope.
   name : UTF8 = 2   # Item name in the code and json.
   desc : UTF8 = 3   # Description of the item for engineer to read.
   .slice      = 8	# slice request of UTF8 items when stream is not possible.
@@ -46,12 +46,12 @@ schrow : END
 
 search  : COLLECTION   # PnP Search command
   	
-    master  : UINT = 1      # U64, Serial code of the master device broadcasting,
+    master  : UINT64 = 1      # U64, Serial code of the master device broadcasting,
     						#  when slave does have different number stored, it has to return
     						#  into un-configured state and store this master's serial.
-    found   : UINT = 2      # U64, Serial of slave to be marked as found
+    found   : UINT64 = 2      # U64, Serial of slave to be marked as found
     						#  This slave is allowed to respond with message. Response is expected.
-    mask    : UINT = 3      # U64, Serial bit-mask of the device searched
+    mask    : UINT64 = 3      # U64, Serial bit-mask of the device searched
 	#
 	# Mask is broadcasted. Value is defined all lowest bits starting from highest set bit.
 	# Un-configured and not-found devices verify whether the mask bits are a match.
@@ -77,13 +77,13 @@ uart : COLLECTION    # configuring UART or requesting UART configuration info.
   	# When device does not have uart, the collection is not returned at all.
   	#
     
-    address : UINT = 1		# address of the device, 0 - un-addressed device
-    baud    : UINT = 2		# baud rate of the device 
+    address : UINT8 = 1		# address of the device, 0 - un-addressed device
+    baud    : UINT32 = 2		# baud rate of the device
     						#   9600 - default rate, un-addressed devices
     						#   19200, 38400, 57600, 115200, 230400, 460800, 921600
     						# device will respond with settings accepted
-    parity  : UINT = 3		# 0 - No parity default and un-addressed, 1 - Odd, 2 -Even
-    serial  : UINT = 4      # Master defines that the device must have this serial to 
+    parity  : UINT8 = 3		# 0 - No parity default and un-addressed, 1 - Odd, 2 -Even
+    serial  : UINT64 = 4      # Master defines that the device must have this serial to
                             #  accept the uart configuration command.
 uart : END 
  
@@ -98,14 +98,14 @@ info : COLLECTION = 0  # Description of the device information.
   # When the item does not exist, then the server will not
   # include it in response.
   #
-  msglen  : UINT = 1      	# maximal supported length of message.
+  msglen  : UINT32 = 1      	# maximal supported length of message.
                           	#   use 0 if unlimited or streaming is supported.
                           	#   server shall use the most restrictive value in 
                           	#   request or from its own capability.
                           	
   name    : UTF8 = 2     	# Device name.
   version : UTF8 = 3     	# Device version.
-  serial  : UINT = 4     	# Device serial code.
+  serial  : UINT64 = 4     	# Device serial code.
   vendor  : UTF8 = 5     	# Device vendor information.
   schtxt  : UTF8 = 6     	# The schema as text file.
   schurl  : UTF8 = 7     	# Link to the schema URL for retrieving it from the internet.
@@ -121,9 +121,7 @@ info : COLLECTION = 0  # Description of the device information.
   .uart    = 11    			# Configuring UART or requesting UART configuration info.
   
   bootload : COLLECTION = 12 # Requesting device to enter into bootloader mode
-  	serial : UINT = 1       # the serial that must match, response is expected
+    serial : UINT64 = 1       # the serial that must match, response is expected
   :END
 
 info : END
-
-
