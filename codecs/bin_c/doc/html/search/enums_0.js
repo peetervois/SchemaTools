@@ -1,4 +1,6 @@
 var searchData=
 [
-  ['tausch_5fntype_5ft_126',['tausch_ntype_t',['../tauschema__codec_8h.html#a0438f8fc22c3a49d98b5a784955d5e48',1,'tauschema_codec.h']]]
+  ['tsch_5fflater_5ferror_5freason_5ft_0',['tsch_flater_error_reason_t',['../tschema__check_8h.html#af5582b15bb5f598a359e697e28143a9b',1,'tschema_check.h']]],
+  ['tsch_5fiter_5fstatus_5ft_1',['tsch_iter_status_t',['../tschema__codec_8h.html#aff7668d11da453f25461c27a6482ef90',1,'tschema_codec.h']]],
+  ['tsch_5fntype_5ft_2',['tsch_ntype_t',['../tschema__check_8h.html#a88d63efad47ffe6add1c9786b51156c9',1,'tschema_check.h']]]
 ];

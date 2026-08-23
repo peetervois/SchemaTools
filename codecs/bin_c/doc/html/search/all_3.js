@@ -1,5 +1,5 @@
 var searchData=
 [
-  ['idx_3',['idx',['../structtausch__iter__t.html#aa51be67c80c605c96a40a119ce4c35a2',1,'tausch_iter_t']]],
-  ['item_4',['item',['../structtausch__flatrow__t.html#afc59901c02877491c90683ea61b9473d',1,'tausch_flatrow_t']]]
+  ['_3a_20vluint_20item_20vluint_20name_20vluint_20type_20vluint_20sub_20vluint_20next_0',['FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next)',['../structtsch__schema__s.html#autotoc_md14',1,'']]],
+  ['_3a_20vluint_20item_20vluint_20name_20vluint_20type_20vluint_20sub_20vluint_20next_20vluint_20desc_1',['FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next), VLUINT(desc)',['../structtsch__schema__s.html#autotoc_md12',1,'']]]
 ];

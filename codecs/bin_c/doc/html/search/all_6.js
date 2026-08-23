@@ -1,5 +1,15 @@
 var searchData=
 [
-  ['readme_2emd_10',['README.md',['../_r_e_a_d_m_e_8md.html',1,'(Global Namespace)'],['../test_2_r_e_a_d_m_e_8md.html',1,'(Global Namespace)']]],
-  ['restricted_5f_5fuse_5fblob_5finstead_11',['restricted__use_blob_instead',['../tauschema__codec_8h.html#ae0d8fe1a2738ee7dbf661071f739570b',1,'tauschema_codec.h']]]
+  ['c_0',['Tschema lean TLV codec for C',['../index.html',1,'']]],
+  ['callbacks_1',['Creating a message with scope callbacks',['../index.html#autotoc_md6',1,'']]],
+  ['codec_20for_20c_2',['Tschema lean TLV codec for C',['../index.html',1,'']]],
+  ['com1_3',['COM1',['../tschema__check_8h.html#a33dadf6c2545b816b249708e076a6865',1,'tschema_check.h']]],
+  ['comb_4',['COMB',['../tschema__check_8h.html#acfb65e70dc07bc6aa6bdba0c5e704f8d',1,'tschema_check.h']]],
+  ['compress_20element_20is_20included_20in_20the_20schema_20flat_20tree_20tlv_20message_20all_20the_20strings_5',['When the compress element is included in the schema flat tree TLV message, all the strings',['../structtsch__schema__s.html#autotoc_md17',1,'']]],
+  ['compressed_20strings_6',['# names and descriptions must contain compressed strings.',['../structtsch__schema__s.html#autotoc_md18',1,'']]],
+  ['contain_20compressed_20strings_7',['# names and descriptions must contain compressed strings.',['../structtsch__schema__s.html#autotoc_md18',1,'']]],
+  ['contains_20rows_20with_3a_8',['contains rows with:',['../structtsch__schema__s.html#autotoc_md13',1,'When descriptions are not given, then the blob contains rows with:'],['../structtsch__schema__s.html#autotoc_md11',1,'When names and descriptions are given then the blob contains rows with:']]],
+  ['continuous_20enumerator_20of_20names_201_202_203_9',['When names are not given, then the name is as continuous enumerator of names 1,2,3,...',['../structtsch__schema__s.html#autotoc_md16',1,'']]],
+  ['conversions_10',['Numeric conversions',['../index.html#autotoc_md7',1,'']]],
+  ['creating_20a_20message_20with_20scope_20callbacks_11',['Creating a message with scope callbacks',['../index.html#autotoc_md6',1,'']]]
 ];

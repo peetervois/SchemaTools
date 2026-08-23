@@ -51,8 +51,7 @@
  * filled and you need to keep track of all available memory, then create another temporary
  * Blob that does have exactly the amount of data in len field.
  *
- * @example
- *
+ * @code
  * TSCH_BLOB_NEW( mymemory, 100 ); // avoid allocating stack with huge blobs !
  *
  * void shortblob_example( void )
@@ -60,11 +59,13 @@
  *   // produce clone of the mymemory blob
  *   tsch_blob_t actual = mymemory;
  *   // now fill in the data, will also fill into mymemory.buf since it is the same
- *   actual.len = sltrlen( strncpy( actual.buf, "This is something", actual.len ) );
+ *   static const uint8_t text[] = "This is something";
+ *   memcpy( actual.buf, text, sizeof(text) - 1 );
+ *   actual.len = sizeof(text) - 1;
  *   // ready to use the blob
  *   use_the_blob( &actual );
  * }
- *
+ * @endcode
  */
 typedef struct
 {

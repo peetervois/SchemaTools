@@ -422,7 +422,7 @@ bool tsch_iter_next( tsch_iter_t *iter )
     return ok;
 }
 
-/**
+/*
  * Fill separate iterator storage for the contents of a TC item.
  *
  * @param iter : tsch_iter_t* - the iterator
@@ -940,7 +940,7 @@ tsch_size_t tsch_iter_vlen( tsch_iter_t *iter )
     return rv;
 }
 
-/**
+/*
  * Produce result blob that references only slice of orig blob.
  *
  * @param result : tsch_blob_t* - the memory field of produced blob reference

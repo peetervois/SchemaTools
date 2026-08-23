@@ -1,6 +1,8 @@
 var annotated_dup =
 [
-    [ "tausch_blob_t", "structtausch__blob__t.html", "structtausch__blob__t" ],
-    [ "tausch_flatrow_t", "structtausch__flatrow__t.html", "structtausch__flatrow__t" ],
-    [ "tausch_iter_t", "structtausch__iter__t.html", "structtausch__iter__t" ]
+    [ "tsch_blob_t", "structtsch__blob__t.html", "structtsch__blob__t" ],
+    [ "tsch_flaterator_s", "structtsch__flaterator__s.html", "structtsch__flaterator__s" ],
+    [ "tsch_flatrow_s", "structtsch__flatrow__s.html", "structtsch__flatrow__s" ],
+    [ "tsch_iter_t", "structtsch__iter__t.html", "structtsch__iter__t" ],
+    [ "tsch_schema_s", "structtsch__schema__s.html", "structtsch__schema__s" ]
 ];

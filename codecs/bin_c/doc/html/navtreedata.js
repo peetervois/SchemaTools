@@ -24,15 +24,8 @@
 */
 var NAVTREE =
 [
-  [ "TauSchema Binary TLV Codec", "index.html", [
-    [ "TauSchema Codec C", "index.html", [
-      [ "Usage", "index.html#autotoc_md1", null ],
-      [ "Binary Format", "index.html#autotoc_md2", null ],
-      [ "Collections, values", "index.html#autotoc_md3", null ],
-      [ "Schema and Device info TLV", "index.html#autotoc_md4", null ],
-      [ "LICENSE", "index.html#autotoc_md5", null ]
-    ] ],
-    [ "Unit Tests of binary codec", "md__home_peeter__projektid__schema_tools_codecs_bin_c_test__r_e_a_d_m_e.html", null ],
+  [ "SchemaTools Simple-TLV C Codec", "index.html", [
+    [ "Tschema lean TLV codec for C", "index.html", "index" ],
     [ "Data Structures", "annotated.html", [
       [ "Data Structures", "annotated.html", "annotated_dup" ],
       [ "Data Structure Index", "classes.html", null ],
@@ -46,6 +39,7 @@ var NAVTREE =
       [ "Globals", "globals.html", [
         [ "All", "globals.html", null ],
         [ "Functions", "globals_func.html", null ],
+        [ "Typedefs", "globals_type.html", null ],
         [ "Enumerations", "globals_enum.html", null ],
         [ "Enumerator", "globals_eval.html", null ],
         [ "Macros", "globals_defs.html", null ]
@@ -59,5 +53,6 @@ var NAVTREEINDEX =
 "annotated.html"
 ];
 
-var SYNCONMSG = 'click to disable panel synchronisation';
-var SYNCOFFMSG = 'click to enable panel synchronisation';
+var SYNCONMSG = 'click to disable panel synchronization';
+var SYNCOFFMSG = 'click to enable panel synchronization';
+var LISTOFALLMEMBERS = 'List of all members';

@@ -198,8 +198,7 @@ tsch_size_t tsch_schema_str( const tsch_blob_t *strings, char *name_x, tsch_size
  * @see TSCH_SCHEMA_STR_DESC
  * @see tsch_schema_str
  *
- * @example
- *
+ * @code
  * do
  * {
  *      char name[40];
@@ -219,16 +218,17 @@ tsch_size_t tsch_schema_str( const tsch_blob_t *strings, char *name_x, tsch_size
  *      }
  * }
  * while( 0 );
+ * @endcode
  */
 #define TSCH_SCHEMA_STR_NAME( sch, nam_x, nam_n ) \
 		tsch_schema_str( &((sch)->names), (nam_x), sizeof(nam_x), (nam_n) )
 
 /**
- * Copy a description string to memory array nam_x that does have name index nam_n fromt schema sch.
+ * Copy a description string to memory array dsc_x that has description index dsc_n in schema sch.
  *
  * @param sch : tsch_schema_t* - pointer to the schema.
- * @param nam_x : char[] - a memory defined as array.
- * @param nam_n : size_t - the index of the string in schema.
+ * @param dsc_x : char[] - a memory defined as array.
+ * @param dsc_n : size_t - the index of the string in schema.
  *
  * @see TSCH_SCHEMA_STR_NAME
  * @see tsch_schema_str
@@ -313,6 +313,7 @@ struct tsch_flaterator_s
  * @param flat : tsch_flater_t* - the flaterator.
  * @param schema : tsch_schema_t* - the schema for verifications and automation.
  * @param msg : tsch_blob_t - message storage and length.
+ * @param error_cb : tsch_flater_error_cb_t - diagnostic policy callback; NULL selects permissive policy.
  * @return bool - true on success false on failure.
  */
 bool tsch_flater_init_input( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg, tsch_flater_error_cb_t error_cb );
@@ -324,6 +325,7 @@ bool tsch_flater_init_input( tsch_flater_t *flat, tsch_schema_t *schema, tsch_bl
  * @param flat : tsch_flater_t* - the flaterator.
  * @param schema : tsch_schema_t* - the schema for verifications and automation.
  * @param msg : tsch_blob_t - writable message storage and capacity.
+ * @param error_cb : tsch_flater_error_cb_t - diagnostic policy callback; NULL selects permissive policy.
  * @return bool - true on success false on failure.
  */
 bool tsch_flater_init_output( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg, tsch_flater_error_cb_t error_cb );
@@ -365,14 +367,13 @@ bool tsch_flater_enter_scope( tsch_flater_t *scope, const tsch_flater_t *parent 
  * @param ... : size_t - 0 terminated list of indexes of tlv item's name field
  * @return tsch_flater_t* - pointer to the same object as the argument
  *
- * @example
- *
+ * @code
  * tsch_flater_t found;
  * (void)tsch_flater_go_to( &found, &fl,
- *      TSCH_NAM_DEVICE_INFO_info,
- *      TSCH_NAM_DEVICE_INFO_name,
- *      TSCH_NAM_DEVICE_INFO_orig );
- *
+ *      TSCH_NAM_DEVICE_INFO__info,
+ *      TSCH_NAM_DEVICE_INFO__info_slice,
+ *      TSCH_NAM_DEVICE_INFO__info_slice_orig );
+ * @endcode
  */
 #define tsch_flater_go_to( flat, initial, ... ) ({                                    \
     tsch_flater_t* tsch_flater_go_to_donotuse( tsch_flater_t*, const tsch_flater_t*, ... ); \
@@ -441,9 +442,7 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  * The terminating 0 will be attended by the macros to the flater_rd function call.
  *
  * @param flat : tsch_flater_t* - the flaterator to use basis for the reading.
- * @param typ : tsch_ntype_t - which primitive is pointed by the buffer.
- * @param buf : uint8_t* - pointer to the variable memory.
- * @param len : size_t - length of the buf in bytes.
+ * @param value : supported scalar pointer or tsch_blob_t pointer receiving the value.
  * @param ... : size_t - the 0 terminated list of indexes of tlv item's name field for location change before write.
  * @return bool - true on success, false on failure or policy veto.
  *
@@ -466,10 +465,15 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  *
  * @return bool - true on success, false on failure or policy veto.
  *
- * @example
- * do{
- *      uint32_t retv;
- *      if( tsch_flater_read( &fl, &retv,
+ * @code
+ * uint32_t message_length = 0;
+ * if( tsch_flater_read( &fl, &message_length,
+ *         TSCH_NAM_DEVICE_INFO__info,
+ *         TSCH_NAM_DEVICE_INFO__info_msglen ) )
+ * {
+ *     use_message_length( message_length );
+ * }
+ * @endcode
  */
 #define tsch_flater_read_select( flat, value, ... ) _Generic((value),                                                     \
  bool*          : tsch_flater_read_any((flat), TSCH_BOOL,  (uint8_t*)(value), sizeof((value)[0]), ##__VA_ARGS__,0), \
@@ -561,55 +565,14 @@ typedef bool (*tsch_flater_scope_writer_f)( tsch_flater_t *flat );
  * @param writer : tsch_flater_scope_writer_f - callback that shall write the body into the message.
  * @return bool - true when the scope writing was successful.
  *
- * @example with standard gnu11
- *
- * do
+ * @code
+ * bool ok = TSCH_FLATER_WRITE_SCOPE( &fl, TSCH_NAM_DEVICE_INFO__info )
  * {
- *      rv = rv && tsch_flater_write_scope( &fl, TSCH_NAM_DEVICE_INFO_name, ({ bool _fn_( tsch_flater_t *sfl )
- *      {
- *          bool srv = true;
- *          uint32_t origin = get_my_missing_origin();
- *          srv = srv && ( tsch_flater_write_any( sfl, &origin, sizeof(origin), TSCH_NAM_DEVICE_INFO_orig ) > 0 );
- *          srv = srv && ( tsch_flater_write_any( sfl, NULL, 20, TSCH_NAM_DEVICE_INFO_data ) > 0 );
- *          return srv;
- *      };_fn_;}));
+ *     uint32_t message_length = 256;
+ *     return tsch_flater_write( sfl, TSCH_NAM_DEVICE_INFO__info_msglen, &message_length );
  * }
- * while(0);
- *
- * // or following style
- *
- * do
- * {
- *      bool nestfn_look_for_name( tsch_flater_t *sfl )
- *      {
- *          bool srv = true;
- *          uint32_t origin = get_my_missing_origin();
- *          srv = srv && ( tsch_flater_write_any( sfl, &origin, sizeof(origin), TSCH_NAM_DEVICE_INFO_orig ) > 0 );
- *          srv = srv && ( tsch_flater_write_any( sfl, NULL, 20, TSCH_NAM_DEVICE_INFO_data ) > 0 );
- *          return srv;
- *      }
- *      rv = rv && tsch_flater_write_scope( &fl, TSCH_NAM_DEVICE_INFO_name, nestfn_look_for_name );
- * }
- * while(0);
- *
- * // or following style
- *
- * do
- * {
- *      auto bool nestfn_look_for_name( tsch_flater_t *sfl );
- *      rv = rv && tsch_flater_write_scope( &fl, TSCH_NAM_DEVICE_INFO_name, nestfn_look_for_name );
- *      bool nestfn_look_for_name( tsch_flater_t *sfl )
- *      {
- *          bool srv = true;
- *          uint32_t origin = get_my_missing_origin();
- *          srv = srv && ( tsch_flater_write_any( sfl, &origin, sizeof(origin), TSCH_NAM_DEVICE_INFO_orig ) > 0 );
- *          srv = srv && ( tsch_flater_write_any( sfl, NULL, 20, TSCH_NAM_DEVICE_INFO_data ) > 0 );
- *          return srv;
- *      }
- * }
- * while(0);
- *
- *
+ * TSCH_FLATER_CLOSE_SCOPE;
+ * @endcode
  */
 bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_scope_writer_f writer );
 
@@ -624,8 +587,7 @@ bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_
 /**
  * Macro sugar that helps to write the code more understandable of what it does. Requires gnu11 standard.
  *
- * @example
- *
+ * @code
  * rv = rv & TSCH_FLATER_WRITE_SCOPE( &fl, TSCH_NAM_DEVICE_INFO_name )
  * {
  *      // this is nested function scope that is placed as argument for write_scope
@@ -636,7 +598,7 @@ bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_
  *      return srv;
  * }
  * TSCH_FLATER_CLOSE_SCOPE;
- *
+ * @endcode
  */
 #define TSCH_FLATER_WRITE_SCOPE( fl, nam )                                                \
     ({                                                                                      \
