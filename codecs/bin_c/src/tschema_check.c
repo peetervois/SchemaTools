@@ -35,6 +35,13 @@
 #include <math.h>
 #include <stdarg.h>
 
+static void tsch_flater_tree_set_end( tsch_treeiter_t *tree )
+{
+    tsch_schema_t *schema = tree->row.schema;
+    (void)tsch_flatrow_init( &tree->row, schema );
+    tree->idx = 0;
+}
+
 static bool tsch_flater_collection_has_previous_tag( tsch_flater_t *flat )
 {
     tsch_iter_t scan = TSCH_ITER_INIT( flat->iter.blob );
@@ -91,16 +98,16 @@ bool tsch_flater_strict_error_cb( tsch_flater_t *flat, tsch_flater_error_reason_
 bool tsch_flater_init_input( tsch_flater_t *flat, tsch_schema_t *schema, tsch_blob_t msg, tsch_flater_error_cb_t error_cb )
 {
     bool ok = (flat != NULL) && (schema != NULL) && (msg.buf != NULL) && (msg.len > 0);
+    tsch_flater_t initial = { 0 };
+    if( ok ) { ok = tsch_treeiter_init( &initial.tree, schema ); }
+    if( ok ) { ok = (tsch_iter_init_input( &initial.iter, msg ) != NULL); }
     if( ok )
     {
-        (void)tsch_iter_init_input( &flat->iter, msg );
-        (void)tsch_flatrow_init( &flat->row, schema );
-        flat->scope = 0;
-        flat->idx = TSCH_NOTHING;
-        flat->error_cb = error_cb != NULL ? error_cb : tsch_flater_permissive_error_cb;
-        flat->root = flat;
-        flat->has_errors = false;
-        flat->largest_tag = 0;
+        initial.error_cb = error_cb != NULL ? error_cb : tsch_flater_permissive_error_cb;
+        initial.root = flat;
+        initial.has_errors = false;
+        initial.largest_tag = 0;
+        *flat = initial;
     }
     return ok;
 }
@@ -119,8 +126,7 @@ tsch_flater_t* tsch_flater_reset( tsch_flater_t *flat )
     bool ok = (flat != NULL);
     if( ok )
     {
-        flat->idx = TSCH_NOTHING;
-        (void)tsch_flatrow_decode( &flat->row, flat->scope );
+        (void)tsch_treeiter_reset( &flat->tree );
         (void)tsch_iter_reset( &flat->iter );
         flat->largest_tag = 0;
     }
@@ -129,24 +135,22 @@ tsch_flater_t* tsch_flater_reset( tsch_flater_t *flat )
 
 tsch_flater_t* tsch_flater_reset_errors( tsch_flater_t *flat )
 {
-    if( (flat != NULL) && (flat->root != NULL) ) { flat->root->has_errors = false; }
+    if( flat != NULL ) { flat->root->has_errors = false; }
     return flat;
 }
 
 bool tsch_flater_enter_scope( tsch_flater_t *scope, const tsch_flater_t *parent )
 {
     tsch_flater_t child = { 0 };
-    bool ok = (scope != NULL) && (parent != NULL) && (scope != parent) && (parent->idx != 0) &&
-              (parent->idx != TSCH_NOTHING) && (parent->row.sub != 0) &&
-              ((parent->row.ntype == TSCH_COLLECTION) || (parent->row.ntype == TSCH_VARIADIC));
+    bool ok = (scope != NULL) && (parent != NULL) && (scope != parent);
+    if( ok ) { ok = tsch_iter_is_ok( &parent->iter ); }
     if( ok )
     {
         child = *parent;
-        child.scope = parent->idx;
-        child.idx = TSCH_NOTHING;
         child.largest_tag = 0;
     }
-    if( (ok) && (child.iter.blob.buf != NULL) ) { ok = tsch_iter_enter_scope( &child.iter, &parent->iter ); }
+    if( ok ) { ok = tsch_treeiter_enter_scope( &child.tree, &parent->tree ); }
+    if( ok ) { ok = tsch_iter_enter_scope( &child.iter, &parent->iter ); }
     if( ok ) { *scope = child; }
     return ok;
 }
@@ -169,41 +173,29 @@ static tsch_flater_t* v_tausch_flater_go_to( tsch_flater_t *flat, const tsch_fla
     if( ok ) { *flat = *initial; }
     while( (ok) && ((item = va_arg( argptr, tsch_size_t )) > 0) )
     {
-        bool descend = (flat->idx > 0) && (flat->idx != TSCH_NOTHING) && (flat->row.sub > 0);
+        bool descend = (flat->tree.idx > 0) && (flat->tree.idx != TSCH_NOTHING) && (flat->tree.row.sub > 0);
         if( descend )
         {
             tsch_flater_t child = *flat;
             if(!tsch_flater_enter_scope( &child, flat ))
             {
-                flat->idx = 0;
+                flat->tree.idx = 0;
                 break;
             }
             *flat = child;
         }
 
-        //start from the beginning of scope
-        ok = tsch_flatrow_decode( &flat->row, flat->scope );
-        flat->idx = flat->row.sub;
-        if( ok ) { ok = tsch_flatrow_decode( &flat->row, flat->idx ); }
-
-        while( (ok) && (flat->idx > 0) && (flat->idx != TSCH_NOTHING) )
+        ok = tsch_treeiter_go_to_name( &flat->tree, item );
+        if( ok )
         {
-            if( flat->row.name == item )
+            // Preserve the selected schema row when the optional wire item is absent.
+            if( !tsch_iter_go_to_tag( &flat->iter, flat->tree.row.item ) )
             {
-                // the item was found from schema, find it from the binary too
-                if( (flat->iter.blob.buf == NULL) || (tsch_iter_go_to_tag( &flat->iter, flat->row.item )) )
-                {
-                    break;
-                }
-                flat->idx = 0;
-                break;
+                flat->tree.idx = 0;
+                ok = false;
             }
-            else
-            {
-                flat->idx = flat->row.next;
-            }
-            ok = tsch_flatrow_decode( &flat->row, flat->idx );
         }
+        else { tsch_flater_tree_set_end( &flat->tree ); }
     }
 
     va_end( argptr );
@@ -217,7 +209,7 @@ tsch_flater_t* tsch_flater_go_to_donotuse( tsch_flater_t *flat, const tsch_flate
     tsch_flater_t *rv = NULL;
     bool ok = (flat != NULL) && (initial != NULL) && (flat != initial);
     if( ok ) { rv = flat; }
-    if( (ok) && (initial->idx == 0) )
+    if( (ok) && (initial->tree.idx == 0) )
     {
         *flat = *initial;
     }
@@ -232,13 +224,13 @@ tsch_flater_t* tsch_flater_go_to_donotuse( tsch_flater_t *flat, const tsch_flate
 
 static bool tsch_flater_prepare_output_end( tsch_flater_t *flat )
 {
-    bool ok = (flat != NULL) && (flat->iter.blob.buf != NULL);
+    bool ok = (flat != NULL);
+    if( ok ) { ok = tsch_iter_is_ok( &flat->iter ); }
     if( ok && tsch_iter_is_clean( &flat->iter ) ) { ok = (!tsch_iter_next( &flat->iter )) && tsch_iter_is_end( &flat->iter ); }
     if( ok ) { ok = tsch_iter_is_ok( &flat->iter ) && tsch_iter_is_end( &flat->iter ); }
     if( ok )
     {
-        flat->idx = TSCH_NOTHING;
-        ok = tsch_flatrow_decode( &flat->row, flat->scope );
+        (void)tsch_treeiter_reset( &flat->tree );
     }
     return ok;
 }
@@ -257,85 +249,76 @@ static uint8_t tsch_ntype_lc( tsch_ntype_t type )
     return lc;
 }
 
+static bool tsch_flater_item_matches_schema_type( const tsch_flater_t *flat )
+{
+    bool matches = (flat->iter.lc == tsch_ntype_lc( flat->tree.row.ntype ));
+    if( matches && ntype_is_float( flat->tree.row.ntype ) ) { matches = (flat->iter.vlen == sizeof(float)) || (flat->iter.vlen == sizeof(double)); }
+    return matches;
+}
+
+static bool tsch_flater_iterator_progressed( const tsch_flater_t *flat, tsch_blob_t message, tsch_size_t previous_next )
+{
+    return (flat->iter.blob.buf == message.buf) && (flat->iter.blob.len == message.len) && (flat->iter.next > previous_next);
+}
+
 bool tsch_flater_next( tsch_flater_t *flat )
 {
     bool ok = (flat != NULL);
-    if( ok && (flat->iter.blob.buf == NULL) )
-    {
-        // we do not have binary iterator, only flat tree iteration
-        if( flat->idx == TSCH_NOTHING )
-        {
-            // we have initiated iterator
-            ok = tsch_flatrow_decode( &flat->row, flat->scope );
-            flat->idx = flat->row.sub;
-            if( ok ) { ok = tsch_flatrow_decode( &flat->row, flat->idx ); }
-        }
-        else if( flat->idx > 0 )
-        {
-            flat->idx = flat->row.next;
-            ok = tsch_flatrow_decode( &flat->row, flat->idx );
-        }
-        else {}
-        if( ok ) { ok = (flat->idx > 0) && (flat->idx != TSCH_NOTHING); }
-    }
-    // now if we iterate with binary message too, the approach is different
-    else if( ok )
+    if( ok ) { ok = tsch_iter_is_ok( &flat->iter ); }
+    if( ok )
     {
         bool accepted = false;
+        tsch_blob_t message = flat->iter.blob;
         do
         {
+            tsch_size_t previous_next = flat->iter.next;
             if( !tsch_iter_next( &flat->iter ) )
             {
-                if( !tsch_iter_is_end( &flat->iter ) && (flat->error_cb != NULL) )
+                if( !tsch_iter_is_end( &flat->iter ) )
                 {
-                    if( flat->root != NULL ) { flat->root->has_errors = true; }
+                    flat->root->has_errors = true;
                     (void)flat->error_cb( flat, TSCH_FLATER_UNSAFE_WIRE_STRUCTURE );
                 }
-                flat->idx = 0;
-                tsch_flatrow_decode( &flat->row, flat->idx );
+                tsch_flater_tree_set_end( &flat->tree );
                 break;
             }
 
-            // start search from the beginning of the scope of schema
-            tsch_flatrow_decode( &flat->row, flat->scope );
-            flat->idx = flat->row.sub;
-            tsch_flatrow_decode( &flat->row, flat->idx );
-
-            while( (flat->idx > 0) && (flat->idx != TSCH_NOTHING) && (flat->iter.tag != flat->row.item) )
+            if( !tsch_treeiter_go_to_tag( &flat->tree, flat->iter.tag ) )
             {
-                flat->idx = flat->row.next;
-                tsch_flatrow_decode( &flat->row, flat->idx );
-            }
-
-            if( (flat->idx == 0) || (flat->idx == TSCH_NOTHING) )
-            {
-                if( flat->root != NULL ) { flat->root->has_errors = true; }
+                tsch_flater_tree_set_end( &flat->tree );
+                flat->root->has_errors = true;
                 (void)flat->error_cb( flat, TSCH_FLATER_SCHEMA_UNKNOWN_ITEM );
             }
             else
             {
-                tsch_flatrow_t scope_row;
-                bool collection = tsch_flatrow_init( &scope_row, flat->row.schema ) && tsch_flatrow_decode( &scope_row, flat->scope ) && (scope_row.ntype == TSCH_COLLECTION);
+                bool collection = (flat->tree.scope_type == TSCH_COLLECTION);
                 bool veto = false;
-                if( (flat->iter.lc != tsch_ntype_lc( flat->row.ntype )) ||
-                    (ntype_is_float( flat->row.ntype ) && (flat->iter.vlen != sizeof(float)) && (flat->iter.vlen != sizeof(double))) )
+                if( !tsch_flater_item_matches_schema_type( flat ) )
                 {
-                    if( flat->root != NULL ) { flat->root->has_errors = true; }
+                    flat->root->has_errors = true;
                     (void)flat->error_cb( flat, TSCH_FLATER_MALFORMED_ITEM );
-                    flat->idx = 0;
+                    flat->tree.idx = 0;
                     veto = true;
                 }
                 else if( collection && (flat->iter.tag <= flat->largest_tag) )
                 {
                     veto = flat->error_cb( flat, TSCH_FLATER_COLLECTION_TAG_CHECK );
-                    if( veto && (flat->root != NULL) ) { flat->root->has_errors = true; }
+                    if( veto ) { flat->root->has_errors = true; }
                 }
                 if( collection && (flat->iter.tag > flat->largest_tag) ) { flat->largest_tag = flat->iter.tag; }
                 accepted = !veto;
             }
+            if( !tsch_flater_iterator_progressed( flat, message, previous_next ) )
+            {
+                flat->root->has_errors = true;
+                (void)flat->error_cb( flat, TSCH_FLATER_UNSAFE_WIRE_STRUCTURE );
+                tsch_flater_tree_set_end( &flat->tree );
+                accepted = false;
+                break;
+            }
         }
         while( !accepted && tsch_iter_is_ok( &flat->iter ) && !tsch_iter_is_end( &flat->iter ) );
-        if( ok ) { ok = accepted && (flat->idx > 0) && (flat->idx != TSCH_NOTHING); }
+        if( ok ) { ok = accepted && (flat->tree.idx > 0) && (flat->tree.idx != TSCH_NOTHING); }
     }
     return ok;
 }
@@ -343,12 +326,12 @@ bool tsch_flater_next( tsch_flater_t *flat )
 char* tsch_flater_tag_x( tsch_flater_t *flat )
 {
     char *rv = NULL;
-    bool ok = (flat != NULL) && (flat->row.schema != NULL);
+    bool ok = (flat != NULL) && (flat->tree.row.schema != NULL);
     if( ok )
     {
-        uint8_t *buf = flat->row.schema->names.buf;
-        ok = (flat->idx > 0) && (flat->idx != TSCH_NOTHING) && (buf != NULL);
-        if( ok ) { rv = (char*)buf + flat->row.name; }
+        uint8_t *buf = flat->tree.row.schema->names.buf;
+        ok = (flat->tree.idx > 0) && (flat->tree.idx != TSCH_NOTHING) && (buf != NULL);
+        if( ok ) { rv = (char*)buf + flat->tree.row.name; }
     }
     return rv;
 }
@@ -401,19 +384,19 @@ static bool ntype_is_float( tsch_ntype_t typ );
 
 static bool tsch_flater_report_uint( tsch_flater_t *flat, tsch_flater_error_reason_t reason, tsch_ntype_t peer_type, uint64_t original )
 {
-    if( flat->root != NULL ) { flat->root->has_errors = true; }
+    flat->root->has_errors = true;
     return flat->error_cb( flat, reason, peer_type, original );
 }
 
 static bool tsch_flater_report_sint( tsch_flater_t *flat, tsch_flater_error_reason_t reason, tsch_ntype_t peer_type, int64_t original )
 {
-    if( flat->root != NULL ) { flat->root->has_errors = true; }
+    flat->root->has_errors = true;
     return flat->error_cb( flat, reason, peer_type, original );
 }
 
 static bool tsch_flater_report_float( tsch_flater_t *flat, tsch_flater_error_reason_t reason, tsch_ntype_t peer_type, double original )
 {
-    if( flat->root != NULL ) { flat->root->has_errors = true; }
+    flat->root->has_errors = true;
     return flat->error_cb( flat, reason, peer_type, original );
 }
 
@@ -429,7 +412,7 @@ static bool tsch_flater_read_uint_value( tsch_flater_t *flat, tsch_ntype_t desti
     }
     else if( ntype_is_uint( destination_type ) )
     {
-        uint64_t schema_max = ntype_uint_max( flat->row.ntype );
+        uint64_t schema_max = ntype_uint_max( flat->tree.row.ntype );
         uint64_t destination_max = ntype_uint_max( destination_type );
         uint64_t maximum = schema_max <= destination_max ? schema_max : destination_max;
         if( value > maximum )
@@ -442,7 +425,7 @@ static bool tsch_flater_read_uint_value( tsch_flater_t *flat, tsch_ntype_t desti
     }
     else if( ntype_is_sint( destination_type ) )
     {
-        uint64_t schema_max = ntype_uint_max( flat->row.ntype );
+        uint64_t schema_max = ntype_uint_max( flat->tree.row.ntype );
         uint64_t destination_max = (uint64_t)ntype_sint_max( destination_type );
         uint64_t maximum = schema_max <= destination_max ? schema_max : destination_max;
         if( value > maximum )
@@ -470,8 +453,8 @@ static bool tsch_flater_read_sint_value( tsch_flater_t *flat, tsch_ntype_t desti
     }
     else if( ntype_is_uint( destination_type ) )
     {
-        int64_t schema_min = ntype_sint_min( flat->row.ntype );
-        uint64_t schema_max = (uint64_t)ntype_sint_max( flat->row.ntype );
+        int64_t schema_min = ntype_sint_min( flat->tree.row.ntype );
+        uint64_t schema_max = (uint64_t)ntype_sint_max( flat->tree.row.ntype );
         uint64_t destination_max = ntype_uint_max( destination_type );
         if( value < 0 )
         {
@@ -489,8 +472,8 @@ static bool tsch_flater_read_sint_value( tsch_flater_t *flat, tsch_ntype_t desti
     }
     else if( ntype_is_sint( destination_type ) )
     {
-        int64_t schema_min = ntype_sint_min( flat->row.ntype );
-        int64_t schema_max = ntype_sint_max( flat->row.ntype );
+        int64_t schema_min = ntype_sint_min( flat->tree.row.ntype );
+        int64_t schema_max = ntype_sint_max( flat->tree.row.ntype );
         int64_t destination_min = ntype_sint_min( destination_type );
         int64_t destination_max = ntype_sint_max( destination_type );
         int64_t minimum = schema_min >= destination_min ? schema_min : destination_min;
@@ -516,8 +499,8 @@ static bool tsch_flater_read_float_value( tsch_flater_t *flat, tsch_ntype_t dest
 {
     bool ok = !isnan( original );
     bool veto = false;
-    double schema_min = flat->row.ntype == TSCH_FLOAT32 ? -(double)FLT_MAX : -DBL_MAX;
-    double schema_max = flat->row.ntype == TSCH_FLOAT32 ? (double)FLT_MAX : DBL_MAX;
+    double schema_min = flat->tree.row.ntype == TSCH_FLOAT32 ? -(double)FLT_MAX : -DBL_MAX;
+    double schema_max = flat->tree.row.ntype == TSCH_FLOAT32 ? (double)FLT_MAX : DBL_MAX;
     double value = original;
     if( ok && (destination_type == TSCH_BOOL) )
     {
@@ -828,13 +811,13 @@ static bool tsch_flater_convert_write_integer( tsch_flater_t *flat, tsch_ntype_t
 {
     bool ok = (source != NULL) && (result != NULL);
     bool veto = false;
-    tsch_size_t schema_len = ntype_int_len( flat->row.ntype );
+    tsch_size_t schema_len = ntype_int_len( flat->tree.row.ntype );
     if( ok && ntype_is_uint( source_type ) )
     {
         uint64_t original = 0;
         ok = valconv_load_uint( &original, source, source_len );
         uint64_t value = original;
-        uint64_t maximum = ntype_is_uint( flat->row.ntype ) ? ntype_uint_max( flat->row.ntype ) : (uint64_t)ntype_sint_max( flat->row.ntype );
+        uint64_t maximum = ntype_is_uint( flat->tree.row.ntype ) ? ntype_uint_max( flat->tree.row.ntype ) : (uint64_t)ntype_sint_max( flat->tree.row.ntype );
         if( ok && (value > maximum) )
         {
             value = maximum;
@@ -842,7 +825,7 @@ static bool tsch_flater_convert_write_integer( tsch_flater_t *flat, tsch_ntype_t
         }
         else if( ok && (source_len > schema_len) ) { veto = tsch_flater_report_uint( flat, TSCH_FLATER_SOURCE_TYPE_WIDER, source_type, original ); }
         else { }
-        if( ok && ntype_is_uint( flat->row.ntype ) ) { memcpy( result, &value, schema_len ); }
+        if( ok && ntype_is_uint( flat->tree.row.ntype ) ) { memcpy( result, &value, schema_len ); }
         else if( ok )
         {
             int64_t output = (int64_t)value;
@@ -855,9 +838,9 @@ static bool tsch_flater_convert_write_integer( tsch_flater_t *flat, tsch_ntype_t
         int64_t original = 0;
         ok = valconv_load_sint( &original, source, source_len );
         int64_t value = original;
-        if( ntype_is_uint( flat->row.ntype ) )
+        if( ntype_is_uint( flat->tree.row.ntype ) )
         {
-            uint64_t maximum = ntype_uint_max( flat->row.ntype );
+            uint64_t maximum = ntype_uint_max( flat->tree.row.ntype );
             if( ok && (value < 0) )
             {
                 value = 0;
@@ -875,8 +858,8 @@ static bool tsch_flater_convert_write_integer( tsch_flater_t *flat, tsch_ntype_t
         }
         else
         {
-            int64_t minimum = ntype_sint_min( flat->row.ntype );
-            int64_t maximum = ntype_sint_max( flat->row.ntype );
+            int64_t minimum = ntype_sint_min( flat->tree.row.ntype );
+            int64_t maximum = ntype_sint_max( flat->tree.row.ntype );
             if( ok && (value < minimum) )
             {
                 value = minimum;
@@ -896,8 +879,8 @@ static bool tsch_flater_convert_write_integer( tsch_flater_t *flat, tsch_ntype_t
     {
         double original = 0;
         ok = valconv_load_float( &original, source, source_len ) && !isnan( original );
-        double minimum = ntype_is_uint( flat->row.ntype ) ? 0.0 : (double)ntype_sint_min( flat->row.ntype );
-        double maximum = ntype_is_uint( flat->row.ntype ) ? (double)ntype_uint_max( flat->row.ntype ) : (double)ntype_sint_max( flat->row.ntype );
+        double minimum = ntype_is_uint( flat->tree.row.ntype ) ? 0.0 : (double)ntype_sint_min( flat->tree.row.ntype );
+        double maximum = ntype_is_uint( flat->tree.row.ntype ) ? (double)ntype_uint_max( flat->tree.row.ntype ) : (double)ntype_sint_max( flat->tree.row.ntype );
         double value = trunc( original );
         if( ok && (value < minimum) )
         {
@@ -910,7 +893,7 @@ static bool tsch_flater_convert_write_integer( tsch_flater_t *flat, tsch_ntype_t
             veto = tsch_flater_report_float( flat, TSCH_FLATER_SCHEMA_CLAMP_MAX, source_type, original );
         }
         else { }
-        if( ok && ntype_is_uint( flat->row.ntype ) )
+        if( ok && ntype_is_uint( flat->tree.row.ntype ) )
         {
             uint64_t output = (uint64_t)value;
             memcpy( result, &output, schema_len );
@@ -926,7 +909,7 @@ static bool tsch_flater_convert_write_integer( tsch_flater_t *flat, tsch_ntype_t
     {
         bool value = false;
         memcpy( &value, source, sizeof(value) );
-        if( ntype_is_uint( flat->row.ntype ) )
+        if( ntype_is_uint( flat->tree.row.ntype ) )
         {
             uint64_t output = value ? 1 : 0;
             memcpy( result, &output, schema_len );
@@ -950,46 +933,46 @@ static bool v_tsch_flater_read_any( tsch_flater_t *flat, tsch_ntype_t typ, uint8
     tsch_flater_t fl;
     if( ok ) { ok = (v_tausch_flater_go_to( &fl, flat, argptr ) != NULL); }
 
-    if( ok && (fl.idx == 0) && (fl.row.ntype == TSCH_FLAG) && ntype_is_numeric( typ ) )
+    if( ok && (fl.tree.idx == 0) && (fl.tree.row.ntype == TSCH_FLAG) && ntype_is_numeric( typ ) )
     {
         bool value = false;
         rv = valconv( typ, buf, len, TSCH_BOOL, (uint8_t*)&value, sizeof(value) );
     }
-    if( ok ) { ok = (fl.idx != 0); }   // finding the item has failed, nothing to read
+    if( ok ) { ok = (fl.tree.idx != 0); }   // finding the item has failed, nothing to read
 
     // now we are in position for reading
-    if( ok && (((fl.row.ntype == TSCH_BLOB) || (fl.row.ntype == TSCH_UTF8)) && (typ == TSCH_BLOB)) )
+    if( ok && (((fl.tree.row.ntype == TSCH_BLOB) || (fl.tree.row.ntype == TSCH_UTF8)) && (typ == TSCH_BLOB)) )
     {
         // using BLOB read method
         tsch_blob_t tmp = { .buf = buf, .len = len };
         rv = tsch_iter_read_blob( &fl.iter, &tmp );
         if( rv && (value_len != NULL) ) { *value_len = tmp.len; }
     }
-    else if( ok && ntype_is_uint( fl.row.ntype ) )
+    else if( ok && ntype_is_uint( fl.tree.row.ntype ) )
     {
         uint64_t res = 0;
         (void)tsch_iter_reset_status( &fl.iter );
         if( tsch_iter_read_uint( &fl.iter, (uint8_t*)&res, sizeof(res) ) ) { rv = tsch_flater_read_uint_value( &fl, typ, buf, len, res ); }
         else if( (fl.iter.status & TSCH_ITER_MALFORMED) != 0 )
         {
-            if( fl.root != NULL ) { fl.root->has_errors = true; }
+            fl.root->has_errors = true;
             (void)fl.error_cb( &fl, TSCH_FLATER_MALFORMED_ITEM );
         }
         else { }
     }
-    else if( ok && ntype_is_sint( fl.row.ntype ) )
+    else if( ok && ntype_is_sint( fl.tree.row.ntype ) )
     {
         int64_t res = 0;
         (void)tsch_iter_reset_status( &fl.iter );
         if( tsch_iter_read_sint( &fl.iter, (uint8_t*)&res, sizeof(res) ) ) { rv = tsch_flater_read_sint_value( &fl, typ, buf, len, res ); }
         else if( (fl.iter.status & TSCH_ITER_MALFORMED) != 0 )
         {
-            if( fl.root != NULL ) { fl.root->has_errors = true; }
+            fl.root->has_errors = true;
             (void)fl.error_cb( &fl, TSCH_FLATER_MALFORMED_ITEM );
         }
         else { }
     }
-    else if( ok && ntype_is_float( fl.row.ntype ) )
+    else if( ok && ntype_is_float( fl.tree.row.ntype ) )
     {
         tsch_size_t vlen = tsch_iter_vlen( &fl.iter );
         uint64_t res = 0;
@@ -1000,18 +983,18 @@ static bool v_tsch_flater_read_any( tsch_flater_t *flat, tsch_ntype_t typ, uint8
             if( valconv_load_float( &original, (uint8_t*)&res, vlen ) ) { rv = tsch_flater_read_float_value( &fl, typ, buf, len, original ); }
         }
     }
-    else if( ok && (fl.row.ntype == TSCH_BOOL) )
+    else if( ok && (fl.tree.row.ntype == TSCH_BOOL) )
     {
         // read out TSCH_BOOL-s, make type conversion if needed
         uint64_t res = 0;
         if( !tsch_iter_read_bool( &fl.iter, (bool*)&res ) ) { rv = false; }
-        else if( valconv( typ, buf, len, fl.row.ntype, (uint8_t*)&res, sizeof(bool) ) )
+        else if( valconv( typ, buf, len, fl.tree.row.ntype, (uint8_t*)&res, sizeof(bool) ) )
         {
             rv = true;
         }
         else { }
     }
-    else if( ok && (fl.row.ntype == TSCH_FLAG) && (fl.iter.lc == 0) )
+    else if( ok && (fl.tree.row.ntype == TSCH_FLAG) && (fl.iter.lc == 0) )
     {
         bool res = true;
         if( valconv( typ, buf, len, TSCH_BOOL, (uint8_t*)&res, sizeof(res) ) ) { rv = true; }
@@ -1027,7 +1010,8 @@ bool tsch_flater_read_any( tsch_flater_t *flat, tsch_ntype_t typ, uint8_t *buf, 
 {
     va_list argptr;
     bool rv = false;
-    bool ok = (flat != NULL) && (flat->idx != 0) && (flat->iter.blob.buf != NULL);
+    bool ok = (flat != NULL) && (flat->tree.idx != 0);
+    if( ok ) { ok = tsch_iter_is_ok( &flat->iter ); }
 
     if( ok )
     {
@@ -1043,7 +1027,8 @@ bool tsch_flater_read_blob( tsch_flater_t *flat, tsch_blob_t *blob, ... )
 {
     va_list argptr;
     bool rv = false;
-    bool ok = (flat != NULL) && (flat->idx != 0) && (flat->iter.blob.buf != NULL) && (blob != NULL);
+    bool ok = (flat != NULL) && (flat->tree.idx != 0) && (blob != NULL);
+    if( ok ) { ok = tsch_iter_is_ok( &flat->iter ); }
     tsch_size_t value_len = 0;
 
     if( ok )
@@ -1061,27 +1046,23 @@ bool tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_ntype_t t
     tsch_size_t len )
 {
     bool rv = false;
-    bool ok = (flat != NULL) && (flat->iter.blob.buf != NULL);
+    bool ok = (flat != NULL);
+    if( ok ) { ok = tsch_iter_is_ok( &flat->iter ); }
 
     tsch_flater_t initial = { 0 };
     if( ok ) { initial = *flat; }
     if( ok ) { ok = tsch_flater_prepare_output_end( &initial ); }
 
-    tsch_blob_t message = initial.iter.blob;
-    initial.iter.blob.buf = NULL;
-    tsch_flater_t fl;
-    if( ok ) { ok = (tsch_flater_go_to( &fl, &initial, nam ) != NULL); }
-    if( ok ) { fl.iter.blob = message; }
-
-    if( ok ) { ok = (fl.idx != 0); }   // failed to find location for writing
+    tsch_flater_t fl = initial;
+    if( ok ) { ok = tsch_treeiter_go_to_name( &fl.tree, nam ); }
 
     //analyze the method we need to handle
     if( ok && ((typ == TSCH_BLOB) || (typ == TSCH_UTF8)) )
     {
-        if( (fl.row.ntype == TSCH_BLOB) || (fl.row.ntype == TSCH_UTF8) )
+        if( (fl.tree.row.ntype == TSCH_BLOB) || (fl.tree.row.ntype == TSCH_UTF8) )
         {
             tsch_blob_t tmp = { .buf = buf, .len = len };
-            rv = tsch_iter_write_blob( &fl.iter, fl.row.item, &tmp );
+            rv = tsch_iter_write_blob( &fl.iter, fl.tree.row.item, &tmp );
         }
         else
         {
@@ -1091,31 +1072,31 @@ bool tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_ntype_t t
     else if( ok && ntype_is_numeric( typ ) )
     {
         uint8_t result[8] = { 0 };
-        if( fl.row.ntype == TSCH_FLAG )
+        if( fl.tree.row.ntype == TSCH_FLAG )
         {
             bool value = false;
             ok = (buf != NULL) && valconv( TSCH_BOOL, (uint8_t*)&value, sizeof(value), typ, buf, len );
             if( ok && value )
             {
-                rv = tsch_iter_write_flag( &fl.iter, fl.row.item );
+                rv = tsch_iter_write_flag( &fl.iter, fl.tree.row.item );
                 ok = false;
             }
             else if( ok )
             {
-                if( fl.root != NULL ) { fl.root->has_errors = true; }
+                fl.root->has_errors = true;
                 rv = !fl.error_cb( &fl, TSCH_FLATER_FLAG_FALSE_OMITTED );
                 ok = false;
             }
             else { }
         }
-        if( ok && (fl.row.ntype != TSCH_FLAG) ) { ok = ntype_is_numeric( fl.row.ntype ); }
-        tsch_size_t tolen = fl.row.ntype == TSCH_BOOL ? sizeof(bool) :
-            ntype_is_float( fl.row.ntype ) ? ntype_float_len( fl.row.ntype ) : ntype_int_len( fl.row.ntype );
+        if( ok && (fl.tree.row.ntype != TSCH_FLAG) ) { ok = ntype_is_numeric( fl.tree.row.ntype ); }
+        tsch_size_t tolen = fl.tree.row.ntype == TSCH_BOOL ? sizeof(bool) :
+            ntype_is_float( fl.tree.row.ntype ) ? ntype_float_len( fl.tree.row.ntype ) : ntype_int_len( fl.tree.row.ntype );
 
         if( ok && (tolen == 0) )
         {
             // No simple-TLV numeric type has a zero-sized representation.
-            if( fl.row.ntype != TSCH_BOOL )
+            if( fl.tree.row.ntype != TSCH_BOOL )
             {
                 ok = false;   // disabled combination
             }
@@ -1126,7 +1107,7 @@ bool tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_ntype_t t
                 else { result[0] = (uint8_t)true; }
                 if( ok )
                 {
-                    rv = tsch_iter_write_bool( &fl.iter, fl.row.item, buf ? (bool*)result : (bool*)NULL );
+                    rv = tsch_iter_write_bool( &fl.iter, fl.tree.row.item, buf ? (bool*)result : (bool*)NULL );
                     ok = false;
                 }
             }
@@ -1138,9 +1119,9 @@ bool tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_ntype_t t
         if( (ok) && (buf == NULL) )
         {
             // writing cleared field
-            if( ntype_is_float( fl.row.ntype ) )
+            if( ntype_is_float( fl.tree.row.ntype ) )
             {
-                rv = tsch_iter_write_typX( &fl.iter, fl.row.item, NULL, tolen );
+                rv = tsch_iter_write_typX( &fl.iter, fl.tree.row.item, NULL, tolen );
             }
             ok = false; // writing a cleared non-float field is not supported
         }
@@ -1148,52 +1129,51 @@ bool tsch_flater_write_any( tsch_flater_t *flat, tsch_size_t nam, tsch_ntype_t t
         {
             // go through conversion
             bool converted = false;
-            if( ntype_is_uint( fl.row.ntype ) || ntype_is_sint( fl.row.ntype ) ) { converted = tsch_flater_convert_write_integer( &fl, typ, buf, len, result ); }
+            if( ntype_is_uint( fl.tree.row.ntype ) || ntype_is_sint( fl.tree.row.ntype ) ) { converted = tsch_flater_convert_write_integer( &fl, typ, buf, len, result ); }
             else
             {
-                converted = valconv( fl.row.ntype, result, tolen, typ, buf, len );
-                if( converted && (typ == TSCH_FLOAT64) && (fl.row.ntype == TSCH_FLOAT32) ) { converted = !tsch_flater_report_float( &fl, TSCH_FLATER_SOURCE_TYPE_WIDER, typ, *(double*)buf ); }
+                converted = valconv( fl.tree.row.ntype, result, tolen, typ, buf, len );
+                if( converted && (typ == TSCH_FLOAT64) && (fl.tree.row.ntype == TSCH_FLOAT32) ) { converted = !tsch_flater_report_float( &fl, TSCH_FLATER_SOURCE_TYPE_WIDER, typ, *(double*)buf ); }
             }
             ok = converted;
         }
-        if( ok && ntype_is_uint( fl.row.ntype ) )
+        if( ok && ntype_is_uint( fl.tree.row.ntype ) )
         {
             uint64_t value = 0;
             tsch_size_t write_idx = fl.iter.idx;
             memcpy( &value, result, tolen );
             (void)write_idx;
-            rv = tsch_iter_write_uint( &fl.iter, fl.row.item, value );
+            rv = tsch_iter_write_uint( &fl.iter, fl.tree.row.item, value );
         }
-        if( ok && ntype_is_sint( fl.row.ntype ) )
+        if( ok && ntype_is_sint( fl.tree.row.ntype ) )
         {
             int64_t value = result[tolen - 1] & 0x80 ? -1 : 0;
             tsch_size_t write_idx = fl.iter.idx;
             memcpy( &value, result, tolen );
             (void)write_idx;
-            rv = tsch_iter_write_sint( &fl.iter, fl.row.item, value );
+            rv = tsch_iter_write_sint( &fl.iter, fl.tree.row.item, value );
         }
-        if( ok && (fl.row.ntype == TSCH_BOOL) )
+        if( ok && (fl.tree.row.ntype == TSCH_BOOL) )
         {
             bool value = result[0] != 0;
-            rv = tsch_iter_write_bool( &fl.iter, fl.row.item, &value );
+            rv = tsch_iter_write_bool( &fl.iter, fl.tree.row.item, &value );
         }
-        if( ok && ntype_is_float( fl.row.ntype ) )
+        if( ok && ntype_is_float( fl.tree.row.ntype ) )
         {
-            rv = tsch_iter_write_typX( &fl.iter, fl.row.item, result, tolen );
+            rv = tsch_iter_write_typX( &fl.iter, fl.tree.row.item, result, tolen );
         }
     }
     else { }
 
     if( rv )
     {
-        bool root_has_errors = (flat->root != NULL) && flat->root->has_errors;
+        bool root_has_errors = flat->root->has_errors;
         initial.iter = fl.iter;
-        initial.iter.blob = message;
         ok = tsch_flater_prepare_output_end( &initial );
         if( ok )
         {
             *flat = initial;
-            if( flat->root != NULL ) { flat->root->has_errors = flat->root->has_errors || root_has_errors; }
+            flat->root->has_errors = flat->root->has_errors || root_has_errors;
         }
         else { rv = false; }
     }
@@ -1226,14 +1206,13 @@ bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_
     {
         append_idx = child.iter.idx;
         message = child.iter.blob;
-        child.iter.blob.buf = NULL;
-        rv = (tsch_flater_go_to( &scope_item, &child, nam ) != NULL);
+        scope_item = child;
+        rv = tsch_treeiter_go_to_name( &scope_item.tree, nam );
     }
-    if( rv ) { rv = (scope_item.idx != 0) && (scope_item.idx != TSCH_NOTHING) && (scope_item.row.name == nam) && (scope_item.row.sub != 0); }
+    if( rv ) { rv = (scope_item.tree.row.name == nam) && (scope_item.tree.row.sub != 0); }
     if( rv )
     {
-        scope_item.iter.blob = message;
-        rv = tsch_iter_write_scope( &scope_item.iter, scope_item.row.item );
+        rv = tsch_iter_write_scope( &scope_item.iter, scope_item.tree.row.item );
         changed = rv;
     }
     if( rv ) { rv = tsch_flater_enter_scope( &child, &scope_item ); }
@@ -1246,9 +1225,9 @@ bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_
     if( (!rv) && changed ) { message.buf[append_idx] = 0; }
     if( rv )
     {
-        bool root_has_errors = (flat->root != NULL) && flat->root->has_errors;
+        bool root_has_errors = flat->root->has_errors;
         *flat = scope_item;
-        if( flat->root != NULL ) { flat->root->has_errors = flat->root->has_errors || root_has_errors; }
+        flat->root->has_errors = flat->root->has_errors || root_has_errors;
     }
     return rv;
 }

@@ -80,18 +80,16 @@ bool tsch_flater_strict_error_cb( tsch_flater_t *flat, tsch_flater_error_reason_
  */
 struct tsch_flaterator_s
 {
-    tsch_flatrow_t row;
+    /// Iterator over the current schema flat-tree scope.
+    tsch_treeiter_t tree;
 
-    tsch_size_t scope;
-
-    tsch_size_t idx;
-
+    /// Iterator over the current binary simple-TLV scope.
     tsch_iter_t iter;
 
-    /// Callback-selected validation policy; never NULL after initialization.
+    /// Stable callback-selected validation policy; never NULL after initialization and retained by all derived flaterators.
     tsch_flater_error_cb_t error_cb;
 
-    /// Stable root initialized to self; scoped and navigation copies retain it.
+    /// Stable non-NULL root initialized to self; all scoped and navigation copies retain it.
     tsch_flater_t *root;
 
     /// Sticky root diagnostic state. Access child state through child.root.
@@ -195,7 +193,7 @@ bool tsch_flater_next( tsch_flater_t *flat );
  * @param flat : tsch_flater_t* -the flaterator.
  * @return tsch_flatrow_t*
  */
-#define tsch_flater_get( flat ) (&(flat)->row)
+#define tsch_flater_get( flat ) (&(flat)->tree.row)
 
 /**
  * Get the tag of current item in string format. Will return NULL if there is
@@ -212,7 +210,10 @@ char* tsch_flater_tag_x( tsch_flater_t *flat );
  * @param flat : tsch_flater_t* -the flaterator.
  * @return size_t - the enumerator of name.
  */
-#define tsch_flater_tag_n( flat ) ((flat)->row.name)
+static inline tsch_size_t tsch_flater_tag_n( const tsch_flater_t *flat )
+{
+    return ((flat != NULL) && (flat->tree.idx > 0) && (flat->tree.idx != TSCH_NOTHING)) ? flat->tree.row.name : 0;
+}
 
 /**
  * Check if the parameter matches with tag or name of current item in schema.

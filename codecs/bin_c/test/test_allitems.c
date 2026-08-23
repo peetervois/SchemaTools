@@ -156,7 +156,7 @@ bool test_allitems( void )
     test( tsch_flater_write( &flat, TSCH_NAM_ALLITEMS__test_sint32, &sint32_value ), LINE( "SINT32 write failed" ) );
     test( tsch_flater_write( &flat, TSCH_NAM_ALLITEMS__test_sint8, &sint8_value ), LINE( "SINT8 write failed" ) );
     test( tsch_flater_write( &flat, TSCH_NAM_ALLITEMS__test_flag, &flag ), LINE( "repeated flag write failed" ) );
-    test( (flat.idx == TSCH_NOTHING) && tsch_iter_is_end( &flat.iter ), LINE( "primitive writes must advance the flaterator to TE" ) );
+    test( (flat.tree.idx == TSCH_NOTHING) && tsch_iter_is_end( &flat.iter ), LINE( "primitive writes must advance the flaterator to TE" ) );
     test( hexcompare( output_storage, "a01f a51f00 a91f878e02 ad1ff9f17d b21f041f854541 be1f087a702fd3fcb02840 b61f1061626364c3b6c3a4c3b5c3bcc3b8c3a5 ba1f0f123456789012345678901234567890 c11fffff03 c51fffffffff0f c91fff01 cd1f80807e d11f8080808078 d51f807f a01f 00" ), LINE( "flaterator encoded reference differs" ) );
 
     printf( "   -- Testing fixed-width policy callbacks\n" );
@@ -210,7 +210,7 @@ bool test_allitems( void )
     test( tsch_flater_init_output( &flat, &schema, output_message, NULL ), LINE( "signed integer FLOAT output initialization failed" ) );
     test( tsch_flater_write_scope( &flat, TSCH_NAM_ALLITEMS__test_variadic, write_sint_float_variadic ), LINE( "signed integer FLOAT variadic write failed" ) );
     test( hexcompare( output_storage, "c302 b21f0400e440c6 be1f0800eb2af2548b11c3 00 00" ), LINE( "signed integer FLOAT variadic encoding differs" ) );
-    test( (flat.idx == TSCH_NOTHING) && tsch_iter_is_end( &flat.iter ), LINE( "scope write must advance the flaterator to TE" ) );
+    test( (flat.tree.idx == TSCH_NOTHING) && tsch_iter_is_end( &flat.iter ), LINE( "scope write must advance the flaterator to TE" ) );
     test( tsch_flater_init_input( &flat, &schema, output_message, NULL ), LINE( "signed integer FLOAT input initialization failed" ) );
     test( tsch_flater_next( &flat ) && (tsch_flater_tag_n( &flat ) == TSCH_NAM_ALLITEMS__test_variadic), LINE( "signed integer FLOAT variadic item failed" ) );
     test( tsch_flater_enter_scope( &variadic, &flat ), LINE( "signed integer FLOAT variadic scope entry failed" ) );
@@ -229,6 +229,10 @@ bool test_allitems( void )
     test( tsch_flater_init_input( &flat, &schema, evolution32, NULL ), LINE( "FLOAT32 evolution initialization failed" ) );
     float32_value = 0.0f;
     test( tsch_flater_read( &flat, &float32_value, TSCH_NAM_ALLITEMS__test_float64 ) && (fabsf( float32_value - 12.345f ) <= 0.0005f), LINE( "FLOAT32 wire through FLOAT64 schema failed" ) );
+
+    uint8_t malformed_float_bytes[] = { 0xb2, 0x1f, 0x03, 0x00, 0x00, 0x00, 0x00 };
+    tsch_blob_t malformed_float = { .buf = malformed_float_bytes, .len = sizeof(malformed_float_bytes) };
+    test( tsch_flater_init_input( &flat, &schema, malformed_float, NULL ) && !tsch_flater_next( &flat ) && flat.has_errors, LINE( "FLOAT item with unsupported wire width must be rejected" ) );
 
     test( tsch_flater_init_output( &flat, &schema, output_message, NULL ), LINE( "non-finite output initialization failed" ) );
     float32_value = NAN;

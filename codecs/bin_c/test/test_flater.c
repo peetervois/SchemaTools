@@ -7,11 +7,22 @@ static bool accept_empty_scope( tsch_flater_t *flat )
     return flat != NULL;
 }
 
+static unsigned rewind_callback_count;
+static tsch_flater_error_reason_t rewind_callback_reason;
+
+static bool rewind_error_cb( tsch_flater_t *flat, tsch_flater_error_reason_t reason, ... )
+{
+    rewind_callback_count++;
+    rewind_callback_reason = reason;
+    if( reason == TSCH_FLATER_SCHEMA_UNKNOWN_ITEM ) { (void)tsch_flater_reset( flat ); }
+    return false;
+}
+
 static bool flater_state_is_equal( const tsch_flater_t *left, const tsch_flater_t *right )
 {
-    bool equal = (left->row.schema == right->row.schema) && (left->row.item == right->row.item) && (left->row.name == right->row.name) && (left->row.desc == right->row.desc);
-    equal = equal && (left->row.ntype == right->row.ntype) && (left->row.sub == right->row.sub) && (left->row.next == right->row.next);
-    equal = equal && (left->scope == right->scope) && (left->idx == right->idx);
+    bool equal = (left->tree.row.schema == right->tree.row.schema) && (left->tree.row.item == right->tree.row.item) && (left->tree.row.name == right->tree.row.name) && (left->tree.row.desc == right->tree.row.desc);
+    equal = equal && (left->tree.row.ntype == right->tree.row.ntype) && (left->tree.row.sub == right->tree.row.sub) && (left->tree.row.next == right->tree.row.next);
+    equal = equal && (left->tree.idx == right->tree.idx) && (left->tree.first == right->tree.first) && (left->tree.scope_type == right->tree.scope_type);
     equal = equal && (left->iter.blob.buf == right->iter.blob.buf) && (left->iter.blob.len == right->iter.blob.len) && (left->iter.idx == right->iter.idx) && (left->iter.next == right->iter.next);
     equal = equal && (left->iter.val == right->iter.val) && (left->iter.tag == right->iter.tag) && (left->iter.vlen == right->iter.vlen) && (left->iter.lc == right->iter.lc);
     return equal;
@@ -214,12 +225,17 @@ bool test_flater( void )
         tsch_flater_t unknown_flat;
         test( tsch_flater_init_input( &unknown_flat, &devinfo_schema, unknown_message, NULL ), LINE( "" ) );
         test( tsch_flater_next( &unknown_flat ), LINE( "permissive iteration must advance to the next schema-described item" ) );
-        test( unknown_flat.idx != 0 && tsch_flater_tag_n( &unknown_flat ) == TSCH_NAM_DEVICE_INFO__info, LINE( "" ) );
+        test( unknown_flat.tree.idx != 0 && tsch_flater_tag_n( &unknown_flat ) == TSCH_NAM_DEVICE_INFO__info, LINE( "" ) );
         test( unknown_flat.iter.tag == 0 && unknown_flat.iter.lc == 3, LINE( "" ) );
         test( unknown_flat.has_errors, LINE( "unknown item must set sticky error state" ) );
         test( tsch_flater_init_input( &unknown_flat, &devinfo_schema, unknown_message, tsch_flater_strict_error_cb ), LINE( "" ) );
         test( tsch_flater_next( &unknown_flat ), LINE( "strict policy must also skip schema-unknown items" ) );
         test( unknown_flat.has_errors && (unknown_flat.iter.tag == 0) && (unknown_flat.iter.lc == 3), LINE( "strict unknown-item diagnostics failed" ) );
+
+        rewind_callback_count = 0;
+        test( tsch_flater_init_input( &unknown_flat, &devinfo_schema, unknown_message, rewind_error_cb ), LINE( "rewind callback initialization failed" ) );
+        test( !tsch_flater_next( &unknown_flat ), LINE( "callback iterator rewind must stop traversal" ) );
+        test( (rewind_callback_count == 2) && (rewind_callback_reason == TSCH_FLATER_UNSAFE_WIRE_STRUCTURE) && unknown_flat.has_errors, LINE( "callback iterator rewind diagnostics failed" ) );
 
         uint8_t recoverable_malformed_items[] = { 0x03, 0x04, 0x0a, 0x01, 'A', 0x00, 0x00 };
         tsch_blob_t recoverable_malformed_message = { .buf = recoverable_malformed_items, .len = sizeof(recoverable_malformed_items) };
@@ -302,24 +318,22 @@ bool test_flater( void )
         test( tsch_flater_tag_n( &schbin_flat ) == 3,
             LINE( "VARIADIC must accept repeated tags" ) );
 
-        tsch_flater_t schema_root;
-        test( tsch_flater_init_input( &schema_root, &variadic_schema, variadic_message, NULL ), LINE( "" ) );
-        schema_root.iter.blob.buf = NULL;
-        tsch_flater_t schema_item;
-        tsch_flater_go_to( &schema_item, &schema_root, 1 );
-        tsch_flater_t schema_collection;
-        test( tsch_flater_enter_scope( &schema_collection, &schema_item ), LINE( "" ) );
-        test( tsch_flater_next( &schema_collection ), LINE( "schema-only iteration failed" ) );
-        test( tsch_flater_tag_n( &schema_collection ) == 2,
-            LINE( "schema-only child must start at its first row" ) );
-        test( !tsch_flater_next( &schema_collection ), LINE( "schema-only iteration must return false after its last row" ) );
+        tsch_treeiter_t schema_root;
+        test( tsch_treeiter_init( &schema_root, &variadic_schema ), LINE( "" ) );
+        test( tsch_treeiter_go_to_name( &schema_root, 1 ), LINE( "schema-only root lookup failed" ) );
+        tsch_treeiter_t schema_collection;
+        test( tsch_treeiter_enter_scope( &schema_collection, &schema_root ), LINE( "" ) );
+        test( tsch_treeiter_next( &schema_collection ), LINE( "schema-only iteration failed" ) );
+        test( schema_collection.row.name == 2, LINE( "schema-only child must start at its first row" ) );
+        test( !tsch_treeiter_next( &schema_collection ), LINE( "schema-only iteration must return false after its last row" ) );
         test( schema_collection.idx == 0, LINE( "schema-only iteration must return false after its last row" ) );
-        tsch_flater_reset( &schema_collection );
-        test( tsch_flater_next( &schema_collection ), LINE( "reset schema-only iteration failed" ) );
-        test( tsch_flater_tag_n( &schema_collection ) == 2,
-            LINE( "schema-only child reset must preserve its scope" ) );
+        tsch_treeiter_reset( &schema_collection );
+        test( tsch_treeiter_next( &schema_collection ), LINE( "reset schema-only iteration failed" ) );
+        test( schema_collection.row.name == 2, LINE( "schema-only child reset must preserve its scope" ) );
 
         tsch_flater_init_input( &fl, &devinfo_schema, msg, NULL );
+        test( fl.root == &fl, LINE( "root flaterator must point to itself" ) );
+        test( fl.error_cb == tsch_flater_permissive_error_cb, LINE( "null callback must select the permissive policy" ) );
 
         test( tsch_flater_next( &fl ), LINE( "root iteration failed" ) );
         test( tsch_flater_tag_n(&fl) == TSCH_NAM_DEVICE_INFO__info, LINE( "" ) );
@@ -339,6 +353,8 @@ bool test_flater( void )
 
         tsch_flater_t fc;
         test( tsch_flater_enter_scope( &fc, &fl ), LINE( "" ) );
+        test( fc.root == fl.root, LINE( "child flaterator must retain the root pointer" ) );
+        test( fc.error_cb == fl.error_cb, LINE( "child flaterator must retain the error callback" ) );
         test( tsch_flater_next( &fc ), LINE( "first child iteration failed" ) );
         test( tsch_flater_tag_n(&fc) == TSCH_NAM_DEVICE_INFO__info_msglen, LINE( "" ) );
         tag_x = tsch_flater_tag_x( &fc );
@@ -366,6 +382,8 @@ bool test_flater( void )
         test(
             tsch_flater_tag_n(tsch_flater_go_to(&found, &fc, TSCH_NAM_DEVICE_INFO__info_slice)) == TSCH_NAM_DEVICE_INFO__info_slice,
             LINE( "" ) );
+        test( found.root == fc.root, LINE( "navigation copy must retain the root pointer" ) );
+        test( found.error_cb == fc.error_cb, LINE( "navigation copy must retain the error callback" ) );
         test( memcmp( &fc, &initial_fc, sizeof(fc) ) == 0, LINE( "initial position must remain unchanged" ) );
         test( tsch_flater_tag_n(tsch_flater_go_to(&found, &fc, TSCH_NAM_DEVICE_INFO__info_msglen)) ==
             TSCH_NAM_DEVICE_INFO__info_msglen, LINE( "" ) );
@@ -617,6 +635,8 @@ bool test_flater( void )
         ok = ok && TSCH_FLATER_WRITE_SCOPE( &structure_flat, TSCH_NAM_DEVICE_INFO__info )
         {
             writer_received_temporary = (sfl != &structure_flat);
+            test( sfl->root == &structure_flat, LINE( "scope writer must retain the root output flaterator" ) );
+            test( sfl->error_cb == structure_flat.error_cb, LINE( "scope writer must retain the error callback" ) );
             uint8_t mslen = 140;
             ok = ok && tsch_flater_write( sfl, TSCH_NAM_DEVICE_INFO__info_msglen, &mslen );
             ok = ok && TSCH_FLATER_WRITE_SCOPE( sfl, TSCH_NAM_DEVICE_INFO__info_slice )
@@ -634,7 +654,7 @@ bool test_flater( void )
         TSCH_FLATER_CLOSE_SCOPE;
         test( ok, LINE(""));
         test( writer_received_temporary, LINE( "scope writer must receive a temporary child flaterator" ) );
-        test( (structure_flat.idx == TSCH_NOTHING) && tsch_iter_is_end( &structure_flat.iter ), LINE( "successful scope write must advance to TE" ) );
+        test( (structure_flat.tree.idx == TSCH_NOTHING) && tsch_iter_is_end( &structure_flat.iter ), LINE( "successful scope write must advance to TE" ) );
         tsch_flater_t structure_input;
         test( tsch_flater_init_input( &structure_input, &devinfo_schema, structure_msg, NULL ), LINE( "structure input initialization failed" ) );
         test( tsch_flater_read(&structure_input, &u8, TSCH_NAM_DEVICE_INFO__info, TSCH_NAM_DEVICE_INFO__info_msglen), LINE(""));
@@ -661,7 +681,7 @@ bool test_flater( void )
         test( flater_state_is_equal( &invalid_argument_flat, &invalid_argument_before ), LINE( "rejected scope writer must preserve the flaterator" ) );
         test( invalid_argument_buf[0] == 0, LINE( "rejected scope writer must preserve the message" ) );
         test( tsch_flater_write_scope( &invalid_argument_flat, TSCH_NAM_DEVICE_INFO__info, accept_empty_scope ), LINE( "empty scope writing failed" ) );
-        test( (invalid_argument_flat.idx == TSCH_NOTHING) && tsch_iter_is_end( &invalid_argument_flat.iter ), LINE( "empty scope write must advance to TE" ) );
+        test( (invalid_argument_flat.tree.idx == TSCH_NOTHING) && tsch_iter_is_end( &invalid_argument_flat.iter ), LINE( "empty scope write must advance to TE" ) );
         test( (invalid_argument_buf[0] == 3) && (invalid_argument_buf[1] == 0) && (invalid_argument_buf[2] == 0), LINE( "empty scope encoding differs" ) );
 
         uint8_t exact_scope_buf[3] = { 0xa5, 0xa5, 0xa5 };
@@ -732,7 +752,7 @@ bool test_flater( void )
         }
         TSCH_FLATER_CLOSE_SCOPE;
         test( continued, LINE( "parent scope must continue after nested rollback" ) );
-        test( (continuation_flat.idx == TSCH_NOTHING) && tsch_iter_is_end( &continuation_flat.iter ), LINE( "continued scope write must advance to TE" ) );
+        test( (continuation_flat.tree.idx == TSCH_NOTHING) && tsch_iter_is_end( &continuation_flat.iter ), LINE( "continued scope write must advance to TE" ) );
         uint8_t continuation_text[8] = { 0 };
         tsch_blob_t continuation_value = { .buf = continuation_text, .len = sizeof(continuation_text) };
         tsch_flater_t continuation_input;
