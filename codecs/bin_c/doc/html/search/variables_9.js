@@ -1,4 +1,7 @@
 var searchData=
 [
-  ['tag_0',['tag',['../structtsch__iter__t.html#acefcfe6efe515a853a15ca036f4d63f9',1,'tsch_iter_t']]]
+  ['schema_0',['schema',['../structtsch__flatrow__s.html#a87e1f741d0939f0d42ec6fee6af5813e',1,'tsch_flatrow_s']]],
+  ['scope_5ftype_1',['scope_type',['../structtsch__treeiter__s.html#a684e1ef7f6b323239c8518957b0f48cf',1,'tsch_treeiter_s']]],
+  ['status_2',['status',['../structtsch__iter__t.html#ade818037fd6c985038ff29656089758d',1,'tsch_iter_t']]],
+  ['sub_3',['sub',['../structtsch__flatrow__s.html#a1335050ea23c4a9baa6033807567da1b',1,'tsch_flatrow_s']]]
 ];

@@ -76,7 +76,8 @@ bool tsch_flater_permissive_error_cb( tsch_flater_t *flat, tsch_flater_error_rea
 bool tsch_flater_strict_error_cb( tsch_flater_t *flat, tsch_flater_error_reason_t reason, ... );
 
 /**
- * Iterator into the flat three
+ * Schema-aware iterator over one matching binary and flat-tree scope.
+ * Pure flat-tree navigation uses tsch_treeiter_t directly.
  */
 struct tsch_flaterator_s
 {
@@ -335,10 +336,11 @@ static inline tsch_size_t tsch_flater_tag_n( const tsch_flater_t *flat )
 
 
 /**
- * Callback function type for writing scope contents. The scope is already opened and when the function
- * returns true, the scope will be closed.
+ * Callback function type for transactionally writing scope contents. The
+ * scope is already opened and positioned at its empty TE. Returning true asks
+ * the creator to close and commit it; returning false rolls the scope back.
  *
- * @param flat : tsch_flater_t* - the flaterator that is aligned to the beginning of the scope.
+ * @param flat : tsch_flater_t* - independent child flaterator ready for writes.
  * @return bool - true if all writing went well, false when the writing of scope shall be rolled back.
  */
 typedef bool (*tsch_flater_scope_writer_f)( tsch_flater_t *flat );
@@ -363,13 +365,18 @@ typedef bool (*tsch_flater_scope_writer_f)( tsch_flater_t *flat );
  * @return bool - true when the scope writing was successful.
  *
  * @code
- * bool ok = TSCH_FLATER_WRITE_SCOPE( &fl, TSCH_NAM_DEVICE_INFO__info )
+ * static bool write_info( tsch_flater_t *scope )
  * {
  *     uint32_t message_length = 256;
- *     return tsch_flater_write( sfl, TSCH_NAM_DEVICE_INFO__info_msglen, &message_length );
+ *     return tsch_flater_write( scope, TSCH_NAM_DEVICE_INFO__info_msglen, &message_length );
  * }
- * TSCH_FLATER_CLOSE_SCOPE;
+ *
+ * bool ok = tsch_flater_scope_creator( &fl, TSCH_NAM_DEVICE_INFO__info, write_info );
  * @endcode
+ *
+ * TSCH_FLATER_WRITE_SCOPE() provides concise inline syntax for the same
+ * transactional operation, with the GNU nested-function limitation documented
+ * at that macro.
  */
 bool tsch_flater_scope_creator( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_scope_writer_f writer );
 
@@ -387,6 +394,13 @@ bool tsch_flater_scope_creator( tsch_flater_t *flat, tsch_size_t nam, tsch_flate
  * @param parent : tsch_flater_t* - parent positioned at its output TE.
  * @param nam : tsch_size_t - schema name of the COLLECTION or VARIADIC.
  * @return bool - true on success, false on failure.
+ *
+ * @code
+ * tsch_flater_t info;
+ * bool ok = tsch_flater_write_scope( &info, &root, TSCH_NAM_DEVICE_INFO__info );
+ * if( ok ) { ok = tsch_flater_write( &info, TSCH_NAM_DEVICE_INFO__info_msglen, &message_length ); }
+ * if( ok ) { ok = tsch_flater_write_end( &info, &root ); }
+ * @endcode
  */
 bool tsch_flater_write_scope( tsch_flater_t *scope, tsch_flater_t *parent, tsch_size_t nam );
 
@@ -413,20 +427,28 @@ bool tsch_flater_write_end( tsch_flater_t *scope, tsch_flater_t *parent );
 #endif
 
 /**
- * Macro sugar that helps to write the code more understandable of what it does. Requires gnu11 standard.
+ * Transactional scope-writing syntax using a GNU C nested callback function.
+ * Requires the gnu11 standard. The complete opened scope is rolled back when
+ * the body returns false or closing fails.
+ *
+ * On targets where GCC implements nested functions with stack trampolines,
+ * taking the callback address can mark the translation unit as requiring an
+ * executable stack. The linker may consequently warn that the object
+ * "requires executable stack (because the .note.GNU-stack section is
+ * executable)". Applications that prohibit executable stacks shall use
+ * tsch_flater_scope_creator() with an ordinary file-scope callback, or use the
+ * manual tsch_flater_write_scope()/tsch_flater_write_end() interface.
  *
  * @code
- * rv = rv & TSCH_FLATER_WRITE_SCOPE( &fl, TSCH_NAM_DEVICE_INFO_name )
+ * rv = rv && TSCH_FLATER_WRITE_SCOPE( &fl, TSCH_NAM_DEVICE_INFO__info )
  * {
- *      // this is nested function scope that is placed as argument for write_scope
- *      bool srv = true;
- *      uint32_t origin = get_my_missing_origin();
- *      srv = srv && ( tsch_flater_write_any( sfl, &origin, sizeof(origin), TSCH_NAM_DEVICE_INFO_orig ) > 0 );
- *      srv = srv && ( tsch_flater_write_any( sfl, NULL, 20, TSCH_NAM_DEVICE_INFO_data ) > 0 );
- *      return srv;
+ *     uint32_t message_length = 256;
+ *     return tsch_flater_write( sfl, TSCH_NAM_DEVICE_INFO__info_msglen, &message_length );
  * }
  * TSCH_FLATER_CLOSE_SCOPE;
  * @endcode
+ *
+ * Using it may cause linker waring: "requires executable stack (because the .note.GNU-stack section is executable)"
  */
 #define TSCH_FLATER_WRITE_SCOPE( fl, nam )                                               \
     ({                                                                                   \

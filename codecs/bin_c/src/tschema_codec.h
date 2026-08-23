@@ -367,7 +367,8 @@ bool tsch_iter_next( tsch_iter_t *iter )
  *
  * One byte at the end of the parent's remaining storage is excluded from the
  * child. Each nested scope therefore excludes its enclosing scope's trailing TE
- * without storing a depth counter.
+ * without storing a depth counter. This function enters an existing input TC;
+ * tsch_iter_write_scope() atomically creates and enters a new output TC.
  *
  * @param scope : tsch_iter_t* - child iterator storage to initialize
  * @param parent : tsch_iter_t* - iterator pointing at TC
@@ -421,7 +422,7 @@ bool tsch_iter_write_scope( tsch_iter_t *scope, tsch_iter_t *parent, tsch_size_t
  * automatic TE used by its parent iterator. When parent is not NULL, it must
  * still point at the TC from which iter was created; it is advanced to the TE
  * following the closed child. The child excludes the final byte reserved by
- * tsch_iter_enter_scope(). On success iter is invalidated.
+ * scope entry. On success iter is invalidated.
  *
  * @arg iter - the independently managed scope iterator
  * @arg parent - iterator on the enclosing TC, or NULL when it is not retained

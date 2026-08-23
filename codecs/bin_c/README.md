@@ -8,14 +8,16 @@ the output.
 
 ## Interfaces
 
-The codec has two layers:
+The codec has three cooperating interfaces:
 
 - `src/tschema_codec.h` provides raw TLV iteration and writing. Use it when the
   application already knows every tag and type.
-- `src/tschema_check.h` combines the TLV iterator with a generated flat-tree schema. Use
-  it when incoming tags and types must be checked against a schema.
+- `src/tschema_treeiter.h` provides schema-only navigation over one scope of a generated
+  flat tree. It reads no binary message and invokes no validation callback.
+- `src/tschema_check.h` combines one TLV iterator and one flat-tree iterator in a
+  flaterator. Use it when incoming tags and types must be checked against a schema.
 
-Neither layer changes the wire-format rules. `FLAG` uses TF; `BOOL`, `UINT8`–`UINT64`
+None of these interfaces changes the wire-format rules. `FLAG` uses TF; `BOOL`, `UINT8`–`UINT64`
 and `SINT8`–`SINT64` use TV; byte strings use TLV; and collections use TC followed by TE.
 
 ## Generate and load a schema
@@ -87,46 +89,73 @@ unchanged. Every raw iterator value writer returns `true` on success and `false`
 failure, including empty BLOB and UTF8 values. Keep input and output storage
 non-overlapping.
 
-Each iterator represents exactly one scope. When it points at a TC item, initialise a
-separate child iterator with `tsch_iter_enter_scope(&child, &parent)`. Scope entry excludes
-one trailing byte belonging to the parent. Repeating this for nested scopes reduces the
-visible buffer by one byte per enclosing scope without retaining a nesting counter. The
-child stops at that collection's TE; the parent remains on the TC and its next step skips
-the complete collection. The child's blob begins at the collection contents, and its
-indexes begin at zero, so resetting it returns to the beginning of that scope.
-`tsch_iter_next()` uses a temporary nesting depth only while skipping nested TC items.
+Each iterator represents exactly one scope. While reading, when a parent points at a TC
+item, initialise a separate child iterator with
+`tsch_iter_enter_scope(&child, &parent)`. Scope entry excludes one trailing byte belonging
+to the parent. Repeating this for nested scopes reduces the visible buffer by one byte per
+enclosing scope without retaining a nesting counter. The child stops at that collection's
+TE; the parent remains on the TC and its next step skips the complete collection. The
+child's blob begins at the collection contents, and its indexes begin at zero, so resetting
+it returns to the beginning of that scope. `tsch_iter_next()` uses a temporary nesting
+depth only while skipping nested TC items.
 
 While writing, the current automatic TE is the append position. An appended item replaces
 that TE and supplies the next one. Primitive writes leave the iterator on this new TE, so
-primitive items can be appended consecutively without calling `tsch_iter_next()`. A TC write
-stays on the TC header so a child iterator can be initialized from it. The child iterator
-can be written immediately after entering an empty formatted scope; no initial
-`tsch_iter_next()` is needed. Reading still starts with `tsch_iter_next()`, so its first item
-is not skipped. The child cannot advance past its own TE. After finishing a child,
-`tsch_iter_write_end()` supplies the automatic TE at which its parent can continue
-appending. Pass the parent as `tsch_iter_write_end(&child, &parent)` to advance it to that
-TE; pass `NULL` if no parent iterator was retained. A successfully closed child is
-invalidated.
+primitive items can be appended consecutively without calling `tsch_iter_next()`. Open a
+new TC with `tsch_iter_write_scope(&child, &parent, tag)`. This atomically appends the TC,
+leaves the parent on its TC header, and initialises the separate child on its empty TE,
+ready for immediate writes. No separate `tsch_iter_enter_scope()` or initial
+`tsch_iter_next()` call is needed. If opening fails, the binary and both iterator objects
+remain unchanged. Reading still starts with `tsch_iter_next()`, so its first item is not
+skipped. The child cannot advance past its own TE.
+
+After finishing a written child, call `tsch_iter_write_end(&child, &parent)`. It invalidates
+the child and advances the retained parent to its enclosing automatic TE, where another
+item can be appended. Passing `NULL` as the parent closes and invalidates the child without
+advancing retained parent storage.
 
 At the root, message framing belongs to the application. A bounded message may end at
 `blob.len`; a TE may also be present when the encoding or transport uses one. Nested
 collections always end with TE.
 
+## Schema flat-tree iterator
+
+`tsch_treeiter_t` navigates one scope of a generated schema without constructing a binary
+iterator or flaterator. `tsch_treeiter_next()` follows direct-child `next` links and skips
+subtrees. Name and tag lookup also search only direct children; a failed lookup preserves
+the original position. Enter a selected COLLECTION or VARIADIC explicitly into separate
+child storage. Resetting either object returns it to before the first row of its own scope.
+
+```c
+tsch_treeiter_t root;
+tsch_treeiter_t info;
+bool ok = tsch_treeiter_init(&root, schema);
+
+if (ok) { ok = tsch_treeiter_go_to_name(&root, TSCH_NAM_DEVICE_INFO__info); }
+if (ok) { ok = tsch_treeiter_enter_scope(&info, &root); }
+if (ok) { ok = tsch_treeiter_go_to_name(&info, TSCH_NAM_DEVICE_INFO__info_msglen); }
+```
+
+The tree iterator owns only schema navigation state. It allocates no collection storage,
+does not inspect a Simple-TLV buffer, and does not invoke a flaterator error callback.
+
 ## Schema-aware flaterator
 
 The flaterator combines a low-level iterator with a generated schema flat tree. For each
 message item it identifies the corresponding schema row, exposes the schema name and type,
-and provides typed reads and schema-directed writes. In permissive builds it skips
-well-formed items not described by the schema; strict builds stop on unknown items and
-duplicate COLLECTION tags. VARIADIC tags may repeat in either mode.
+and provides typed reads and schema-directed writes. Validation policy is selected by the
+error callback given to `tsch_flater_init_input()` or `tsch_flater_init_output()`; `NULL`
+selects the permissive callback. Unknown schema items are reported and skipped by both
+provided policies. The strict callback additionally rejects clamps and skips confirmed
+duplicate COLLECTION tags. VARIADIC tags may repeat under either policy.
 
 A `tsch_flater_t` represents one schema scope and its matching binary scope. When it
 points at a COLLECTION or VARIADIC, initialise a separate child with
 `tsch_flater_enter_scope(&child, &parent)`. Resetting the child returns to the beginning
 of that child scope, while the parent remains positioned on the scope item. Use a normal
 structure copy when only an independent copy of the same scope is needed.
-`tsch_flater_write_scope()` uses the same scope entry, so its callback sees capacity
-reduced by one byte for every enclosing scope that still needs a TE.
+The binary and tree iterators are kept in matching scopes; pure schema lookup uses
+`tsch_treeiter_t` instead of a flaterator with a special binary-buffer state.
 
 ### Reading a schema-described message
 
@@ -171,12 +200,14 @@ bool read_device_info(
 }
 ```
 
-### Creating a message with scope callbacks
+### Creating a message transactionally with scope callbacks
 
-`tsch_flater_init_output()` formats the output buffer. `TSCH_FLATER_WRITE_SCOPE` opens a
-schema-described COLLECTION or VARIADIC and supplies its child flaterator as `sfl` to the callback body.
-Returning false, failing to close the scope, or running out of space rolls the scope write
-back. The scoped syntax uses GNU C nested functions and therefore requires `gnu11`.
+`tsch_flater_init_output()` formats the output buffer and positions the root on its empty
+TE. `TSCH_FLATER_WRITE_SCOPE` calls `tsch_flater_scope_creator()` to open a
+schema-described COLLECTION or VARIADIC and supplies its child flaterator as `sfl` to the
+callback body. Returning false, failing to close the scope, or running out of space rolls
+the complete scope write back. On success the original flaterator advances to its next
+output TE. The scoped syntax uses GNU C nested functions and therefore requires `gnu11`.
 
 ```c
 bool write_device_info(tsch_schema_t *schema, tsch_blob_t response)
@@ -194,22 +225,22 @@ bool write_device_info(tsch_schema_t *schema, tsch_blob_t response)
         if (rv) { rv = tsch_flater_write(
                            sfl,
                            TSCH_NAM_DEVICE_INFO__info_msglen,
-                           &message_length) != 0; }
+                           &message_length); }
 
         if (rv) { rv = TSCH_FLATER_WRITE_SCOPE(
             sfl,
-            TSCH_NAM_DEVICE_INFO__info_schurl)
+            TSCH_NAM_DEVICE_INFO__info_slice)
         {
             uint32_t origin = 0;
             bool rv = true;
             if (rv) { rv = tsch_flater_write(
                                sfl,
                                TSCH_NAM_DEVICE_INFO__info_slice_orig,
-                               &origin) != 0; }
+                               &origin); }
             if (rv) { rv = tsch_flater_write(
                                sfl,
                                TSCH_NAM_DEVICE_INFO__info_slice_data,
-                               "https://example.com/device.schema") != 0; }
+                               "https://example.com/device.schema"); }
             return rv;
         }
         TSCH_FLATER_CLOSE_SCOPE;
@@ -221,6 +252,34 @@ bool write_device_info(tsch_schema_t *schema, tsch_blob_t response)
     return rv;
 }
 ```
+
+### Creating a message with manual scope ownership
+
+The manual flaterator lifecycle mirrors the raw iterator lifecycle. The parent must be at
+its current output TE and the child must be a distinct object. On successful
+`tsch_flater_write_scope(&child, &parent, name)`, the parent remains on the selected TC and
+the child is on the empty child TE, ready for immediate writes. Close only with the
+retained matching parent. `tsch_flater_write_end(&child, &parent)` invalidates the child
+and advances the parent to its next output TE.
+
+```c
+tsch_flater_t root;
+tsch_flater_t info;
+bool ok = tsch_flater_init_output(&root, schema, response, NULL);
+
+if (ok) { ok = tsch_flater_write_scope(&info, &root, TSCH_NAM_DEVICE_INFO__info); }
+if (ok)
+{
+    uint32_t message_length = 256;
+    ok = tsch_flater_write(&info, TSCH_NAM_DEVICE_INFO__info_msglen, &message_length);
+}
+if (ok) { ok = tsch_flater_write_end(&info, &root); }
+```
+
+Opening is atomic: a failed open preserves the message, parent, and child storage. Manual
+scope management does not roll back an already opened scope if a later body write or close
+fails. Use `tsch_flater_scope_creator()` or `TSCH_FLATER_WRITE_SCOPE` when the complete
+scope body must be transactional.
 
 The canonical device-information schema is
 [`test/device_info.schema`](test/device_info.schema). Its UTF8 fields are direct TLV

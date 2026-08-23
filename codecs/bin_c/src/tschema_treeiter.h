@@ -263,7 +263,10 @@ struct tsch_treeiter_s
     tsch_ntype_t scope_type;
 };
 
-/** Initialize a schema-only iterator for the root flat-tree scope. */
+/**
+ * Initialize a schema-only iterator before the first direct row of the root
+ * flat-tree scope. No binary message iterator or flaterator is required.
+ */
 bool tsch_treeiter_init( tsch_treeiter_t *tree, tsch_schema_t *schema );
 
 /** Reset a tree iterator to before the first direct child of its current scope. */
@@ -272,7 +275,11 @@ tsch_treeiter_t* tsch_treeiter_reset( tsch_treeiter_t *tree );
 /** Advance to the next direct child row without entering nested scopes. */
 bool tsch_treeiter_next( tsch_treeiter_t *tree );
 
-/** Initialize separate iterator storage for the child scope selected by parent. */
+/**
+ * Initialize separate iterator storage before the first row of the COLLECTION
+ * or VARIADIC selected by parent. Parent is left unchanged and scope must not
+ * alias parent.
+ */
 bool tsch_treeiter_enter_scope( tsch_treeiter_t *scope, const tsch_treeiter_t *parent );
 
 /** Find a name among the direct children of the current scope. Failure preserves position. */

@@ -50,7 +50,8 @@ var NAVTREE =
 
 var NAVTREEINDEX =
 [
-"annotated.html"
+"annotated.html",
+"tschema__treeiter_8h.html#a88d63efad47ffe6add1c9786b51156c9aef24eb9ac9d9feea1a67fe364fcc7018"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronization';

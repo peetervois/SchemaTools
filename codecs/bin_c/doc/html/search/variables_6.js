@@ -1,7 +1,6 @@
 var searchData=
 [
-  ['name_0',['name',['../structtsch__flatrow__s.html#a40a21e3c31d72e950c53edf16e675ce4',1,'tsch_flatrow_s']]],
-  ['names_1',['names',['../structtsch__schema__s.html#abdac14ff3c585e0201af3d06531167b8',1,'tsch_schema_s']]],
-  ['next_2',['next',['../structtsch__flatrow__s.html#af48ba81e8c3d17b6f1717789c81a20a5',1,'tsch_flatrow_s::next'],['../structtsch__iter__t.html#af48ba81e8c3d17b6f1717789c81a20a5',1,'tsch_iter_t::next']]],
-  ['ntype_3',['ntype',['../structtsch__flatrow__s.html#a3397e9349d6b52db70cb6bf1d3306567',1,'tsch_flatrow_s']]]
+  ['largest_5ftag_0',['largest_tag',['../structtsch__flaterator__s.html#a2b400c986918bf4695d2f0e1c57df24c',1,'tsch_flaterator_s']]],
+  ['lc_1',['lc',['../structtsch__iter__t.html#ac36bf2729bef1b4b1d45aac86e02f677',1,'tsch_iter_t']]],
+  ['len_2',['len',['../structtsch__blob__t.html#a6b1460c3c884e3e605b0f65c4b6c6e36',1,'tsch_blob_t']]]
 ];

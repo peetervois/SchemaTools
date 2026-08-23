@@ -8,12 +8,12 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
 
 ## Current repository state
 
-- Repository: `/home/peeter/Projektid/Tauria/SchemaTools`, branch `simple_tlv`.
-- HEAD: `a6ab930 reintroduce sized integers and implement strict validation with policy
-  and detailed issue reporting.`
-- The fixed-width integer and callback-policy task is complete and committed. Current
-  uncommitted work removes the completed `AI_TASK.md`, refreshes this handoff, and
-  regenerates the C Doxygen documentation with corrected API comment markup.
+- Repository: `/home/peeter/Projektid/Tauria/SchemaTools`, branch `master`.
+- HEAD: `3c098a8 Rename the callback API, add manual tsch_flater_write_scope() and
+  tsch_flater_write_end()`.
+- The staged scope-writing and schema-tree separation task is complete through Stage 5.
+  Current uncommitted work updates the C README, public header documentation, this
+  handoff, and generated Doxygen for the stable API; its completed `AI_TASK.md` is removed.
 - There are no current `FIXME` or `TODO` markers under the codec source directories.
 
 ## Core format and design decisions
@@ -26,10 +26,17 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
   Simple-TLV is one concrete codec.
 - Codec writing is append-only. Every writable buffer has an automatic trailing `TE`.
   Failed appends and schema writes roll back the iterator and buffer state.
-- `tsch_iter_t` represents one scope only. `tsch_iter_enter_scope()` creates a child
-  iterator whose `idx` is zero and whose blob starts at the scope contents. Scope entry
-  hides one trailing parent byte for both input and output, accumulating the required
-  scope reduction without a stored depth counter.
+- `tsch_iter_t` represents one scope only. `tsch_iter_enter_scope()` enters an existing
+  input TC. `tsch_iter_write_scope(&child, &parent, tag)` atomically appends and enters a
+  new output TC, returning the child already positioned on its empty TE. Both paths hide
+  one trailing parent byte, accumulating the required nested-scope reduction without a
+  stored depth counter.
+- `tsch_treeiter_t` independently navigates one schema flat-tree scope. Its lookup methods
+  search only direct children, skip subtrees, preserve position on failure, and require no
+  binary iterator, flaterator, callback, or dynamic collection storage.
+- `tsch_flater_t` combines one `tsch_iter_t` and one `tsch_treeiter_t`; every valid
+  flaterator has real binary storage. The former NULL-buffer schema-lookup mode and the
+  separate `scope`, `idx`, and `row` members are gone.
 - The C flaterator is schema-aware and callback-driven. Unknown items are reported and
   skipped. Permissive policy accepts collection duplicates; strict policy confirms and
   skips them. Variadics allow repeats. Strictness is not stored as a boolean.
@@ -47,22 +54,36 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
   - Raw iterators accumulate `MISSING`, `CLAMP_MIN`, `CLAMP_MAX`, and `MALFORMED`
     status bits; `tsch_iter_reset_status()` clears only those diagnostics.
   - Input: `tsch_iter_init_input()` and `tsch_iter_next()`.
-  - Output: `tsch_iter_init_output()`, `tsch_iter_append()`,
-    `tsch_iter_write_scope()`, and `tsch_iter_write_end()`.
+  - Output: `tsch_iter_init_output()`, `tsch_iter_append()`, atomic
+    `tsch_iter_write_scope(&child, &parent, tag)`, and
+    `tsch_iter_write_end(&child, &parent)`.
   - Scoping: `tsch_iter_enter_scope()` and `tsch_blob_slice()`.
   - Removed obsolete predicates: `tsch_iter_is_null()` and `tsch_iter_is_scope()`.
+- `codecs/bin_c/src/tschema_treeiter.h/.c`
+  - Data: `tsch_flatrow_t` and schema-only `tsch_treeiter_t` state (`row`, `idx`,
+    `first`, and `scope_type`).
+  - Navigation: init/reset/next, explicit child entry, and current-scope name/tag lookup.
 - `codecs/bin_c/src/tschema_check.h/.c`
-  - Data: `tsch_schema_t`, flat schema rows, and `tsch_flater_t`.
+  - Data: `tsch_schema_t` and `tsch_flater_t`, which owns matching binary and tree
+    iterators plus callback/root/error and duplicate-tracking state.
   - `tsch_flater_init_input()` and `tsch_flater_init_output()` take an error callback;
     NULL selects permissive policy. Public permissive/strict variadic and va_list
     callbacks are available for delegation.
   - Every diagnostic propagates through `flat->root` to sticky `has_errors`;
     `tsch_flater_reset_errors()` clears it explicitly.
-  - Flaterator navigation, typed read/write wrappers, validation, scope callbacks,
-    conversion helpers, and rollback are implemented here.
+  - `tsch_flater_enter_scope()` enters existing input scopes. Manual output uses atomic
+    `tsch_flater_write_scope(&child, &parent, name)` and
+    `tsch_flater_write_end(&child, &parent)` with matching parent/child ownership.
+  - `tsch_flater_scope_creator()` is the callback-based transactional helper;
+    `TSCH_FLATER_WRITE_SCOPE` calls it. Manual scope management intentionally does not
+    roll back an already opened scope after a later application write fails.
+  - Flaterator navigation, typed read/write wrappers, validation, conversion helpers,
+    and transactional rollback are implemented here.
 - `codecs/bin_c/test/test_buf.c`, `test_flater.c`, and `test_allitems.c`
-  cover malformed input, append capacity/rollback, slices, TLV sizes, schema tag names,
-  strict/permissive behavior, float evolution, and signed-integer to float writes.
+  cover malformed input, append capacity/rollback, raw and schema-aware atomic scope
+  lifecycle, nested COLLECTION/VARIADIC writing, tree-only navigation, slices, TLV sizes,
+  schema tag names, strict/permissive behavior, float evolution, and signed-integer to
+  float writes.
 
 ## Numeric rules
 
@@ -109,9 +130,9 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
 
 ## Tests and coverage
 
-- The latest C coverage run reported **589 checks, 0 failures**. CTest's `1/1`
-  counts test executables, not individual checks. Source-only coverage is **87.0%**
-  lines, **100.0%** functions, and **68.1%** branches.
+- The latest C coverage run reported **693 checks, 0 failures**. CTest's `1/1`
+  counts test executables, not individual checks. Source-only coverage is **87.9%**
+  lines, **100.0%** functions, and **71.1%** branches.
 - C coverage is generated with:
 
   `cmake --build codecs/bin_c/test/build --target coverage`
@@ -141,8 +162,8 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
 
 ## Open items / checks worth doing next
 
-1. Re-audit append and nested `tsch_flater_write_scope()` rollback with deliberate
-   callback failures and every supported `tsch_size_t` width.
+1. Consider whether the raw `tsch_iter_write_end(..., NULL)` form is still useful now
+   that normal manual scope ownership retains and advances the parent.
 2. Run C tests and coverage with the intended Fedora 42 compiler/toolchain; inspect all
    warnings, including the existing executable-stack linker warning from test code.
 3. Audit any remaining private legacy naming (for example `v_tausch_flater_go_to`) and
@@ -151,9 +172,10 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
    conversion rules change.
 
 The tracked C API documentation in `codecs/bin_c/doc/html/` was regenerated with
-Doxygen 1.14.0 after the fixed-width codec work. Its portable `Doxyfile` reads only
-`codecs/bin_c/README.md` and `codecs/bin_c/src/`, excluding tests, build products, and
-coverage output. Regenerate it from `codecs/bin_c/doc/` with `doxygen Doxyfile`.
+Doxygen 1.14.0 after the tree-iterator and scope-writing API work. Its portable
+`Doxyfile` reads only `codecs/bin_c/README.md` and `codecs/bin_c/src/`, excluding tests,
+build products, and coverage output. Regenerate it from `codecs/bin_c/doc/` with
+`doxygen Doxyfile`.
 
 ## Handoff update rule
 
