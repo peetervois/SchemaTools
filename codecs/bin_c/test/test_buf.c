@@ -72,20 +72,18 @@ bool test_buf( void )
     test( tsch_iter_write( &root, 4, &blob ), LINE("writing TLV failed") );
 
     test( tsch_iter_is_end( &root ), LINE("TLV write must advance to TE") );
-    test( tsch_iter_write_scope( &root, 5 ), LINE("writing TC failed") );
     tsch_iter_t child;
-    test( tsch_iter_enter_scope( &child, &root ), LINE("entering TC failed") );
-    test( child.idx == 0 && child.next == 0 && child.val == 0 && child.blob.buf == root.blob.buf + root.next && child.blob.len == root.blob.len - root.next - 1,
+    test( tsch_iter_write_scope( &child, &root, 5 ), LINE("writing and entering TC failed") );
+    test( child.idx == 0 && child.next == 1 && child.val == TSCH_NOTHING && child.blob.buf == root.blob.buf + root.next && child.blob.len == root.blob.len - root.next - 1,
         LINE("output child iterator must reserve its parent TE") );
-    test( !tsch_iter_next( &child ) && tsch_iter_is_end( &child ), LINE("new child must point to TE") );
+    test( tsch_iter_is_end( &child ), LINE("new child must point to decoded TE") );
     bool boolean = true;
     test( tsch_iter_write( &child, 1, &boolean ), LINE("writing BOOL TV failed") );
     test( tsch_iter_is_end( &child ), LINE("BOOL write must stop at child TE") );
-    test( tsch_iter_write_scope( &child, 2 ), LINE("writing nested TC failed") );
     tsch_iter_t grandchild;
-    test( tsch_iter_enter_scope( &grandchild, &child ), LINE("entering nested TC failed") );
+    test( tsch_iter_write_scope( &grandchild, &child, 2 ), LINE("writing and entering nested TC failed") );
     test( grandchild.blob.len == child.blob.len - child.next - 1, LINE("each nested output scope must reserve one additional parent TE") );
-    test( !tsch_iter_next( &grandchild ) && tsch_iter_is_end( &grandchild ), LINE("new grandchild must point to TE") );
+    test( tsch_iter_is_end( &grandchild ), LINE("new grandchild must point to decoded TE") );
     uint8_t u8 = 7;
     test( tsch_iter_write( &grandchild, 1, &u8 ), LINE("writing nested TV failed") );
     tsch_iter_t wrong_parent = root;
@@ -179,15 +177,47 @@ bool test_buf( void )
     tsch_iter_t exact_scope_child;
     test( tsch_iter_init_output( &exact_scope_parent, exact_scope_blob ) == &exact_scope_parent, LINE("exact scope output initialization failed") );
     test( !tsch_iter_next( &exact_scope_parent ) && tsch_iter_is_end( &exact_scope_parent ), LINE("exact scope root TE missing") );
-    test( tsch_iter_write_scope( &exact_scope_parent, 5 ), LINE("exact scope header write failed") );
-    test( tsch_iter_enter_scope( &exact_scope_child, &exact_scope_parent ) && (exact_scope_child.blob.len == 2), LINE("exact scope child must exclude its parent TE") );
-    test( !tsch_iter_next( &exact_scope_child ) && tsch_iter_is_end( &exact_scope_child ), LINE("exact scope child TE missing") );
+    test( tsch_iter_write_scope( &exact_scope_child, &exact_scope_parent, 5 ) && (exact_scope_child.blob.len == 2), LINE("exact scope open must exclude its parent TE") );
+    test( tsch_iter_is_end( &exact_scope_child ), LINE("exact scope child decoded TE missing") );
     test( tsch_iter_write_flag( &exact_scope_child, 1 ), LINE("exact scope child item write failed") );
     tsch_iter_t exact_scope_before = exact_scope_child;
     test( !tsch_iter_write_flag( &exact_scope_child, 2 ) && (memcmp( &exact_scope_child, &exact_scope_before, sizeof(exact_scope_child) ) == 0) && (exact_scope_storage[3] == 0xa5),
         LINE("child writer must not consume its reserved parent TE") );
     test( tsch_iter_write_end( &exact_scope_child, &exact_scope_parent ) && tsch_iter_is_end( &exact_scope_parent ), LINE("exact scope close must use its reserved parent TE") );
     test( memcmp( exact_scope_storage, "\x17\x04\x00\x00", sizeof(exact_scope_storage) ) == 0, LINE("exact scope encoding differs") );
+
+    uint8_t atomic_scope_storage[4] = { 0xa5, 0xa5, 0xa5, 0xa5 };
+    tsch_blob_t atomic_scope_blob = { .buf = atomic_scope_storage, .len = sizeof(atomic_scope_storage) };
+    tsch_iter_t atomic_scope_parent;
+    test( tsch_iter_init_output( &atomic_scope_parent, atomic_scope_blob ) == &atomic_scope_parent, LINE("atomic scope output initialization failed") );
+    test( !tsch_iter_next( &atomic_scope_parent ) && tsch_iter_is_end( &atomic_scope_parent ), LINE("atomic scope root TE missing") );
+    tsch_iter_t atomic_scope_child;
+    memset( &atomic_scope_child, 0x5a, sizeof(atomic_scope_child) );
+    tsch_iter_t atomic_scope_parent_before = atomic_scope_parent;
+    tsch_iter_t atomic_scope_child_before = atomic_scope_child;
+    uint8_t atomic_scope_before[sizeof(atomic_scope_storage)];
+    memcpy( atomic_scope_before, atomic_scope_storage, sizeof(atomic_scope_before) );
+    test( !tsch_iter_write_scope( NULL, &atomic_scope_parent, 32 ) && !tsch_iter_write_scope( &atomic_scope_child, NULL, 32 ) && !tsch_iter_write_scope( &atomic_scope_parent, &atomic_scope_parent, 32 ) && !tsch_iter_write_scope( &atomic_scope_child, &atomic_scope_parent, (TSCH_NOTHING >> 2) + 1 ), LINE("atomic scope open must reject null, aliased, or unencodable arguments") );
+    test( (memcmp( &atomic_scope_parent, &atomic_scope_parent_before, sizeof(atomic_scope_parent) ) == 0) && (memcmp( &atomic_scope_child, &atomic_scope_child_before, sizeof(atomic_scope_child) ) == 0) && (memcmp( atomic_scope_storage, atomic_scope_before, sizeof(atomic_scope_storage) ) == 0), LINE("invalid atomic scope open changed iterator or buffer state") );
+
+    for( tsch_size_t capacity = 1; capacity < sizeof(atomic_scope_storage); capacity++ )
+    {
+        memset( atomic_scope_storage, 0xa5, sizeof(atomic_scope_storage) );
+        atomic_scope_blob.len = capacity;
+        test( tsch_iter_init_output( &atomic_scope_parent, atomic_scope_blob ) == &atomic_scope_parent, LINE("tight atomic scope output initialization failed") );
+        test( !tsch_iter_next( &atomic_scope_parent ) && tsch_iter_is_end( &atomic_scope_parent ), LINE("tight atomic scope root TE missing") );
+        memset( &atomic_scope_child, 0x5a, sizeof(atomic_scope_child) );
+        atomic_scope_parent_before = atomic_scope_parent;
+        atomic_scope_child_before = atomic_scope_child;
+        memcpy( atomic_scope_before, atomic_scope_storage, sizeof(atomic_scope_before) );
+        test( !tsch_iter_write_scope( &atomic_scope_child, &atomic_scope_parent, 32 ), LINE("atomic scope open must fail below its exact capacity") );
+        test( (memcmp( &atomic_scope_parent, &atomic_scope_parent_before, sizeof(atomic_scope_parent) ) == 0) && (memcmp( &atomic_scope_child, &atomic_scope_child_before, sizeof(atomic_scope_child) ) == 0) && (memcmp( atomic_scope_storage, atomic_scope_before, sizeof(atomic_scope_storage) ) == 0), LINE("tight atomic scope failure changed iterator or buffer state") );
+    }
+    atomic_scope_blob.len = sizeof(atomic_scope_storage);
+    test( tsch_iter_init_output( &atomic_scope_parent, atomic_scope_blob ) == &atomic_scope_parent, LINE("exact atomic scope output initialization failed") );
+    memset( &atomic_scope_child, 0x5a, sizeof(atomic_scope_child) );
+    test( tsch_iter_write_scope( &atomic_scope_child, &atomic_scope_parent, 32 ) && tsch_iter_is_end( &atomic_scope_child ) && (atomic_scope_child.blob.len == 1), LINE("exact atomic scope open must return a child positioned at TE") );
+    test( tsch_iter_write_end( &atomic_scope_child, &atomic_scope_parent ) && tsch_iter_is_end( &atomic_scope_parent ), LINE("exact atomic scope must close successfully") );
 
     uint8_t short_storage[3] = { 0, 0xa5, 0x5a };
     uint8_t short_expected[sizeof(short_storage)];

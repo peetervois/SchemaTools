@@ -44,13 +44,11 @@ bool test_flater( void )
         tsch_iter_t slice;
         uint32_t u32;
 
-        test( tsch_iter_write_scope( &iter, 0 ), LINE( "" ) );
-        test( tsch_iter_enter_scope( &info, &iter ), LINE( "" ) );
+        test( tsch_iter_write_scope( &info, &iter, 0 ), LINE( "" ) );
         u32 = 100;
         test( tsch_iter_write( &info, 1, &u32 ), LINE("") );
         test( tsch_iter_is_end( &info ), LINE( "" ) );
-        test( tsch_iter_write_scope( &info, 8 ), LINE( "" ) );
-        test( tsch_iter_enter_scope( &slice, &info ), LINE( "" ) );
+        test( tsch_iter_write_scope( &slice, &info, 8 ), LINE( "" ) );
         u32 = 0;
         test( tsch_iter_write( &slice, 2, &u32 ), LINE("") );
         test( tsch_iter_is_end( &slice ), LINE( "" ) );

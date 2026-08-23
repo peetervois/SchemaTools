@@ -401,17 +401,19 @@ tsch_size_t tsch_tlv_size( tsch_size_t tag, tsch_size_t vlen )
 /**
  * Open new scope on the binary stream. Scopes are COLLECTION or VARIADIC
  *
- * @arg iter - a clean iterator on an empty formatted scope, or one positioned at
- *             the TE where the collection is appended
+ * @arg scope - child iterator storage initialized to the new scope contents
+ * @arg parent - a clean output iterator, or one positioned at the TE where the
+ *               collection is appended
  * @arg tag - the tag of the scope
  *
- * On success the iterator remains on the TC item so it can be passed to
- * tsch_iter_enter_scope().
+ * On success parent remains on the TC item and scope points at the new empty
+ * scope's decoded TE, ready for immediate writes. The two iterator objects must
+ * be distinct. On failure neither iterator nor the binary message is changed.
  *
  * @return false on failure
  * @return true on success
  */
-bool tsch_iter_write_scope( tsch_iter_t *iter, tsch_size_t tag )
+bool tsch_iter_write_scope( tsch_iter_t *scope, tsch_iter_t *parent, tsch_size_t tag )
 ;
 
 /**

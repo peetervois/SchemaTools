@@ -562,15 +562,37 @@ static tsch_size_t tsch_iter_append( tsch_iter_t *iter, tsch_size_t tag, uint8_t
 /**
  * Open new scope on the binary stream. Scopes are COLLECTION or VARIADIC
  *
- * @arg iter - the iterator positioned at the TE where the collection is appended
+ * @arg scope - storage for the iterator over the new scope contents
+ * @arg parent - iterator positioned at the TE where the collection is appended
  * @arg tag - the tag of the scope
  *
  * @return false on failure
  * @return true on success
  */
-bool tsch_iter_write_scope( tsch_iter_t *iter, tsch_size_t tag )
+bool tsch_iter_write_scope( tsch_iter_t *scope, tsch_iter_t *parent, tsch_size_t tag )
 {
-    return tsch_iter_append( iter, tag, 3, NULL, 0 ) > 0;
+    bool ok = (scope != NULL) && (parent != NULL) && (scope != parent);
+    bool changed = false;
+    tsch_iter_t opened_scope = { 0 };
+    tsch_iter_t opened_parent = { 0 };
+    tsch_size_t append_idx = 0;
+    if( ok ) { opened_parent = *parent; }
+    if( ok )
+    {
+        ok = (tsch_iter_append( &opened_parent, tag, 3, NULL, 0 ) > 0);
+        changed = ok;
+        append_idx = opened_parent.idx;
+    }
+    if( ok ) { ok = tsch_iter_enter_scope( &opened_scope, &opened_parent ); }
+    if( ok ) { ok = (!tsch_iter_next( &opened_scope )) && tsch_iter_is_ok( &opened_scope ) && tsch_iter_is_end( &opened_scope ); }
+    if( ok )
+    {
+        *parent = opened_parent;
+        *scope = opened_scope;
+    }
+    else if( changed ) { opened_parent.blob.buf[append_idx] = 0; }
+    else { }
+    return ok;
 }
 
 /**

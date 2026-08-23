@@ -1212,10 +1212,14 @@ bool tsch_flater_write_scope( tsch_flater_t *flat, tsch_size_t nam, tsch_flater_
     if( rv ) { rv = (scope_item.tree.row.name == nam) && (scope_item.tree.row.sub != 0); }
     if( rv )
     {
-        rv = tsch_iter_write_scope( &scope_item.iter, scope_item.tree.row.item );
+        rv = tsch_iter_write_scope( &child.iter, &scope_item.iter, scope_item.tree.row.item );
         changed = rv;
     }
-    if( rv ) { rv = tsch_flater_enter_scope( &child, &scope_item ); }
+    if( rv )
+    {
+        rv = tsch_treeiter_enter_scope( &child.tree, &scope_item.tree );
+        child.largest_tag = 0;
+    }
     if( rv ) { rv = tsch_flater_prepare_output_end( &child ); }
     if( rv ) { rv = writer( &child ); }
     if( rv ) { rv = tsch_flater_prepare_output_end( &child ); }
