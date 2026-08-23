@@ -5,6 +5,19 @@ The PHP codec reads and writes the lean TLV format described in
 erase, resize or overwrite request elements in place; read the request and construct a
 separate response message.
 
+## Contents
+
+- [Loading the codec](#loading-the-codec)
+- [Lean message processing](#lean-message-processing)
+- [Iterator API](#iterator-api)
+- [Schema-aware access](#schema-aware-access)
+- [Complete message conversion](#complete-message-conversion)
+- [Relationship between TLV and PHP data](#relationship-between-tlv-and-php-data)
+	- [FLAG in variadics and collections](#flag-in-variadics-and-collections)
+	- [VARIADIC](#variadic)
+	- [COLLECTION](#collection)
+- [Tests](#tests)
+
 ## Loading the codec
 
 The package uses Composer PSR-4 autoloading. From `codecs/bin_php`, generate the autoloader
@@ -152,38 +165,153 @@ $message = encode_message($schema, $data, 4096);
 fails if the message does not fit. The encoder returns the message through its root TE,
 without unused capacity bytes.
 
-The intended mapping is:
+## Relationship between TLV and PHP data
 
-| Schema item | PHP representation |
-|-------------|--------------------|
-| `COLLECTION` | associative array keyed by schema names |
-| `VARIADIC` | numerically indexed array, preserving wire order and repeats |
-| nested collection/variadic | recursively nested associative or indexed array |
-| `FLAG` / TF | boolean `true` when the tag is present |
-| `BOOL` | PHP boolean |
-| `UINT8`–`UINT64`, `SINT8`–`SINT64` | PHP integer, clamped to the schema width and platform range |
-| `FLOAT32`, `FLOAT64` | PHP floating-point value |
-| `UTF8` | PHP string decoded from the TLV bytes |
-| `BLOB` | PHP binary string |
+The binary message carries numeric tags and values, while PHP data carries schema names
+and native values. The generated flat-tree schema provides the relationship between
+them. PHP data does not contain the TLV form, tag number, value length or `TE`; the codec
+obtains or produces those from the schema and the PHP container in which an item appears.
 
-For a variadic containing different item types, each element remains an ordered item:
-flags can be represented by their schema name, while valued items use a one-entry
-associative array, for example:
+The primitive representations are:
 
-```php
-[
-    'width',
-    ['height' => 102],
-    ['label' => 'ready']
-]
+| Schema type | TLV form | PHP representation |
+| --- | --- | --- |
+| `FLAG` | TF: tag only | A name string in a `VARIADIC`, or an associative-array entry with value `true` in a `COLLECTION` |
+| `BOOL` | TV | PHP boolean `false` or `true`; the encoder writes 0 or 1 and the decoder treats any non-zero value as true |
+| `UINT8`–`UINT64` | TV with unsigned VLUINT | PHP integer greater than or equal to zero |
+| `SINT8`–`SINT64` | TV with signed VLUINT | PHP integer |
+| `FLOAT32`, `FLOAT64` | TLV containing four or eight little-endian bytes | PHP floating-point value |
+| `UTF8` | TLV containing UTF-8 bytes | PHP string |
+| `BLOB` | TLV containing arbitrary bytes | PHP binary string |
+
+The schema width sets the numeric clamping range. Integer values are also limited by
+the platform's `PHP_INT_MIN` and `PHP_INT_MAX`. A fractional PHP number supplied for an
+integer schema type is converted to an integer by truncation toward zero.
+
+For example, consider this schema fragment:
+
+```text
+sample : COLLECTION = 1
+    enabled : FLAG = 1
+    ready : BOOL = 2
+    count : UINT16 = 3
+    delta : SINT16 = 4
+    title : UTF8 = 5
+    payload : BLOB = 6
+:END
 ```
 
-A collection therefore has the object-like form `['width' => true, 'height' => 102]`,
-whereas the equivalent variadic is an ordered list. Missing collection members are
-omitted. Repeated items in a `VARIADIC` are retained; duplicate members in a
-`COLLECTION` follow the codec's selected duplicate policy and should not be relied on
-for application semantics. Values that cannot be represented safely by PHP's native
-integer or floating-point types must cause conversion failure rather than silent loss.
+The corresponding PHP value is a numerically indexed root array containing a one-entry
+associative array:
+
+```php
+$data = [
+    ['sample' => [
+        'enabled' => true,
+        'ready' => true,
+        'count' => 300,
+        'delta' => -2,
+        'title' => 'Hi',
+        'payload' => "\x00\x10\xff",
+    ]],
+];
+```
+
+It encodes as the following binary. Spaces separate complete TLV items; bytes inside an
+item are kept together:
+
+```text
+07 04 0901 0dac02 117e 16024869 1a030010ff 00 00
+```
+
+Here `07` opens `sample`, `04` is the `enabled` TF item, `0901` is boolean true,
+`0dac02` is unsigned 300, `117e` is signed -2, and the two TLV items contain `"Hi"`
+and the three BLOB bytes. The first `00` closes `sample`; the second closes the root
+message.
+
+### FLAG in variadics and collections
+
+A FLAG represents presence rather than a stored boolean value. In a `VARIADIC`, a
+present FLAG decodes to its schema name, so repeated flags remain distinct ordered
+items:
+
+```php
+['active', 'active', 'active']
+```
+
+In a `COLLECTION`, the same wire item becomes an associative-array entry:
+
+```php
+['enabled' => true]
+```
+
+An absent FLAG produces neither a list entry nor an associative-array entry; it does
+not decode as `false`. When encoding, an entry such as `['enabled' => false]` invokes
+`FLAG_FALSE_OMITTED`. Permissive policy omits the TF item and continues. Strict policy
+vetoes it and `encode_message()` throws `RuntimeException`.
+
+### VARIADIC
+
+A `VARIADIC` becomes a numerically indexed array. Each FLAG is represented directly by
+its name. Every other primitive or scoped item is represented by an associative array
+with exactly one entry. Items may repeat, and their order is preserved.
+
+For this schema:
+
+```text
+events : VARIADIC = 2
+    active : FLAG = 1
+    ok : BOOL = 2
+    value : SINT16 = 3
+:END
+```
+
+the PHP and binary representations are:
+
+```php
+$data = [
+    ['events' => [
+        'active',
+        ['ok' => false],
+        ['value' => -2],
+        'active',
+    ]],
+];
+```
+
+```text
+0b 04 0900 0d7e 04 00 00
+```
+
+`0b` opens `events`; the two `04` items are repeated flags. `0900` contains boolean
+false and `0d7e` contains signed -2. The final two `00` items close `events` and the
+root message.
+
+### COLLECTION
+
+A `COLLECTION` becomes one associative array keyed by schema names. Its scoped children
+become nested associative or numerically indexed arrays. Members are optional, and
+associative-array iteration order has no schema meaning. For example:
+
+```php
+$data = [
+    ['sample' => [
+        'ready' => false,
+        'payload' => "\x12\x34\x56",
+    ]],
+];
+```
+
+encodes as:
+
+```text
+07 0900 1a03123456 00 00
+```
+
+The missing `enabled`, `count`, `delta` and `title` entries produce no binary items.
+Unlike a `VARIADIC`, an associative array cannot preserve duplicate keys. Duplicate
+members found while decoding a binary `COLLECTION` follow the selected codec policy and
+should not be relied on for application semantics.
 
 ## Tests
 
