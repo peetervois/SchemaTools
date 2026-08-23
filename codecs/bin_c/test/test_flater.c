@@ -100,6 +100,74 @@ bool test_flater( void )
         };
         test( tsch_schema_name_n( &malformed_schema, "b" ) == 0, LINE( "" ) );
 
+        printf( "   -- Testing schema-only flat-tree iterator \n" );
+        uint8_t tree_rows[] = {
+            0, 0, TSCH_NONE,       5,  0,
+            1, 1, TSCH_UINT8,      0, 10,
+            2, 2, TSCH_COLLECTION, 20, 15,
+            3, 3, TSCH_BOOL,       0,  0,
+            7, 4, TSCH_UINT16,     0, 25,
+            8, 5, TSCH_VARIADIC,   0,  0
+        };
+        tsch_schema_t tree_schema = { .rows = { .buf = tree_rows, .len = sizeof(tree_rows) } };
+        tsch_treeiter_t tree;
+        test( !tsch_treeiter_init( NULL, &tree_schema ), LINE( "null tree iterator must be rejected" ) );
+        test( !tsch_treeiter_init( &tree, NULL ), LINE( "null tree schema must be rejected" ) );
+        test( tsch_treeiter_init( &tree, &tree_schema ), LINE( "root tree iterator initialization failed" ) );
+        test( (tree.idx == TSCH_NOTHING) && (tree.first == 5) && (tree.scope_type == TSCH_NONE), LINE( "root tree iterator state is incorrect" ) );
+        test( tsch_treeiter_next( &tree ) && (tree.idx == 5) && (tree.row.item == 1) && (tree.row.name == 1), LINE( "first root tree row is incorrect" ) );
+        test( tsch_treeiter_next( &tree ) && (tree.idx == 10) && (tree.row.item == 2) && (tree.row.name == 2), LINE( "second root tree row is incorrect" ) );
+        test( tsch_treeiter_next( &tree ) && (tree.idx == 15) && (tree.row.item == 3) && (tree.row.name == 3), LINE( "tree iteration must skip the nested subtree" ) );
+        test( !tsch_treeiter_next( &tree ) && (tree.idx == 0), LINE( "root tree iterator end state is incorrect" ) );
+        test( !tsch_treeiter_next( &tree ) && (tree.idx == 0), LINE( "tree iterator must remain at end" ) );
+        test( !tsch_treeiter_next( NULL ), LINE( "null tree iterator must not advance" ) );
+        test( tsch_treeiter_reset( &tree ) == &tree, LINE( "tree reset must return its argument" ) );
+        test( (tree.idx == TSCH_NOTHING) && tsch_treeiter_next( &tree ) && (tree.idx == 5), LINE( "tree reset did not restore the first row" ) );
+        test( tsch_treeiter_reset( NULL ) == NULL, LINE( "null tree reset must return null" ) );
+
+        test( tsch_treeiter_go_to_name( &tree, 2 ) && (tree.idx == 10) && (tree.row.item == 2), LINE( "tree name lookup failed" ) );
+        tsch_treeiter_t unchanged_tree = tree;
+        test( !tsch_treeiter_go_to_name( &tree, 99 ), LINE( "missing tree name lookup must fail" ) );
+        test( (tree.idx == unchanged_tree.idx) && (tree.row.item == unchanged_tree.row.item) && (tree.row.name == unchanged_tree.row.name), LINE( "failed tree name lookup changed position" ) );
+        test( tsch_treeiter_go_to_tag( &tree, 3 ) && (tree.idx == 15) && (tree.row.name == 3), LINE( "tree tag lookup failed" ) );
+        unchanged_tree = tree;
+        test( !tsch_treeiter_go_to_tag( &tree, 99 ), LINE( "missing tree tag lookup must fail" ) );
+        test( (tree.idx == unchanged_tree.idx) && (tree.row.item == unchanged_tree.row.item) && (tree.row.name == unchanged_tree.row.name), LINE( "failed tree tag lookup changed position" ) );
+        test( !tsch_treeiter_go_to_name( NULL, 2 ) && !tsch_treeiter_go_to_tag( NULL, 2 ), LINE( "null tree lookup must fail" ) );
+        tsch_treeiter_t invalid_tree = { 0 };
+        test( !tsch_treeiter_next( &invalid_tree ) && !tsch_treeiter_go_to_name( &invalid_tree, 2 ), LINE( "uninitialized tree iterator must be rejected" ) );
+
+        test( tsch_treeiter_go_to_name( &tree, 2 ), LINE( "scope row lookup failed" ) );
+        unchanged_tree = tree;
+        tsch_treeiter_t child_tree;
+        test( tsch_treeiter_enter_scope( &child_tree, &tree ), LINE( "tree child scope entry failed" ) );
+        test( (tree.idx == unchanged_tree.idx) && (tree.row.item == unchanged_tree.row.item), LINE( "tree child entry changed parent" ) );
+        test( (child_tree.idx == TSCH_NOTHING) && (child_tree.first == 20) && (child_tree.scope_type == TSCH_COLLECTION), LINE( "tree child scope state is incorrect" ) );
+        test( tsch_treeiter_next( &child_tree ) && (child_tree.idx == 20) && (child_tree.row.item == 7), LINE( "first tree child row is incorrect" ) );
+        test( tsch_treeiter_next( &child_tree ) && (child_tree.idx == 25) && (child_tree.row.item == 8), LINE( "second tree child row is incorrect" ) );
+        test( !tsch_treeiter_next( &child_tree ) && (child_tree.idx == 0), LINE( "tree child end state is incorrect" ) );
+        (void)tsch_treeiter_reset( &child_tree );
+        test( tsch_treeiter_go_to_tag( &child_tree, 8 ), LINE( "nested tree scope lookup failed" ) );
+        tsch_treeiter_t empty_tree;
+        test( tsch_treeiter_enter_scope( &empty_tree, &child_tree ), LINE( "empty tree scope entry failed" ) );
+        test( (empty_tree.idx == TSCH_NOTHING) && (empty_tree.first == 0) && (empty_tree.scope_type == TSCH_VARIADIC), LINE( "empty tree scope state is incorrect" ) );
+        test( !tsch_treeiter_next( &empty_tree ) && (empty_tree.idx == 0), LINE( "empty tree scope must end immediately" ) );
+
+        test( tsch_treeiter_go_to_tag( &tree, 1 ), LINE( "primitive tree row lookup failed" ) );
+        tsch_treeiter_t rejected_child = child_tree;
+        tsch_treeiter_t rejected_before = rejected_child;
+        test( !tsch_treeiter_enter_scope( &rejected_child, &tree ), LINE( "primitive tree row must not be entered" ) );
+        test( (rejected_child.idx == rejected_before.idx) && (rejected_child.first == rejected_before.first) && (rejected_child.row.item == rejected_before.row.item), LINE( "failed tree scope entry changed child" ) );
+        tsch_treeiter_t invalid_parent = { .idx = 1, .row = { .ntype = TSCH_COLLECTION } };
+        test( !tsch_treeiter_enter_scope( &rejected_child, &invalid_parent ), LINE( "tree scope without schema must be rejected" ) );
+        test( !tsch_treeiter_enter_scope( &tree, &tree ), LINE( "aliased tree child and parent must be rejected" ) );
+        test( !tsch_treeiter_enter_scope( NULL, &tree ) && !tsch_treeiter_enter_scope( &rejected_child, NULL ), LINE( "null tree scope arguments must be rejected" ) );
+
+        uint8_t malformed_tree_rows[] = { 0, 0, TSCH_NONE, 99, 0 };
+        tsch_schema_t malformed_tree_schema = { .rows = { .buf = malformed_tree_rows, .len = sizeof(malformed_tree_rows) } };
+        test( tsch_treeiter_init( &tree, &malformed_tree_schema ), LINE( "malformed child index must not prevent root initialization" ) );
+        test( !tsch_treeiter_next( &tree ) && (tree.idx == 0), LINE( "malformed child row must stop tree iteration safely" ) );
+
         printf( "   -- Testing bounded schema string copy \n" );
         uint8_t schema_strings_data[] = { 'a', 'l', 'p', 'h', 'a', 0, 'x' };
         tsch_blob_t schema_strings = {
