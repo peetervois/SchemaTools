@@ -1,5 +1,5 @@
 #include "testmain.h"
-#include "../src/tschema_check.h"
+#include "../src/tschema_flaterator.h"
 #include "tschema_device_info_schema.h"
 
 static bool accept_empty_scope( tsch_flater_t *flat )

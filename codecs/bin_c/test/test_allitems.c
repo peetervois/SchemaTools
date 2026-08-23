@@ -1,5 +1,5 @@
 #include "testmain.h"
-#include "tschema_check.h"
+#include "tschema_flaterator.h"
 #include "tschema_allitems_schema.h"
 #include <float.h>
 #include <math.h>

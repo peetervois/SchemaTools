@@ -928,7 +928,7 @@ class SchemaFactory:
         full_tlv = flattlv['tlv']
         
         rv = "\n/* produced with command:\n $ "+ " ".join(sys.argv) + "\n*/\n\n"
-        rv += "#include \"tschema_check.h\"\n\n"
+        rv += "#include \"tschema_flaterator.h\"\n\n"
         rv += "\nstatic const uint8_t tschema_"+self._schema_name + "_flatrows_data[] = {\n"
         
         N = 1
@@ -976,7 +976,7 @@ class SchemaFactory:
         rv = "\n/* produced with command:\n $ "+ " ".join(sys.argv) + "\n*/\n\n"
         rv += "#ifndef _TSCHEMA_"+self._schema_name.upper()+"_H_\n"
         rv += "#define _TSCHEMA_"+self._schema_name.upper()+"_H_\n\n"
-        rv += "#include \"tschema_codec.h\"\n\n"
+        rv += "#include \"tschema_iterator.h\"\n\n"
         rv += "   extern const tsch_blob_t tschema_" + self._schema_name + "_flatrows;\n\n"
         rv += "   extern const tsch_size_t tschema_" + self._schema_name + "_maxtag;\n\n"
 

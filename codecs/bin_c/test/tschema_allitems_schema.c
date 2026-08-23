@@ -3,7 +3,7 @@
  $ schemacheck.py --C no-desc test/allitems.schema --out-path codecs/bin_c/test/
 */
 
-#include "tschema_check.h"
+#include "tschema_flaterator.h"
 
 
 static const uint8_t tschema_allitems_flatrows_data[] = {
@@ -53,4 +53,3 @@ const tsch_blob_t tschema_allitems_flatrows = {
    .len = sizeof( tschema_allitems_flatrows_data ), // 614
 };
 const tsch_size_t tschema_allitems_maxtag = 4052;
-

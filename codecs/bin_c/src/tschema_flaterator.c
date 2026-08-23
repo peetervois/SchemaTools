@@ -1,5 +1,5 @@
 /*
- * TauSchema Check C
+ * TauSchema Flaterator C
  *
  * All rights reserved.
  *
@@ -29,7 +29,7 @@
  *
  */
 
-#include "tschema_check.h"
+#include "tschema_flaterator.h"
 #include "string.h"
 #include <float.h>
 #include <math.h>

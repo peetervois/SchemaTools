@@ -1,5 +1,5 @@
 /*
- * TauSchema Codec C
+ * TauSchema Iterator C
  *
  * All rights reserved.
  *
@@ -29,8 +29,8 @@
  *
  */
 
-#ifndef __TSCHEMA_CODEC_C__
-#define __TSCHEMA_CODEC_C__
+#ifndef SRC_TSCHEMA_ITERATOR_H_
+#define SRC_TSCHEMA_ITERATOR_H_
 
 #include <stdlib.h>
 #include <stdint.h>
@@ -553,4 +553,4 @@ tsch_size_t tsch_iter_vlen( tsch_iter_t *iter );
  */
 void restricted__use_blob_instead( void );
 
-#endif //__TSCHEMA_CODEC_C__
+#endif /* SRC_TSCHEMA_ITERATOR_H_ */

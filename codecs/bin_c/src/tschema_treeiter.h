@@ -32,7 +32,7 @@
 #ifndef SRC_TSCHEMA_TREEITER_H_
 #define SRC_TSCHEMA_TREEITER_H_
 
-#include "tschema_codec.h"
+#include "tschema_iterator.h"
 
 /**
  * Enumeration of the TLV primitives

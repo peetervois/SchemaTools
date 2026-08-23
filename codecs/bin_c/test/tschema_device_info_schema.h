@@ -6,7 +6,7 @@
 #ifndef _TSCHEMA_DEVICE_INFO_H_
 #define _TSCHEMA_DEVICE_INFO_H_
 
-#include "tschema_codec.h"
+#include "tschema_iterator.h"
 
    extern const tsch_blob_t tschema_device_info_flatrows;
 

@@ -1,5 +1,5 @@
 /*
- * tschema_check.h
+ * tschema_flaterator.h
  *
  *  All rights reserved.
  *
@@ -29,8 +29,8 @@
  *
  */
 
-#ifndef SRC_TAUSCHEMA_CHECK_H_
-#define SRC_TAUSCHEMA_CHECK_H_
+#ifndef SRC_TSCHEMA_FLATERATOR_H_
+#define SRC_TSCHEMA_FLATERATOR_H_
 
 #include <stdarg.h>
 #include "tschema_treeiter.h"
@@ -458,4 +458,4 @@ bool tsch_flater_write_end( tsch_flater_t *scope, tsch_flater_t *parent );
 
 #define TSCH_FLATER_CLOSE_SCOPE rv;});
 
-#endif /* SRC_TAUSCHEMA_CHECK_H_ */
+#endif /* SRC_TSCHEMA_FLATERATOR_H_ */

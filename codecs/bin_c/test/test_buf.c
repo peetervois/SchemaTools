@@ -1,5 +1,5 @@
 #include "testmain.h"
-#include "../src/tschema_codec.h"
+#include "../src/tschema_iterator.h"
 
 bool test_buf( void )
 {

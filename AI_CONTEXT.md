@@ -49,7 +49,7 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
 
 ## Relevant C implementation
 
-- `codecs/bin_c/src/tschema_codec.h/.c`
+- `codecs/bin_c/src/tschema_iterator.h/.c`
   - Data: `tsch_blob_t`, `tsch_iter_t`, `tsch_size_t`, and Simple-TLV constants.
   - Raw iterators accumulate `MISSING`, `CLAMP_MIN`, `CLAMP_MAX`, and `MALFORMED`
     status bits; `tsch_iter_reset_status()` clears only those diagnostics.
@@ -63,7 +63,7 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
   - Data: `tsch_flatrow_t` and schema-only `tsch_treeiter_t` state (`row`, `idx`,
     `first`, and `scope_type`).
   - Navigation: init/reset/next, explicit child entry, and current-scope name/tag lookup.
-- `codecs/bin_c/src/tschema_check.h/.c`
+- `codecs/bin_c/src/tschema_flaterator.h/.c`
   - Data: `tsch_schema_t` and `tsch_flater_t`, which owns matching binary and tree
     iterators plus callback/root/error and duplicate-tracking state.
   - `tsch_flater_init_input()` and `tsch_flater_init_output()` take an error callback;

@@ -10,11 +10,11 @@ the output.
 
 The codec has three cooperating interfaces:
 
-- `src/tschema_codec.h` provides raw TLV iteration and writing. Use it when the
+- `src/tschema_iterator.h` provides raw TLV iteration and writing. Use it when the
   application already knows every tag and type.
 - `src/tschema_treeiter.h` provides schema-only navigation over one scope of a generated
   flat tree. It reads no binary message and invokes no validation callback.
-- `src/tschema_check.h` combines one TLV iterator and one flat-tree iterator in a
+- `src/tschema_flaterator.h` combines one TLV iterator and one flat-tree iterator in a
   flaterator. Use it when incoming tags and types must be checked against a schema.
 
 None of these interfaces changes the wire-format rules. `FLAG` uses TF; `BOOL`, `UINT8`–`UINT64`
@@ -33,7 +33,7 @@ The generated header declares a `tsch_blob_t` containing the encoded flat tree a
 hierarchical names for schema rows. Initialise the schema with the blob fields:
 
 ```c
-#include "tschema_check.h"
+#include "tschema_flaterator.h"
 #include "tschema_device_info_schema.h"
 
 tsch_schema_t schema;

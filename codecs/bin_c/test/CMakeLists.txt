@@ -19,9 +19,9 @@ target_link_libraries( bin_c_test PRIVATE m )
 
 target_include_directories( bin_c_test PRIVATE . ../src )
 target_sources( bin_c_test PRIVATE 
-	../src/tschema_codec.c 
+	../src/tschema_iterator.c
 	../src/tschema_treeiter.c
-	../src/tschema_check.c 
+	../src/tschema_flaterator.c
 	test_buf.c test_flater.c test_allitems.c testmain.c
 	tschema_device_info_schema.c tschema_allitems_schema.c
 	)

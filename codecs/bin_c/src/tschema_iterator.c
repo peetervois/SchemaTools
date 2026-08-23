@@ -1,5 +1,5 @@
 /*
- * TauSchema Codec C
+ * TauSchema Iterator C
  *
  * All rights reserved.
  *
@@ -29,7 +29,7 @@
  *
  */
 
-#include "tschema_codec.h"
+#include "tschema_iterator.h"
 #include <stdarg.h>
 #include <string.h>
 
