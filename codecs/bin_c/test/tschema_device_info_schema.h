@@ -1,6 +1,6 @@
 
 /* produced with command:
- $ schemacheck.py --C full codecs/bin_c/test/device_info.schema --out-path codecs/bin_c/test/
+ $ ../../../schemacheck.py --C full device_info.schema --out-path ./
 */
 
 #ifndef _TSCHEMA_DEVICE_INFO_H_

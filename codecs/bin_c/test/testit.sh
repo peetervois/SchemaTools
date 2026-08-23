@@ -13,6 +13,12 @@ if ! command -v gcovr >/dev/null 2>&1; then
     exit 1
 fi
 
+(
+    cd "${test_dir}"
+    ../../../schemacheck.py --C full device_info.schema --out-path ./
+    ../../../schemacheck.py --C no-desc ../../../test/allitems.schema --out-path ./
+)
+
 rm -rf "${build_dir}" "${test_dir}/bin"
 cmake -S "${test_dir}" -B "${build_dir}"
 cmake --build "${build_dir}" --target coverage

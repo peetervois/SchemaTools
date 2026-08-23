@@ -138,6 +138,13 @@ class SchemaFactory:
     _cur_item : SchemaItem = None # the schema item currently are working with
     
     _cur_scope : list = None # the current scope of schema items currently are working with
+
+    def _finish_current_item(self):
+        """Finish deferred description inheritance for the current schema item."""
+        if self._cur_item != None :
+            if self._cur_item.desc == "" and self._cur_item.derived != None :
+                self._cur_item.desc = self._cur_item.derived.desc
+            self._cur_item = None
     
     def add(self, line : str ):
         """
@@ -164,17 +171,9 @@ class SchemaFactory:
         #
         # --- work with the item description
         # lets derive the comments if nothing is provided
-        if self._cur_item != None :
-            if self._cur_item.name == "commentbase" :
-                pass
-            if self._cur_item.desc == "" and self._cur_item.derived != None :
-                self._cur_item.desc = self._cur_item.derived.desc
+        self._finish_current_item()
         if len( ln1 ) == 0 :
-            # empty line
-            self._cur_item = None # we are no longer adding comments into the item
             return
-        # the previous item is closed now
-        self._cur_item = None
         # split the line by ':'
         nam_typ = ln.split(":")
         if len( nam_typ ) > 2 :
@@ -386,6 +385,7 @@ class SchemaFactory:
                     break
                 lnum += 1
                 self.preprocessline(line,dirname)
+            self._finish_current_item()
         except:
             e = sys.exc_info()[1]
             print( "{}:{} :: {}".format(apath,lnum,e) )
@@ -410,6 +410,7 @@ class SchemaFactory:
             for line in lines :
                 lnum += 1
                 self.preprocessline(line,os.getcwd())
+            self._finish_current_item()
         except:
             e = sys.exc_info()[1]
             print( "stringarg:{} :: {}".format(lnum,e) )
@@ -961,7 +962,7 @@ class SchemaFactory:
         rv += "   .buf = (uint8_t *)tschema_"+self._schema_name + "_flatrows_data,\n"
         rv += "   .len = sizeof( tschema_"+self._schema_name + "_flatrows_data ), // "+ str( len(full_tlv) ) +"\n"
         rv += "};\n"
-        rv += "const tsch_size_t tschema_"+self._schema_name + "_maxtag = "+ str( flattlv['maxtag']*4 ) + ";\n\n"
+        rv += "const tsch_size_t tschema_"+self._schema_name + "_maxtag = "+ str( flattlv['maxtag']*4 ) + ";\n"
         return rv
     
     def produce_h_flattree(self, options):

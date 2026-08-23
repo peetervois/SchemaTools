@@ -11,45 +11,24 @@ creation of this software. Thus this does have strong influence on those
 developments, I have tried to simplify the schema language to keep it very 
 flexible, small and functional. The aim is to keep it small and simple.
 
-### simple_tlv branch
+## Contents
 
-The schema language does not prescribe a TLV layout or any other binary encoding. A
-schema may be used with multiple wire formats. The purpose of the `simple_tlv` branch is
-to implement one particularly lean TLV encoding while keeping those wire-format choices
-out of the schema definition.
-
-The lean codec removes fixed-length integer encodings and compresses integers.
-It uses a read-one-message/write-another-message workflow. 
-Its wire format is specified in [`codecs/README.md`](codecs/README.md).
-
-## Development Roadmap.
-
-SchemaTools contains set of utils to work with schema:
-
-```
-[x] Schema Checker (Python3)
-[x] Flat tree compiler,
-[x] Flat tree export for C,
-[x] Flat tree export for PHP,
-[x] Flat tree export for javascript & Python in json
-
-[x] Python dict validator in Python3
-[x] Binary codec for Python3
-[x] Binary <-> dict for Python3
-
-[x] Binary codec for C
-[x] Binary validator for C
-
-[x] Binary codec for PHP
-[x] Binary <-> object converter for PHP
-[x] Binary validator for PHP
-
-[x] Binary codec for javascript
-[x] Binary <-> JSON for javascript
-[x] JSON validator in javascript
-```
- 
- It is work in progress: (100%) 16/16.
+- [How to use](#how-to-use)
+	- [Checking the schema file consistency](#checking-the-schema-file-consistency)
+	- [Validating the Python dict](#validating-the-python-dict)
+	- [Verifying a composed simple-TLV message](#verifying-a-composed-simple-tlv-message)
+	- [API](#api)
+- [Sample Schema file](#sample-schema-file)
+- [Schema Description](#schema-description)
+	- [Basic principles](#basic-principles) &lt;scope.name&gt; : &lt;scope.type&gt; = &lt;instance&gt; # &lt;comment&gt;
+	- [Primitive Types](#primitive-types) FLAG ; BOOL ; UINT8..64 ; SINT8..64 ; FLOAT32,64 ; UTF8 ; BLOB
+	- [Complex Types](#complex-types)
+		- [VARIADIC](#variadic)
+		- [COLLECTION](#collection)
+- [Tricks and Tips](#tricks-and-tips)
+	- [ENUMERATIONS](#enumerations)
+	- [Subset of Schema](#subset-of-schema)
+- [License](#license)
  
 ## How to use
 
@@ -206,7 +185,26 @@ strict schema-and-value validation still needs a library implementation.
 
 ### API
 
-TODO: write the api documentation
+[`TLV API`](codecs/README.md) describes the lean binary TLV message coding.
+
+[`C API`](codecs/bin_c/README.md) describes how to use the library using
+the C language. Two modes are available:
+- smaller and faster does handle the TLV reading and writing without schema awareness.
+- additional application layer that does verify the binary TLV against the schema
+	in every step. A user overloadable callback function is used to track every issue 
+	identified.
+ 
+ [`JS API`](codecs/bin_js/README.md) describes how to perform conversion
+ between the binary TLV and JSON object.
+ 
+ [`Python3 API`](codecs/bin_py3/README.md) describes how to perform conversion
+ between the binary TLV and Python dictionary.
+ 
+ [`PHP API`](codecs/bin_php/README.md) describes how to use the library in
+ PHP language (PHP v8 works). Three modes are available:
+ - schema unaware binary TLV reading and writing.
+ - schema aware binary TLV reading and writing with schema checking.
+ - full schema aware conversion between binary TLV and PHP data structures.
  
 ## Sample Schema file
  
@@ -381,7 +379,25 @@ END with name must close exactly the scope with the name. To close any scope:
 :END
 ```
 
-#### ENUMERATIONS
+#### VARIADIC
+
+Variadic array is the most basic form of communication- a sequence of messages in mixed order and over time
+the messages will repeat. The order how they appear may be important for the application.
+Use VARIADIC when you need to define array of items. The root scope is of type VARIADIC. 
+You may think that this wiki sheet is VARIADIC array of headings and paragraphs.
+Elements under variadic are meant to be handled one by one, therefore the order of elements in
+schema shall not be considered important.
+
+#### COLLECTION
+
+Collection is similar to variadic array, except inside the COLLECTION items may appear only once.
+If the element appears more than once, it decoder implementation specific which value will be 
+used. Order of schema shall be followed for elements inside COLLECTION of binary message.
+Elements may be missing but are missing in order.
+
+## Tricks and Tips
+
+### ENUMERATIONS
 
 You may wonder, why *ENUM* is excluded? It seems like the *ENUM* is not needed for this schema style.
 Instead of *ENUM* use *VARIADIC* of items with type *FLAG* and keep it to have only one item inside . 
@@ -403,21 +419,88 @@ one selection and others are ignored.
 When instead of VARIADIC the COLLECTION would be used, then binary would look the same, 
 but the json will look like ``MyEnumeratedItem:{"first_value_option":True}``.
 
-#### VARIADIC
+### Subset of Schema
 
-Variadic array is the most basic form of communication- a sequence of messages in mixed order and over time
-the messages will repeat. The order how they appear may be important for the application.
-Use VARIADIC when you need to define array of items. The root scope is of type VARIADIC. 
-You may think that this wiki sheet is VARIADIC array of headings and paragraphs.
-Elements under variadic are meant to be handled one by one, therefore the order of elements in
-schema shall not be considered important.
+In situation where there is huge data server with a lot of interfaces, different messages e.t.c.
+The schema description itself may contain millions of items.
+Yet a small micro-controller unit does not have enough memory to hold all the description and
+does not have need for it. Only a small subset of the server's interface is required.
+For the small micro-controller project a following trick does exactly extract the parts of
+server's huge schema that the micro-controller needs for its functions.
 
-#### COLLECTION
+```
+ServerCapabilities : COLLECTION
+	$include path/to/server/schemafile-1.schema
+	$include path/to/server/schemafile-2.schema
+ServerCapabilities : END
 
-Collection is similar to variadic array, except inside the COLLECTION items may appear only once.
-If the element appears more than once, it decoder implementation specific which value will be 
-used. Order of schema shall be followed for elements inside COLLECTION of binary message.
-Elements may be missing but are missing in order.
+ServerCapabilities.TemperatureService
+
+```
+
+The above schema file produces flat tree information only the ``TemperatureService``.
+In the sample above the server schema file must describe the ``TemperatureService`` and must 
+assign the tag id for it.
+In this small schema extract file, we define anonymous type ``ServerCapabilities`` and
+include all server schema definitions there. Since the ``ServerCapabilities`` does not have
+tag assigned, none of its siblings will be included in flat tree.
+With the line ``ServerCapabilities.TemperatureService`` we tell that we will fully reuse
+the item description from the server schema definitions. All is copied over: the name, 
+tag id, type, descriptions. Also subtypes will be included. When even then the service is
+too big, then it is possible to override the service and include only needed parts in it:
+
+```
+ServerCapabilities : COLLECTION
+	$include path/to/server/schemafile-1.schema
+	$include path/to/server/schemafile-2.schema
+ServerCapabilities : END
+
+ServerCapabilities.TemperatureService : COLLECTION
+	ServerCapabilities.TemperatureService.OnlyNeededItem
+:END
+
+```
+
+
+## Development Roadmap.
+
+SchemaTools contains set of utils to work with schema:
+
+```
+[x] Schema Checker (Python3)
+[x] Flat tree compiler,
+[x] Flat tree export for C,
+[x] Flat tree export for PHP,
+[x] Flat tree export for javascript & Python in json
+
+[x] Python dict validator in Python3
+[x] Binary codec for Python3
+[x] Binary <-> dict for Python3
+
+[x] Binary codec for C
+[x] Binary validator for C
+
+[x] Binary codec for PHP
+[x] Binary <-> object converter for PHP
+[x] Binary validator for PHP
+
+[x] Binary codec for javascript
+[x] Binary <-> JSON for javascript
+[x] JSON validator in javascript
+```
+ 
+ It is work in progress: (100%) 16/16.
+ 
+### simple_tlv branch
+
+The schema language does not prescribe a TLV layout or any other binary encoding. A
+schema may be used with multiple wire formats. The purpose of the `simple_tlv` branch is
+to implement one particularly lean TLV encoding while keeping those wire-format choices
+out of the schema definition.
+
+The lean codec removes fixed-length integer encodings and compresses integers.
+It uses a read-one-message/write-another-message workflow. 
+Its wire format is specified in [`codecs/README.md`](codecs/README.md).
 
 ## License
  

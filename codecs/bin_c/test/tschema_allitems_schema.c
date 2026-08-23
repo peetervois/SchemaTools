@@ -1,6 +1,6 @@
 
 /* produced with command:
- $ schemacheck.py --C no-desc test/allitems.schema --out-path codecs/bin_c/test/
+ $ ../../../schemacheck.py --C no-desc ../../../test/allitems.schema --out-path ./
 */
 
 #include "tschema_flaterator.h"
