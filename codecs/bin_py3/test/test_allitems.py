@@ -86,6 +86,7 @@ sequence_type_cases = [
     ("seq_float64", [1.5, -2.0], "7e08000000000000f83f 7e0800000000000000c0 00"),
     ("seq_utf8", ["A", "é"], "82010141 820102c3a9 00"),
     ("seq_blob", [blob("00ff"), blob("01")], "86010200ff 86010101 00"),
+    ("seq_blob", [b"", blob("ff")], "860100 860101ff 00"),
     ("seq_collection", [{"value": 1}, {"value": 2}], "8b01 0501 00 8b01 0502 00 00"),
     ("seq_variadic", [[{"value": 1}], [{"value": 2}]], "8f01 0501 00 8f01 0502 00 00"),
 ]
@@ -101,6 +102,11 @@ for name, first, second, expected_hex in complex_run_cases:
     native = [{name: [first]}, {name: [second]}]
     assert encode(schema, native) == blob(expected_hex), name + " TL-separated encode"
     assert decode(schema, blob(expected_hex), strict=True) == native, name + " TL-separated decode"
+
+empty_blob = [{"test_blob": b""}]
+empty_blob_hex = "ba1f00 00"
+assert encode(schema, empty_blob) == blob(empty_blob_hex), "empty BLOB encode"
+assert decode(schema, blob(empty_blob_hex), strict=True) == empty_blob, "empty BLOB decode"
 
 nonfinite = [
     {"test_float32": math.nan}, {"test_float32": math.inf}, {"test_float32": -math.inf},
@@ -136,4 +142,4 @@ assert decode(schema, blob("c91fac02 00"), strict=True) is None
 assert encode(schema, [{"test_flag": False}], error_callback=accept_policy) == b"\0"
 assert encode(schema, [{"test_flag": False}], strict=True) is None
 
-print(f"Python 3 allitems tests passed: {47 + 2 * len(sequence_type_cases) + 2 * len(complex_run_cases)}")
+print(f"Python 3 allitems tests passed: {49 + 2 * len(sequence_type_cases) + 2 * len(complex_run_cases)}")

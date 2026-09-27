@@ -96,6 +96,7 @@ const sequenceTypeCases = [
   ['seq_float64', [1.5, -2.0], '7e08000000000000f83f 7e0800000000000000c0 00'],
   ['seq_utf8', ['A', 'é'], '82010141 820102c3a9 00'],
   ['seq_blob', [[0, 255], [1]], '86010200ff 86010101 00'],
+  ['seq_blob', [[], [255]], '860100 860101ff 00'],
   ['seq_collection', [{ value: 1 }, { value: 2 }], '8b01 0501 00 8b01 0502 00 00'],
   ['seq_variadic', [[{ value: 1 }], [{ value: 2 }]], '8f01 0501 00 8f01 0502 00 00']
 ];
@@ -113,6 +114,10 @@ for (const [name, first, second, expectedHex] of complexRunCases) {
   assert.strictEqual(hex(codec.encode(schema, native)), expectedHex.replace(/ /g, ''), name + ' TL-separated encode');
   assert.deepStrictEqual(codec.decode(schema, bytes(expectedHex), { strict: true }), native, name + ' TL-separated decode');
 }
+const emptyBlob = [{ test_blob: [] }];
+const emptyBlobHex = 'ba1f00 00';
+assert.strictEqual(hex(codec.encode(schema, emptyBlob)), emptyBlobHex.replace(/ /g, ''), 'empty BLOB encode');
+assert.deepStrictEqual(codec.decode(schema, bytes(emptyBlobHex), { strict: true }), emptyBlob, 'empty BLOB decode');
 
 const nonFinite = [
   { test_float32: NaN }, { test_float32: Infinity }, { test_float32: -Infinity },
@@ -145,4 +150,4 @@ assert.strictEqual(codec.decode(schema, bytes('c91fac02 00'), { strict: true }),
 assert.strictEqual(hex(codec.encode(schema, [{ test_flag: false }], acceptPolicy)), '00');
 assert.strictEqual(codec.encode(schema, [{ test_flag: false }], { strict: true }), null);
 
-console.log('JavaScript allitems tests passed: ' + (47 + 2 * sequenceTypeCases.length + 2 * complexRunCases.length));
+console.log('JavaScript allitems tests passed: ' + (49 + 2 * sequenceTypeCases.length + 2 * complexRunCases.length));

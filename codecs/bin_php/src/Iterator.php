@@ -176,7 +176,9 @@ class Iterator
     function is_complete()
     {
         // we do not check if iter is ok here, because that would reduce dimensions
-        return $this->p_val != $this->p_next;
+        if ($this->p_val != $this->p_next) { return true; }
+        // An empty TLV has no payload bytes, but its length field completes the item.
+        return ($this->p_lc == 2) && ($this->p_vlen == 0) && ($this->p_tag >= 0) && (($this->p_next - $this->p_idx) > $this->vluint_len(($this->p_tag << 2) | 2));
     }
 
     /**
@@ -742,7 +744,7 @@ class Iterator
      *            - the reference to output variable (number or string)
      * @param string $format
      *            - the format code of the pack
-     * @return number - the number of bytes read out
+     * @return number - value bytes read, or positive success for a zero-length BLOB; 0 on failure
      */
     function read(&$value, string $format)
     {
@@ -791,9 +793,9 @@ class Iterator
                 }
             case "BLOB":
                 {
-                    if ($this->p_vlen <= 0)
-                        return 0;
+                    if (($this->p_lc != 2) || ! $this->is_complete()) { return 0; }
                     $value = substr($this->p_msg, $this->p_val, $this->p_vlen);
+                    if ($this->p_vlen == 0) { return 1; }
                     break;
                 }
             default:
@@ -910,7 +912,8 @@ class Iterator
             if (! is_null($value))
             $str = $write_val($value, $wire_format);
             $len = strlen($str);
-            if ($len > 0) {
+            $empty_blob = ($wire_format == "BLOB") && (($value === '') || ($value === 0));
+            if (($len > 0) || $empty_blob) {
                 $tag += (($wire_format == "UINT") || ($wire_format == "SINT")) ? 1 : 2;
             }
             $this->p_lc = $tag & 3;
@@ -921,6 +924,12 @@ class Iterator
             if (! $this->encode_vluint($tag))
                 return $finalize(0);
             if ($len == 0) {
+                if ($empty_blob) {
+                    if (! $this->encode_vluint(0)) { return $finalize(0); }
+                    $this->p_vlen = 0;
+                    $this->p_writable = true;
+                    return $finalize(1);
+                }
                 // null value was requested
                 $this->p_val = - 1;
                 $this->p_vlen = 0;

@@ -205,6 +205,9 @@ The primitive representations are:
 | `UTF8` | TLV containing UTF-8 bytes | PHP string |
 | `BLOB` | TLV containing arbitrary bytes | PHP binary string |
 
+An empty BLOB is a present zero-length TLV value and decodes to `''`; it is not a
+missing field or a tag-only FLAG.
+
 The schema width sets the numeric clamping range. Integer values are also limited by
 the platform's `PHP_INT_MIN` and `PHP_INT_MAX`. A fractional PHP number supplied for an
 integer schema type is converted to an integer by truncation toward zero.

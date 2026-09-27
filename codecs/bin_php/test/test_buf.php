@@ -23,6 +23,29 @@ $text = '';
 test\step($read->read($text, 'UTF8') === 3, 'UTF8 can be decoded');
 test\step($text === 'abc', 'decoded UTF8 value');
 
+$emptyBlobWire = test\blob_from_hex('0600 092a 00');
+$emptyBlobRead = new \Tauria\Schematools\Iterator($emptyBlobWire);
+$emptyBlobValue = 'unchanged';
+test\step($emptyBlobRead->next() && $emptyBlobRead->is_complete() && !$emptyBlobRead->is_null() && $emptyBlobRead->vlen() === 0, 'zero-length BLOB is a complete TLV item');
+test\step($emptyBlobRead->read($emptyBlobValue, 'BLOB') > 0 && $emptyBlobValue === '', 'zero-length BLOB reads as empty string');
+$afterEmptyBlob = -1;
+test\step($emptyBlobRead->next() && $emptyBlobRead->tag() === 2 && $emptyBlobRead->read($afterEmptyBlob, 'UINT') === 1 && $afterEmptyBlob === 42, 'iteration continues after zero-length BLOB');
+$emptyBlobOutputSize = 16;
+$emptyBlobOutput = new \Tauria\Schematools\Iterator($emptyBlobOutputSize);
+test\step(!$emptyBlobOutput->next() && $emptyBlobOutput->write(1, '', 'BLOB') > 0 && $emptyBlobOutput->write(2, 42, 'UINT') === 1, 'empty BLOB and following item append');
+test\step(substr($emptyBlobOutput->message(), 0, 5) === $emptyBlobWire, 'empty BLOB writes TLV length zero, not TF');
+$emptyBlobScopeSize = 16;
+$emptyBlobScope = new \Tauria\Schematools\Iterator($emptyBlobScopeSize);
+test\step(!$emptyBlobScope->next() && $emptyBlobScope->write_scope(1) && $emptyBlobScope->write(2, '', 'BLOB') > 0 && $emptyBlobScope->write_end(), 'scope closes after empty BLOB');
+test\step(substr($emptyBlobScope->message(), 0, 5) === test\blob_from_hex('07 0a00 00 00'), 'empty BLOB keeps its nested scope boundary');
+$tooSmallBlobWire = "\x00\x00";
+$tooSmallBlob = new \Tauria\Schematools\Iterator($tooSmallBlobWire);
+test\step(!$tooSmallBlob->next() && $tooSmallBlob->write(1, '', 'BLOB') === 0 && $tooSmallBlobWire === "\x00\x00", 'empty BLOB append rolls back when it cannot fit');
+$tagOnlyWire = test\blob_from_hex('04 00');
+$tagOnlyRead = new \Tauria\Schematools\Iterator($tagOnlyWire);
+$tagOnlyValue = 'unchanged';
+test\step($tagOnlyRead->next() && $tagOnlyRead->read($tagOnlyValue, 'BLOB') === 0 && $tagOnlyValue === 'unchanged', 'tag-only item is not an empty BLOB');
+
 test\step($iter->write(1, 7, 'UINT') === 1, 'writing continues by appending after the current item');
 
 echo "\n ## Nested collections and malformed input\n";

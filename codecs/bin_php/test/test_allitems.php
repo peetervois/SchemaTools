@@ -108,6 +108,17 @@ foreach ($complex_run_cases as [$name, $first, $second, $expected_hex]) {
     test\step(decode_message($schema, $binary, true) === $native, $name . ' TL-separated decoding');
 }
 
+$empty_blob = array(array('test_blob' => ''));
+$empty_blob_binary = test\blob_from_hex('ba1f00 00');
+test\step(encode_message($schema, $empty_blob) === $empty_blob_binary, 'empty BLOB encodes as a zero-length TLV');
+test\step(decode_message($schema, $empty_blob_binary, true) === $empty_blob, 'empty BLOB remains present after decoding');
+$empty_blob_flat = new \Tauria\Schematools\Flaterator($schema, $empty_blob_binary);
+test\step($empty_blob_flat->next()->read() === '', 'flaterator reads empty BLOB');
+$empty_blob_sequence = array(array('seq_blob' => array('', "\xff")));
+$empty_blob_sequence_binary = test\blob_from_hex('860100 860101ff 00');
+test\step(encode_message($schema, $empty_blob_sequence) === $empty_blob_sequence_binary, 'empty BLOB in sequence encodes');
+test\step(decode_message($schema, $empty_blob_sequence_binary, true) === $empty_blob_sequence, 'empty BLOB in sequence decodes');
+
 $nonfinite = array(
     array('test_float32' => NAN), array('test_float32' => INF), array('test_float32' => -INF),
     array('test_float64' => NAN), array('test_float64' => INF), array('test_float64' => -INF),
