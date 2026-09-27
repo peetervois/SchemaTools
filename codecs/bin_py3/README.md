@@ -45,6 +45,13 @@ their required arguments. Integer overflow clamps; strict policy veto returns `N
 while permissive policy uses the clamp. Callback exceptions propagate unchanged.
 Writing false to a `FLAG` reports and omits it.
 
+TL (`01 VLUINT(length)`) is a wire control rather than a schema or Python value. The
+decoder validates its same-scope endpoint, reports `INVALID_TL_HINT` when invalid, and
+continues safely through covered items without adding TL to the returned structure.
+`encode_tl(length)` returns canonical TL bytes. Supply `width` to reserve an exact-width
+value, then use `patch_tl(bytearray, value_offset, width, length)` to patch it in place
+without resizing the bytearray.
+
 ## Relationship between TLV and Python data
 
 The binary message carries numeric tags and values, while Python data carries schema

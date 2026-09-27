@@ -26,4 +26,8 @@ test\step(test\hex_from_blob($expected) === '03058c010a0664657669636523090006036
 $decoded = decode_message($schema, $message);
 test\step($decoded === $data, 'complete message encode/decode round trip');
 test\step(substr($message, -1) === "\0", 'encoded message ends with root TE');
+$tlMessage = "\x01\x00" . $message;
+$tlDump = tlv_dump($schema, $tlMessage);
+test\step(str_contains($tlDump, '0100') && str_contains($tlDump, 'TL = 0'), 'TL dump shows the control and length');
+test\step(decode_message($schema, $tlMessage) === $data, 'complete decoder consumes TL without an application value');
 test\summary();

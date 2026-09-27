@@ -119,6 +119,26 @@ $output->write_end();
 $message = $output->message();
 ```
 
+TL (`01 VLUINT(length)`) is a wire control rather than a schema or PHP value. Use
+`is_tl()`, `read_tl()` and `validate_tl()` on the raw iterator. Safe schema-aware
+iteration validates and consumes TL before schema lookup; `has_sequence_boundary()`
+retains the boundary event without returning an application value. `skip_tl()` is only
+for trusted navigation because it checks buffer bounds but does not validate the covered
+items. `write_tl()` appends the canonical form. `Iterator::encode_tl()` and
+`Iterator::patch_tl()` provide exact-width reservation and in-place patching for a binary
+string without resizing it. Invalid endpoints report `INVALID_TL_HINT`.
+
+For an already trusted or validated message, call `$iter->trust_tl()` to let `next()`
+jump over TL-covered bytes when it skips a collection. A TL inside the collection can
+cover its body, making that skip independent of the body's item count. The setting
+survives `reset()` and is copied by `clone()`; it does not hide items during ordinary
+same-scope iteration. `validate_tl()` always scans safely. Trusted jumps check buffer
+bounds but do not validate the skipped bytes or the same-scope endpoint.
+
+For schema-aware traversal, call `$flat->trust_tl()` before cloning child scopes. It
+forwards the setting to the embedded iterator; there is no second flag. Skipped nested
+items do not generate validation callbacks.
+
 Writes are append-only. The iterator does not resize, stuff, or overwrite an existing
 item. If an item does not fit, the write returns failure and the iterator preserves its
 previous append position and buffer contents. The buffer must leave room for the

@@ -349,5 +349,91 @@ bool test_buf( void )
     clamped_uint = 42;
     test( tsch_iter_next( &status_iter ) && !tsch_iter_read( &status_iter, &clamped_uint ) && (clamped_uint == 42) && (status_iter.status == TSCH_ITER_MALFORMED), LINE("malformed raw value must preserve destination") );
 
+    uint8_t tl_message[] = { 0x01, 0x02, 0x05, 0x2a, 0x08, 0x00 };
+    tsch_blob_t tl_blob = { .buf = tl_message, .len = sizeof(tl_message) };
+    tsch_iter_t tl_iter = TSCH_ITER_INIT( tl_blob );
+    tsch_size_t tl_length = 99;
+    test( tsch_iter_next( &tl_iter ) && tsch_iter_is_tl( &tl_iter ), LINE("TL control was not recognized") );
+    test( tsch_iter_read_tl( &tl_iter, &tl_length ) && (tl_length == 2), LINE("TL length read failed") );
+    test( tsch_iter_validate_tl( &tl_iter ), LINE("valid TL item boundary was rejected") );
+    tsch_iter_t skipped_tl = tl_iter;
+    test( tsch_iter_skip_tl( &skipped_tl ) && tsch_iter_next( &skipped_tl ) && (skipped_tl.tag == 2) && (skipped_tl.lc == 0), LINE("trusted TL skip failed") );
+    test( tsch_iter_next( &tl_iter ) && (tl_iter.tag == 1) && tsch_iter_next( &tl_iter ) && (tl_iter.tag == 2), LINE("safe sequential TL traversal failed") );
+    tsch_iter_t tl_lookup = TSCH_ITER_INIT( tl_blob );
+    test( tsch_iter_go_to_tag( &tl_lookup, 2 ) && (tl_lookup.lc == 0), LINE("raw lookup across TL failed") );
+
+    uint8_t nested_tl_message[] = { 0x01, 0x04, 0x07, 0x05, 0x2a, 0x00, 0x08, 0x00 };
+    tsch_blob_t nested_tl_blob = { .buf = nested_tl_message, .len = sizeof(nested_tl_message) };
+    tl_iter = (tsch_iter_t)TSCH_ITER_INIT( nested_tl_blob );
+    test( tsch_iter_next( &tl_iter ) && tsch_iter_validate_tl( &tl_iter ), LINE("TL must accept a complete nested TC") );
+    nested_tl_message[1] = 1;
+    tl_iter = (tsch_iter_t)TSCH_ITER_INIT( nested_tl_blob );
+    test( tsch_iter_next( &tl_iter ) && !tsch_iter_validate_tl( &tl_iter ), LINE("TL must reject a destination inside a nested TC") );
+
+    uint8_t tl_scope_message[] = { 0x07, 0x01, 0x02, 0x05, 0x2a, 0x00, 0x08, 0x00 };
+    tsch_blob_t tl_scope_blob = { .buf = tl_scope_message, .len = sizeof(tl_scope_message) };
+    tsch_iter_t safe_scope = TSCH_ITER_INIT( tl_scope_blob );
+    test( (safe_scope.trust_tl == 0) && tsch_iter_next( &safe_scope ) && (safe_scope.lc == 3) && tsch_iter_next( &safe_scope ) && (safe_scope.tag == 2), LINE("default iterator must scan past TL-covered TC contents") );
+    tsch_iter_t trusted_scope = TSCH_ITER_INIT( tl_scope_blob );
+    test( (tsch_iter_trust_tl( NULL ) == NULL) && (tsch_iter_trust_tl( &trusted_scope ) == &trusted_scope) && (trusted_scope.trust_tl == 1), LINE("explicit TL trust must enable the iterator bit") );
+    test( tsch_iter_next( &trusted_scope ) && (trusted_scope.lc == 3), LINE("trusted iterator must expose the TC") );
+    tsch_iter_t trusted_child;
+    test( tsch_iter_enter_scope( &trusted_child, &trusted_scope ) && (trusted_child.trust_tl == 1) && (tsch_iter_reset( &trusted_child ) == &trusted_child) && (trusted_child.trust_tl == 1), LINE("child scope and reset must retain TL trust") );
+    test( tsch_iter_next( &trusted_child ) && tsch_iter_is_tl( &trusted_child ) && tsch_iter_validate_tl( &trusted_child ), LINE("trusted child must expose and validate its TL") );
+    test( tsch_iter_next( &trusted_scope ) && (trusted_scope.tag == 2) && (trusted_scope.lc == 0), LINE("trusted iterator must jump over TL-covered TC contents") );
+
+    uint8_t malformed_tl_scope_message[] = { 0x07, 0x01, 0x02, 0x05, 0x80, 0x00, 0x08, 0x00 };
+    tsch_blob_t malformed_tl_scope_blob = { .buf = malformed_tl_scope_message, .len = sizeof(malformed_tl_scope_message) };
+    safe_scope = (tsch_iter_t)TSCH_ITER_INIT( malformed_tl_scope_blob );
+    test( tsch_iter_next( &safe_scope ) && !tsch_iter_next( &safe_scope ) && !tsch_iter_is_ok( &safe_scope ), LINE("safe iterator must reject malformed TL-covered TC contents") );
+    trusted_scope = (tsch_iter_t)TSCH_ITER_INIT( malformed_tl_scope_blob );
+    test( (tsch_iter_trust_tl( &trusted_scope ) != NULL) && tsch_iter_next( &trusted_scope ) && tsch_iter_next( &trusted_scope ) && (trusted_scope.tag == 2), LINE("trusted iterator must skip TL-covered bytes without parsing them") );
+
+    uint8_t invalid_outer_tl_message[] = { 0x01, 0x06, 0x07, 0x01, 0x02, 0x05, 0x80, 0x00, 0x08, 0x00 };
+    tsch_blob_t invalid_outer_tl_blob = { .buf = invalid_outer_tl_message, .len = sizeof(invalid_outer_tl_message) };
+    tl_iter = (tsch_iter_t)TSCH_ITER_INIT( invalid_outer_tl_blob );
+    test( (tsch_iter_trust_tl( &tl_iter ) != NULL) && tsch_iter_next( &tl_iter ) && !tsch_iter_validate_tl( &tl_iter ), LINE("TL validation must ignore the iterator's trust setting") );
+
+    uint8_t oversized_tl_scope_message[] = { 0x07, 0x01, 0x7f, 0x00, 0x08, 0x00 };
+    tsch_blob_t oversized_tl_scope_blob = { .buf = oversized_tl_scope_message, .len = sizeof(oversized_tl_scope_message) };
+    trusted_scope = (tsch_iter_t)TSCH_ITER_INIT( oversized_tl_scope_blob );
+    test( (tsch_iter_trust_tl( &trusted_scope ) != NULL) && tsch_iter_next( &trusted_scope ) && !tsch_iter_next( &trusted_scope ) && !tsch_iter_is_ok( &trusted_scope ), LINE("trusted TL jump must reject lengths beyond the buffer") );
+
+    uint8_t tl_output_storage[16] = { 0 };
+    tsch_blob_t tl_output_blob = { .buf = tl_output_storage, .len = sizeof(tl_output_storage) };
+    tsch_iter_t tl_output;
+    test( tsch_iter_init_output( &tl_output, tl_output_blob ) == &tl_output && !tsch_iter_next( &tl_output ), LINE("TL output initialization failed") );
+    test( tsch_iter_write_tl( &tl_output, 2), LINE("canonical TL write failed") );
+    test( tsch_iter_write_flag( &tl_output, 2), LINE("write after TL failed") );
+    HEXCOMP( tl_output_storage, "01 02 08 00", LINE("canonical TL bytes are incorrect") );
+
+    memset( tl_output_storage, 0, sizeof(tl_output_storage) );
+    test( tsch_iter_init_output( &tl_output, tl_output_blob ) == &tl_output && !tsch_iter_next( &tl_output ), LINE("reserved TL output initialization failed") );
+    tsch_blob_t reservation = { 0 };
+    test( tsch_iter_reserve_tl( &tl_output, 3, &reservation), LINE("fixed-width TL reservation failed") );
+    HEXCOMP( tl_output_storage, "01 80 80 00 00", LINE("fixed-width TL reservation bytes are incorrect") );
+    test( tsch_tl_patch( reservation, 300), LINE("fixed-width TL patch failed") );
+    HEXCOMP( tl_output_storage, "01 ac 82 00 00", LINE("fixed-width TL patch bytes are incorrect") );
+    uint8_t reservation_before[3];
+    memcpy( reservation_before, reservation.buf, sizeof(reservation_before) );
+    tsch_blob_t malformed_reservation = reservation;
+    malformed_reservation.len = 2;
+    test( !tsch_tl_patch( malformed_reservation, 1), LINE("malformed fixed-width TL reservation must fail") );
+    test( memcmp( reservation_before, reservation.buf, sizeof(reservation_before) ) == 0, LINE("failed TL patch must preserve reservation") );
+
+    uint8_t clean_tl_storage[8] = { 0 };
+    tsch_blob_t clean_tl_blob = { .buf = clean_tl_storage, .len = sizeof(clean_tl_storage) };
+    tsch_iter_t clean_tl;
+    test( (tsch_iter_init_output( &clean_tl, clean_tl_blob ) != NULL) && tsch_iter_reserve_tl( &clean_tl, 2, &reservation ), LINE("TL reservation from a clean output iterator failed") );
+    test( (reservation.buf == clean_tl_storage + 1) && (reservation.len == 2) && tsch_iter_is_end( &clean_tl ), LINE("clean TL reservation returned the wrong slice or iterator position") );
+    HEXCOMP( clean_tl_storage, "01 80 00 00", LINE("clean TL reservation bytes are incorrect") );
+
+    uint8_t short_tl_storage[] = { 0, 0xa5, 0x5a, 0x69 };
+    tsch_blob_t short_tl_blob = { .buf = short_tl_storage, .len = sizeof(short_tl_storage) };
+    tsch_iter_t short_tl;
+    test( (tsch_iter_init_output( &short_tl, short_tl_blob ) != NULL) && !tsch_iter_reserve_tl( &short_tl, 3, &reservation ), LINE("oversized TL reservation must fail") );
+    test( (reservation.buf == NULL) && (reservation.len == 0) && tsch_iter_is_clean( &short_tl ), LINE("failed TL reservation must clear its slice and preserve iterator state") );
+    HEXCOMP( short_tl_storage, "00 a5 5a 69", LINE("failed TL reservation modified the buffer") );
+
     return true;
 }

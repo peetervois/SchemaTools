@@ -25,9 +25,11 @@ var tschema__flaterator_8h =
       [ "TSCH_FLATER_MALFORMED_ITEM", "tschema__flaterator_8h.html#af5582b15bb5f598a359e697e28143a9ba124bf03764365a82f948a3bbd44efa7b", null ],
       [ "TSCH_FLATER_SCHEMA_UNKNOWN_ITEM", "tschema__flaterator_8h.html#af5582b15bb5f598a359e697e28143a9badc93b5ba35a05f3d0c97ab343310c892", null ],
       [ "TSCH_FLATER_UNSAFE_WIRE_STRUCTURE", "tschema__flaterator_8h.html#af5582b15bb5f598a359e697e28143a9ba115495eab719dcd2336c960094be3273", null ],
-      [ "TSCH_FLATER_COLLECTION_TAG_CHECK", "tschema__flaterator_8h.html#af5582b15bb5f598a359e697e28143a9baff0c0d6cb866e1078097489a94b5eac9", null ]
+      [ "TSCH_FLATER_COLLECTION_TAG_CHECK", "tschema__flaterator_8h.html#af5582b15bb5f598a359e697e28143a9baff0c0d6cb866e1078097489a94b5eac9", null ],
+      [ "TSCH_FLATER_INVALID_TL_HINT", "tschema__flaterator_8h.html#af5582b15bb5f598a359e697e28143a9ba3664b0428399b3a47e7085cd204ac0ae", null ]
     ] ],
     [ "tsch_flater_enter_scope", "tschema__flaterator_8h.html#af821cdeb76a99bc92ec42310f70a58db", null ],
+    [ "tsch_flater_has_sequence_boundary", "tschema__flaterator_8h.html#ad091bed9ac3bb2c6b1dcdc9c06ac031d", null ],
     [ "tsch_flater_init_input", "tschema__flaterator_8h.html#a8e7147b9802ab74106def77cc93cc1c5", null ],
     [ "tsch_flater_init_output", "tschema__flaterator_8h.html#ad230cb39e90df1ac828926b9355ec363", null ],
     [ "tsch_flater_next", "tschema__flaterator_8h.html#afb9678448be29b33bd3b01e21a8aed25", null ],

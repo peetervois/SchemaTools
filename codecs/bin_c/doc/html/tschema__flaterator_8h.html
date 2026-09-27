@@ -135,6 +135,7 @@ Enumerations</h2></td></tr>
 , <br />
 &#160;&#160;<a class="el" href="#af5582b15bb5f598a359e697e28143a9ba115495eab719dcd2336c960094be3273">TSCH_FLATER_UNSAFE_WIRE_STRUCTURE</a>
 , <a class="el" href="#af5582b15bb5f598a359e697e28143a9baff0c0d6cb866e1078097489a94b5eac9">TSCH_FLATER_COLLECTION_TAG_CHECK</a>
+, <a class="el" href="#af5582b15bb5f598a359e697e28143a9ba3664b0428399b3a47e7085cd204ac0ae">TSCH_FLATER_INVALID_TL_HINT</a>
 <br />
  }</td></tr>
 </table><table class="memberdecls">
@@ -150,6 +151,7 @@ Functions</h2></td></tr>
 <tr class="memitem:afc7c05db5cd0a3f90759f396f332a30e" id="r_afc7c05db5cd0a3f90759f396f332a30e"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a3c4ae8c13077f664e50326c44834c235">tsch_flater_t</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afc7c05db5cd0a3f90759f396f332a30e">tsch_flater_reset_errors</a> (<a class="el" href="#a3c4ae8c13077f664e50326c44834c235">tsch_flater_t</a> *flat)</td></tr>
 <tr class="memitem:af821cdeb76a99bc92ec42310f70a58db" id="r_af821cdeb76a99bc92ec42310f70a58db"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af821cdeb76a99bc92ec42310f70a58db">tsch_flater_enter_scope</a> (<a class="el" href="#a3c4ae8c13077f664e50326c44834c235">tsch_flater_t</a> *scope, const <a class="el" href="#a3c4ae8c13077f664e50326c44834c235">tsch_flater_t</a> *parent)</td></tr>
 <tr class="memitem:afb9678448be29b33bd3b01e21a8aed25" id="r_afb9678448be29b33bd3b01e21a8aed25"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afb9678448be29b33bd3b01e21a8aed25">tsch_flater_next</a> (<a class="el" href="#a3c4ae8c13077f664e50326c44834c235">tsch_flater_t</a> *flat)</td></tr>
+<tr class="memitem:ad091bed9ac3bb2c6b1dcdc9c06ac031d" id="r_ad091bed9ac3bb2c6b1dcdc9c06ac031d"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad091bed9ac3bb2c6b1dcdc9c06ac031d">tsch_flater_has_sequence_boundary</a> (const <a class="el" href="#a3c4ae8c13077f664e50326c44834c235">tsch_flater_t</a> *flat)</td></tr>
 <tr class="memitem:a5f9fb70abd754b18fed1f4f579d37999" id="r_a5f9fb70abd754b18fed1f4f579d37999"><td class="memItemLeft" align="right" valign="top">char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5f9fb70abd754b18fed1f4f579d37999">tsch_flater_tag_x</a> (<a class="el" href="#a3c4ae8c13077f664e50326c44834c235">tsch_flater_t</a> *flat)</td></tr>
 <tr class="memitem:ab3b54b3057d17d1c11abd28c1eae74d6" id="r_ab3b54b3057d17d1c11abd28c1eae74d6"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab3b54b3057d17d1c11abd28c1eae74d6">tsch_flater_scope_creator</a> (<a class="el" href="#a3c4ae8c13077f664e50326c44834c235">tsch_flater_t</a> *flat, <a class="el" href="tschema__iterator_8h.html#ae5a6c678f18f03a1d8a9f3bbede2f7a1">tsch_size_t</a> nam, <a class="el" href="#a116d98b5b98f1ab8c6e77531462e8963">tsch_flater_scope_writer_f</a> writer)</td></tr>
 <tr class="memitem:afb6d538c28469f6c30493ffb03aaafad" id="r_afb6d538c28469f6c30493ffb03aaafad"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afb6d538c28469f6c30493ffb03aaafad">tsch_flater_write_scope</a> (<a class="el" href="#a3c4ae8c13077f664e50326c44834c235">tsch_flater_t</a> *scope, <a class="el" href="#a3c4ae8c13077f664e50326c44834c235">tsch_flater_t</a> *parent, <a class="el" href="tschema__iterator_8h.html#ae5a6c678f18f03a1d8a9f3bbede2f7a1">tsch_size_t</a> nam)</td></tr>
@@ -176,7 +178,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 <b>Value:</b><div class="fragment"><div class="line">X##Y</div>
 </div><!-- fragment -->
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00425">425</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00432">432</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>
@@ -199,9 +201,9 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 <b>Value:</b><div class="fragment"><div class="line"><a class="code hl_define" href="#a33dadf6c2545b816b249708e076a6865">COM1</a>(X, Y)</div>
-<div class="ttc" id="atschema__flaterator_8h_html_a33dadf6c2545b816b249708e076a6865"><div class="ttname"><a href="#a33dadf6c2545b816b249708e076a6865">COM1</a></div><div class="ttdeci">#define COM1(X, Y)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00425">tschema_flaterator.h:425</a></div></div>
+<div class="ttc" id="atschema__flaterator_8h_html_a33dadf6c2545b816b249708e076a6865"><div class="ttname"><a href="#a33dadf6c2545b816b249708e076a6865">COM1</a></div><div class="ttdeci">#define COM1(X, Y)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00432">tschema_flaterator.h:432</a></div></div>
 </div><!-- fragment -->
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00426">426</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00433">433</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>
@@ -217,7 +219,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00459">459</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00466">466</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>
@@ -245,7 +247,7 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>tsch_flatrow_t* </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00197">197</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00204">204</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>
@@ -275,7 +277,7 @@ Functions</h2></td></tr>
 <b>Value:</b><div class="fragment"><div class="line">    ({                                    \</div>
 <div class="line">    <a class="code hl_typedef" href="#a3c4ae8c13077f664e50326c44834c235">tsch_flater_t</a>* <a class="code hl_function" href="tschema__flaterator_8c.html#ae234d343dee9df50492b4940b143c339">tsch_flater_go_to_donotuse</a>( <a class="code hl_typedef" href="#a3c4ae8c13077f664e50326c44834c235">tsch_flater_t</a>*, <span class="keyword">const</span> <a class="code hl_typedef" href="#a3c4ae8c13077f664e50326c44834c235">tsch_flater_t</a>*, ... ); \</div>
 <div class="line">    tsch_flater_go_to_donotuse( (flat), (initial), ##__VA_ARGS__, 0 ); })</div>
-<div class="ttc" id="atschema__flaterator_8c_html_ae234d343dee9df50492b4940b143c339"><div class="ttname"><a href="tschema__flaterator_8c.html#ae234d343dee9df50492b4940b143c339">tsch_flater_go_to_donotuse</a></div><div class="ttdeci">tsch_flater_t * tsch_flater_go_to_donotuse(tsch_flater_t *flat, const tsch_flater_t *initial,...)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8c_source.html#l00206">tschema_flaterator.c:206</a></div></div>
+<div class="ttc" id="atschema__flaterator_8c_html_ae234d343dee9df50492b4940b143c339"><div class="ttname"><a href="tschema__flaterator_8c.html#ae234d343dee9df50492b4940b143c339">tsch_flater_go_to_donotuse</a></div><div class="ttdeci">tsch_flater_t * tsch_flater_go_to_donotuse(tsch_flater_t *flat, const tsch_flater_t *initial,...)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8c_source.html#l00229">tschema_flaterator.c:229</a></div></div>
 <div class="ttc" id="atschema__flaterator_8h_html_a3c4ae8c13077f664e50326c44834c235"><div class="ttname"><a href="#a3c4ae8c13077f664e50326c44834c235">tsch_flater_t</a></div><div class="ttdeci">struct tsch_flaterator_s tsch_flater_t</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00038">tschema_flaterator.h:38</a></div></div>
 </div><!-- fragment --><p>Initialise flat from initial and find the requested name from its current flat-tree scope. Additional names describe successive child scopes, which are entered internally. Initial is left unchanged and flat must use separate storage.</p>
 <p>The index arguments list is relation from current position. Termination 0 will be added by the macro.</p>
@@ -293,9 +295,9 @@ Functions</h2></td></tr>
 <div class="line">     TSCH_NAM_DEVICE_INFO__info,</div>
 <div class="line">     TSCH_NAM_DEVICE_INFO__info_slice,</div>
 <div class="line">     TSCH_NAM_DEVICE_INFO__info_slice_orig );</div>
-<div class="ttc" id="atschema__flaterator_8h_html_af02e310e8e1c30f56c93d66f697bc63e"><div class="ttname"><a href="#af02e310e8e1c30f56c93d66f697bc63e">tsch_flater_go_to</a></div><div class="ttdeci">#define tsch_flater_go_to(flat, initial,...)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00172">tschema_flaterator.h:172</a></div></div>
+<div class="ttc" id="atschema__flaterator_8h_html_af02e310e8e1c30f56c93d66f697bc63e"><div class="ttname"><a href="#af02e310e8e1c30f56c93d66f697bc63e">tsch_flater_go_to</a></div><div class="ttdeci">#define tsch_flater_go_to(flat, initial,...)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00176">tschema_flaterator.h:176</a></div></div>
 </div><!-- fragment --> 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00172">172</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00176">176</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>
@@ -327,7 +329,7 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>bool - true if the item is currently pointed. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00225">225</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00232">232</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>
@@ -361,9 +363,9 @@ Functions</h2></td></tr>
 <div class="line">        __attribute__((error(<span class="stringliteral">&quot;tsch_flater_read does not support this value type&quot;</span>)));                  \</div>
 <div class="line">    <span class="keywordtype">bool</span> rv = <a class="code hl_define" href="#aca26ae30f5dea2322c9b3e99f9e22cbf">tsch_flater_read_select</a>( (flat), (value), ##__VA_ARGS__ ); rv; })</div>
 <div class="ttc" id="astructtsch__blob__t_html"><div class="ttname"><a href="structtsch__blob__t.html">tsch_blob_t</a></div><div class="ttdef"><b>Definition</b> <a href="tschema__iterator_8h_source.html#l00070">tschema_iterator.h:71</a></div></div>
-<div class="ttc" id="atschema__flaterator_8c_html_a7987d933be420913bb34064cbf8b7a2f"><div class="ttname"><a href="tschema__flaterator_8c.html#a7987d933be420913bb34064cbf8b7a2f">tsch_flater_read_any</a></div><div class="ttdeci">bool tsch_flater_read_any(tsch_flater_t *flat, tsch_ntype_t typ, uint8_t *buf, tsch_size_t len,...)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8c_source.html#l01009">tschema_flaterator.c:1009</a></div></div>
-<div class="ttc" id="atschema__flaterator_8c_html_adfaafea8fa53031a10c8bb678cf611ec"><div class="ttname"><a href="tschema__flaterator_8c.html#adfaafea8fa53031a10c8bb678cf611ec">tsch_flater_read_blob</a></div><div class="ttdeci">bool tsch_flater_read_blob(tsch_flater_t *flat, tsch_blob_t *blob,...)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8c_source.html#l01026">tschema_flaterator.c:1026</a></div></div>
-<div class="ttc" id="atschema__flaterator_8h_html_aca26ae30f5dea2322c9b3e99f9e22cbf"><div class="ttname"><a href="#aca26ae30f5dea2322c9b3e99f9e22cbf">tsch_flater_read_select</a></div><div class="ttdeci">#define tsch_flater_read_select(flat, value,...)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00275">tschema_flaterator.h:275</a></div></div>
+<div class="ttc" id="atschema__flaterator_8c_html_a7987d933be420913bb34064cbf8b7a2f"><div class="ttname"><a href="tschema__flaterator_8c.html#a7987d933be420913bb34064cbf8b7a2f">tsch_flater_read_any</a></div><div class="ttdeci">bool tsch_flater_read_any(tsch_flater_t *flat, tsch_ntype_t typ, uint8_t *buf, tsch_size_t len,...)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8c_source.html#l01047">tschema_flaterator.c:1047</a></div></div>
+<div class="ttc" id="atschema__flaterator_8c_html_adfaafea8fa53031a10c8bb678cf611ec"><div class="ttname"><a href="tschema__flaterator_8c.html#adfaafea8fa53031a10c8bb678cf611ec">tsch_flater_read_blob</a></div><div class="ttdeci">bool tsch_flater_read_blob(tsch_flater_t *flat, tsch_blob_t *blob,...)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8c_source.html#l01064">tschema_flaterator.c:1064</a></div></div>
+<div class="ttc" id="atschema__flaterator_8h_html_aca26ae30f5dea2322c9b3e99f9e22cbf"><div class="ttname"><a href="#aca26ae30f5dea2322c9b3e99f9e22cbf">tsch_flater_read_select</a></div><div class="ttdeci">#define tsch_flater_read_select(flat, value,...)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00282">tschema_flaterator.h:282</a></div></div>
 <div class="ttc" id="atschema__treeiter_8h_html_a88d63efad47ffe6add1c9786b51156c9"><div class="ttname"><a href="tschema__treeiter_8h.html#a88d63efad47ffe6add1c9786b51156c9">tsch_ntype_t</a></div><div class="ttdeci">tsch_ntype_t</div><div class="ttdef"><b>Definition</b> <a href="tschema__treeiter_8h_source.html#l00040">tschema_treeiter.h:41</a></div></div>
 </div><!-- fragment --><p>Read the value based of current item. It does not change current flaterator and does create a copy before it does advance to the id field.</p>
 <p>It does know if BLOB or UTF-8 is read and will call relevant methods. Passing a value pointer type not listed by tsch_flater_read_select produces a compile-time error. Integer values are clamped to the intersection of schema and destination ranges. The clamped destination is written even when policy veto makes the call return false. FLOAT32/FLOAT64 conversions use the schema width for writing and the wire width for reading.</p>
@@ -378,7 +380,7 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>bool - true on success, false on failure or policy veto. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00247">247</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00254">254</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>
@@ -448,9 +450,9 @@ Functions</h2></td></tr>
 <div class="line">{</div>
 <div class="line">    use_message_length( message_length );</div>
 <div class="line">}</div>
-<div class="ttc" id="atschema__flaterator_8h_html_a4185be58175fbeae4eb51842808ec85a"><div class="ttname"><a href="#a4185be58175fbeae4eb51842808ec85a">tsch_flater_read</a></div><div class="ttdeci">#define tsch_flater_read(flat, value,...)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00247">tschema_flaterator.h:247</a></div></div>
+<div class="ttc" id="atschema__flaterator_8h_html_a4185be58175fbeae4eb51842808ec85a"><div class="ttname"><a href="#a4185be58175fbeae4eb51842808ec85a">tsch_flater_read</a></div><div class="ttdeci">#define tsch_flater_read(flat, value,...)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00254">tschema_flaterator.h:254</a></div></div>
 </div><!-- fragment --> 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00275">275</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00282">282</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>
@@ -484,10 +486,10 @@ Functions</h2></td></tr>
 <div class="line">  <span class="keywordtype">bool</span> tsch_flater_write_donotuse( <span class="keywordtype">void</span> )                                                                 \</div>
 <div class="line">      __attribute__((error(<span class="stringliteral">&quot;tsch_flater_write does not support this value type&quot;</span>)));                        \</div>
 <div class="line">  <span class="keywordtype">bool</span> rv = <a class="code hl_define" href="#a94f63e8cb1dbb9e5496deecab6076cd1">tsch_flater_write_select</a>( (flat), (name), (value) ); rv; })</div>
-<div class="ttc" id="atschema__flaterator_8c_html_a020ca0de5022dea77a9d7f705bf81fe6"><div class="ttname"><a href="tschema__flaterator_8c.html#a020ca0de5022dea77a9d7f705bf81fe6">tsch_flater_write_str</a></div><div class="ttdeci">bool tsch_flater_write_str(tsch_flater_t *flat, tsch_size_t nam, char *str)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8c_source.html#l01189">tschema_flaterator.c:1189</a></div></div>
-<div class="ttc" id="atschema__flaterator_8c_html_a6baddd1268ee1174f50972e5c15cce20"><div class="ttname"><a href="tschema__flaterator_8c.html#a6baddd1268ee1174f50972e5c15cce20">tsch_flater_write_any</a></div><div class="ttdeci">bool tsch_flater_write_any(tsch_flater_t *flat, tsch_size_t nam, tsch_ntype_t typ, uint8_t *buf, tsch_size_t len)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8c_source.html#l01045">tschema_flaterator.c:1045</a></div></div>
-<div class="ttc" id="atschema__flaterator_8c_html_af8eed6f9771637b407f39956066b3788"><div class="ttname"><a href="tschema__flaterator_8c.html#af8eed6f9771637b407f39956066b3788">tsch_flater_write_blob</a></div><div class="ttdeci">bool tsch_flater_write_blob(tsch_flater_t *flat, tsch_size_t nam, tsch_blob_t *blob)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8c_source.html#l01184">tschema_flaterator.c:1184</a></div></div>
-<div class="ttc" id="atschema__flaterator_8h_html_a94f63e8cb1dbb9e5496deecab6076cd1"><div class="ttname"><a href="#a94f63e8cb1dbb9e5496deecab6076cd1">tsch_flater_write_select</a></div><div class="ttdeci">#define tsch_flater_write_select(flat, nam, value)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00320">tschema_flaterator.h:320</a></div></div>
+<div class="ttc" id="atschema__flaterator_8c_html_a020ca0de5022dea77a9d7f705bf81fe6"><div class="ttname"><a href="tschema__flaterator_8c.html#a020ca0de5022dea77a9d7f705bf81fe6">tsch_flater_write_str</a></div><div class="ttdeci">bool tsch_flater_write_str(tsch_flater_t *flat, tsch_size_t nam, char *str)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8c_source.html#l01227">tschema_flaterator.c:1227</a></div></div>
+<div class="ttc" id="atschema__flaterator_8c_html_a6baddd1268ee1174f50972e5c15cce20"><div class="ttname"><a href="tschema__flaterator_8c.html#a6baddd1268ee1174f50972e5c15cce20">tsch_flater_write_any</a></div><div class="ttdeci">bool tsch_flater_write_any(tsch_flater_t *flat, tsch_size_t nam, tsch_ntype_t typ, uint8_t *buf, tsch_size_t len)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8c_source.html#l01083">tschema_flaterator.c:1083</a></div></div>
+<div class="ttc" id="atschema__flaterator_8c_html_af8eed6f9771637b407f39956066b3788"><div class="ttname"><a href="tschema__flaterator_8c.html#af8eed6f9771637b407f39956066b3788">tsch_flater_write_blob</a></div><div class="ttdeci">bool tsch_flater_write_blob(tsch_flater_t *flat, tsch_size_t nam, tsch_blob_t *blob)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8c_source.html#l01222">tschema_flaterator.c:1222</a></div></div>
+<div class="ttc" id="atschema__flaterator_8h_html_a94f63e8cb1dbb9e5496deecab6076cd1"><div class="ttname"><a href="#a94f63e8cb1dbb9e5496deecab6076cd1">tsch_flater_write_select</a></div><div class="ttdeci">#define tsch_flater_write_select(flat, nam, value)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00327">tschema_flaterator.h:327</a></div></div>
 <div class="ttc" id="atschema__iterator_8h_html_ae5a6c678f18f03a1d8a9f3bbede2f7a1"><div class="ttname"><a href="tschema__iterator_8h.html#ae5a6c678f18f03a1d8a9f3bbede2f7a1">tsch_size_t</a></div><div class="ttdeci">#define tsch_size_t</div><div class="ttdef"><b>Definition</b> <a href="tschema__iterator_8h_source.html#l00042">tschema_iterator.h:42</a></div></div>
 </div><!-- fragment --><p>Append a schema-described value to the current message scope. The supplied flaterator must point at that scope's current TE. On success it advances to the new TE and remains ready for another write. A reset flaterator is rejected until reading has advanced it to the end of its scope.</p>
 <p>It does know if BLOB or UTF-8 is written and will call relevant methods. Passing a value pointer type not listed by tsch_flater_write_select produces a compile-time error. Numeric values are clamped to the schema range. Policy acceptance writes the clamped value; veto rolls the item back. FLOAT32 writes four bytes and FLOAT64 writes eight bytes.</p>
@@ -502,7 +504,7 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>bool - true on success, false on failure. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00312">312</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00319">319</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>
@@ -528,8 +530,8 @@ Functions</h2></td></tr>
 <div class="line">    <span class="keyword">auto</span> <span class="keywordtype">bool</span> <a class="code hl_define" href="#acfb65e70dc07bc6aa6bdba0c5e704f8d">COMB</a>( nestfn, __LINE__ )( <a class="code hl_typedef" href="#a3c4ae8c13077f664e50326c44834c235">tsch_flater_t</a>* );                                \</div>
 <div class="line">    <span class="keywordtype">bool</span> rv = <a class="code hl_function" href="tschema__flaterator_8c.html#ab3b54b3057d17d1c11abd28c1eae74d6">tsch_flater_scope_creator</a>( (fl), (nam), <a class="code hl_define" href="#acfb65e70dc07bc6aa6bdba0c5e704f8d">COMB</a>( nestfn, __LINE__ ) );        \</div>
 <div class="line">    <span class="keywordtype">bool</span> <a class="code hl_define" href="#acfb65e70dc07bc6aa6bdba0c5e704f8d">COMB</a>( nestfn, __LINE__ )( <a class="code hl_typedef" href="#a3c4ae8c13077f664e50326c44834c235">tsch_flater_t</a>* sfl )</div>
-<div class="ttc" id="atschema__flaterator_8c_html_ab3b54b3057d17d1c11abd28c1eae74d6"><div class="ttname"><a href="tschema__flaterator_8c.html#ab3b54b3057d17d1c11abd28c1eae74d6">tsch_flater_scope_creator</a></div><div class="ttdeci">bool tsch_flater_scope_creator(tsch_flater_t *flat, tsch_size_t nam, tsch_flater_scope_writer_f writer)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8c_source.html#l01249">tschema_flaterator.c:1249</a></div></div>
-<div class="ttc" id="atschema__flaterator_8h_html_acfb65e70dc07bc6aa6bdba0c5e704f8d"><div class="ttname"><a href="#acfb65e70dc07bc6aa6bdba0c5e704f8d">COMB</a></div><div class="ttdeci">#define COMB(X, Y)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00426">tschema_flaterator.h:426</a></div></div>
+<div class="ttc" id="atschema__flaterator_8c_html_ab3b54b3057d17d1c11abd28c1eae74d6"><div class="ttname"><a href="tschema__flaterator_8c.html#ab3b54b3057d17d1c11abd28c1eae74d6">tsch_flater_scope_creator</a></div><div class="ttdeci">bool tsch_flater_scope_creator(tsch_flater_t *flat, tsch_size_t nam, tsch_flater_scope_writer_f writer)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8c_source.html#l01287">tschema_flaterator.c:1287</a></div></div>
+<div class="ttc" id="atschema__flaterator_8h_html_acfb65e70dc07bc6aa6bdba0c5e704f8d"><div class="ttname"><a href="#acfb65e70dc07bc6aa6bdba0c5e704f8d">COMB</a></div><div class="ttdeci">#define COMB(X, Y)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00433">tschema_flaterator.h:433</a></div></div>
 </div><!-- fragment --><p>Transactional scope-writing syntax using a GNU C nested callback function. Requires the gnu11 standard. The complete opened scope is rolled back when the body returns false or closing fails.</p>
 <p>On targets where GCC implements nested functions with stack trampolines, taking the callback address can mark the translation unit as requiring an executable stack. The linker may consequently warn that the object "requires executable stack (because the .note.GNU-stack section is
 executable)". Applications that prohibit executable stacks shall use <a class="el" href="#ab3b54b3057d17d1c11abd28c1eae74d6">tsch_flater_scope_creator()</a> with an ordinary file-scope callback, or use the manual <a class="el" href="#afb6d538c28469f6c30493ffb03aaafad">tsch_flater_write_scope()</a>/tsch_flater_write_end() interface.</p>
@@ -539,12 +541,12 @@ executable)". Applications that prohibit executable stacks shall use <a class="e
 <div class="line">    <span class="keywordflow">return</span> <a class="code hl_define" href="#a61b8a0559bd1eb3173ce57cee0021be9">tsch_flater_write</a>( sfl, TSCH_NAM_DEVICE_INFO__info_msglen, &amp;message_length );</div>
 <div class="line">}</div>
 <div class="line"><a class="code hl_define" href="#a063a63577d18f46d06e5395535850b88">TSCH_FLATER_CLOSE_SCOPE</a>;</div>
-<div class="ttc" id="atschema__flaterator_8h_html_a063a63577d18f46d06e5395535850b88"><div class="ttname"><a href="#a063a63577d18f46d06e5395535850b88">TSCH_FLATER_CLOSE_SCOPE</a></div><div class="ttdeci">#define TSCH_FLATER_CLOSE_SCOPE</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00459">tschema_flaterator.h:459</a></div></div>
-<div class="ttc" id="atschema__flaterator_8h_html_a61b8a0559bd1eb3173ce57cee0021be9"><div class="ttname"><a href="#a61b8a0559bd1eb3173ce57cee0021be9">tsch_flater_write</a></div><div class="ttdeci">#define tsch_flater_write(flat, name, value)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00312">tschema_flaterator.h:312</a></div></div>
-<div class="ttc" id="atschema__flaterator_8h_html_a73c4c787aa4afaf9c811e3cc555491ef"><div class="ttname"><a href="#a73c4c787aa4afaf9c811e3cc555491ef">TSCH_FLATER_WRITE_SCOPE</a></div><div class="ttdeci">#define TSCH_FLATER_WRITE_SCOPE(fl, nam)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00453">tschema_flaterator.h:453</a></div></div>
+<div class="ttc" id="atschema__flaterator_8h_html_a063a63577d18f46d06e5395535850b88"><div class="ttname"><a href="#a063a63577d18f46d06e5395535850b88">TSCH_FLATER_CLOSE_SCOPE</a></div><div class="ttdeci">#define TSCH_FLATER_CLOSE_SCOPE</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00466">tschema_flaterator.h:466</a></div></div>
+<div class="ttc" id="atschema__flaterator_8h_html_a61b8a0559bd1eb3173ce57cee0021be9"><div class="ttname"><a href="#a61b8a0559bd1eb3173ce57cee0021be9">tsch_flater_write</a></div><div class="ttdeci">#define tsch_flater_write(flat, name, value)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00319">tschema_flaterator.h:319</a></div></div>
+<div class="ttc" id="atschema__flaterator_8h_html_a73c4c787aa4afaf9c811e3cc555491ef"><div class="ttname"><a href="#a73c4c787aa4afaf9c811e3cc555491ef">TSCH_FLATER_WRITE_SCOPE</a></div><div class="ttdeci">#define TSCH_FLATER_WRITE_SCOPE(fl, nam)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8h_source.html#l00460">tschema_flaterator.h:460</a></div></div>
 </div><!-- fragment --><p>Using it may cause linker waring: "requires executable stack (because the .note.GNU-stack section is executable)" </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00453">453</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00460">460</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>
@@ -588,7 +590,7 @@ executable)". Applications that prohibit executable stacks shall use <a class="e
 <div class="line"> <span class="keywordflow">default</span>        : tsch_flater_write_donotuse()                            \</div>
 <div class="line">)</div>
 </div><!-- fragment -->
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00320">320</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00327">327</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>
@@ -608,7 +610,7 @@ executable)". Applications that prohibit executable stacks shall use <a class="e
 <p>Clamp reasons and TSCH_FLATER_SOURCE_TYPE_WIDER append a <a class="el" href="tschema__treeiter_8h.html#a88d63efad47ffe6add1c9786b51156c9">tsch_ntype_t</a> peer type followed by the original value. The peer is the destination type while reading and source type while writing. While reading, retrieve the original value according to the current schema row type; while writing, use the peer source type: uint64_t for unsigned, int64_t for signed, and double for floating values. Other reasons append no arguments.</p>
 <p>A custom callback should normally delegate to one of the public *_error_vcb policies before applying additional rules. Use va_copy when the callback needs to inspect arguments after delegation. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00071">71</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00072">72</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>
@@ -632,7 +634,7 @@ executable)". Applications that prohibit executable stacks shall use <a class="e
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>bool - true if all writing went well, false when the writing of scope shall be rolled back. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00346">346</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00353">353</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>
@@ -675,6 +677,7 @@ executable)". Applications that prohibit executable stacks shall use <a class="e
 <tr><td class="fieldname"><a id="af5582b15bb5f598a359e697e28143a9badc93b5ba35a05f3d0c97ab343310c892" name="af5582b15bb5f598a359e697e28143a9badc93b5ba35a05f3d0c97ab343310c892"></a>TSCH_FLATER_SCHEMA_UNKNOWN_ITEM&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="af5582b15bb5f598a359e697e28143a9ba115495eab719dcd2336c960094be3273" name="af5582b15bb5f598a359e697e28143a9ba115495eab719dcd2336c960094be3273"></a>TSCH_FLATER_UNSAFE_WIRE_STRUCTURE&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="af5582b15bb5f598a359e697e28143a9baff0c0d6cb866e1078097489a94b5eac9" name="af5582b15bb5f598a359e697e28143a9baff0c0d6cb866e1078097489a94b5eac9"></a>TSCH_FLATER_COLLECTION_TAG_CHECK&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="af5582b15bb5f598a359e697e28143a9ba3664b0428399b3a47e7085cd204ac0ae" name="af5582b15bb5f598a359e697e28143a9ba3664b0428399b3a47e7085cd204ac0ae"></a>TSCH_FLATER_INVALID_TL_HINT&#160;</td><td class="fielddoc"></td></tr>
 </table>
 
 <p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00040">40</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
@@ -710,7 +713,27 @@ executable)". Applications that prohibit executable stacks shall use <a class="e
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>bool - true when the child scope was entered, false on invalid input. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l00142">142</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l00144">144</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
+
+</div>
+</div>
+<a id="ad091bed9ac3bb2c6b1dcdc9c06ac031d" name="ad091bed9ac3bb2c6b1dcdc9c06ac031d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad091bed9ac3bb2c6b1dcdc9c06ac031d">&#9670;&#160;</a></span>tsch_flater_has_sequence_boundary()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool tsch_flater_has_sequence_boundary </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="#a3c4ae8c13077f664e50326c44834c235">tsch_flater_t</a> *</td>          <td class="paramname"><span class="paramname"><em>flat</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Return true when the last <a class="el" href="#afb9678448be29b33bd3b01e21a8aed25">tsch_flater_next()</a> crossed one or more TL controls. </p>
+
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l00359">359</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
 
 </div>
 </div>
@@ -798,7 +821,7 @@ executable)". Applications that prohibit executable stacks shall use <a class="e
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>bool - true on success false on failure. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l00115">115</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l00116">116</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
 
 </div>
 </div>
@@ -826,7 +849,7 @@ executable)". Applications that prohibit executable stacks shall use <a class="e
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>bool - true when the flaterator advanced to a schema-described item; false when no next item is available or advancing failed. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l00264">264</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l00287">287</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
 
 </div>
 </div>
@@ -909,7 +932,7 @@ executable)". Applications that prohibit executable stacks shall use <a class="e
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>tsch_flater_t* - pointer to the same object as the argument. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l00123">123</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l00124">124</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
 
 </div>
 </div>
@@ -929,7 +952,7 @@ executable)". Applications that prohibit executable stacks shall use <a class="e
 </div><div class="memdoc">
 <p>Clear only the sticky root diagnostic flag. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l00136">136</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l00138">138</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
 
 </div>
 </div>
@@ -976,7 +999,7 @@ executable)". Applications that prohibit executable stacks shall use <a class="e
 <div class="line"><span class="keywordtype">bool</span> ok = <a class="code hl_function" href="tschema__flaterator_8c.html#ab3b54b3057d17d1c11abd28c1eae74d6">tsch_flater_scope_creator</a>( &amp;fl, TSCH_NAM_DEVICE_INFO__info, write_info );</div>
 </div><!-- fragment --><p><a class="el" href="#a73c4c787aa4afaf9c811e3cc555491ef">TSCH_FLATER_WRITE_SCOPE()</a> provides concise inline syntax for the same transactional operation, with the GNU nested-function limitation documented at that macro. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l01249">1249</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l01287">1287</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
 
 </div>
 </div>
@@ -1059,7 +1082,7 @@ executable)". Applications that prohibit executable stacks shall use <a class="e
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>char* - pointer to the tag name string (utf-8). </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l00326">326</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l00364">364</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
 
 </div>
 </div>
@@ -1092,7 +1115,7 @@ executable)". Applications that prohibit executable stacks shall use <a class="e
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>bool - true on success, false on failure. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l01222">1222</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l01260">1260</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
 
 </div>
 </div>
@@ -1134,10 +1157,10 @@ executable)". Applications that prohibit executable stacks shall use <a class="e
 <div class="line"><span class="keywordtype">bool</span> ok = <a class="code hl_function" href="tschema__flaterator_8c.html#afb6d538c28469f6c30493ffb03aaafad">tsch_flater_write_scope</a>( &amp;info, &amp;root, TSCH_NAM_DEVICE_INFO__info );</div>
 <div class="line"><span class="keywordflow">if</span>( ok ) { ok = <a class="code hl_define" href="#a61b8a0559bd1eb3173ce57cee0021be9">tsch_flater_write</a>( &amp;info, TSCH_NAM_DEVICE_INFO__info_msglen, &amp;message_length ); }</div>
 <div class="line"><span class="keywordflow">if</span>( ok ) { ok = <a class="code hl_function" href="tschema__flaterator_8c.html#a84775059b84dadfbd4a3a9fad6db5b2b">tsch_flater_write_end</a>( &amp;info, &amp;root ); }</div>
-<div class="ttc" id="atschema__flaterator_8c_html_a84775059b84dadfbd4a3a9fad6db5b2b"><div class="ttname"><a href="tschema__flaterator_8c.html#a84775059b84dadfbd4a3a9fad6db5b2b">tsch_flater_write_end</a></div><div class="ttdeci">bool tsch_flater_write_end(tsch_flater_t *scope, tsch_flater_t *parent)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8c_source.html#l01222">tschema_flaterator.c:1222</a></div></div>
-<div class="ttc" id="atschema__flaterator_8c_html_afb6d538c28469f6c30493ffb03aaafad"><div class="ttname"><a href="tschema__flaterator_8c.html#afb6d538c28469f6c30493ffb03aaafad">tsch_flater_write_scope</a></div><div class="ttdeci">bool tsch_flater_write_scope(tsch_flater_t *scope, tsch_flater_t *parent, tsch_size_t nam)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8c_source.html#l01194">tschema_flaterator.c:1194</a></div></div>
+<div class="ttc" id="atschema__flaterator_8c_html_a84775059b84dadfbd4a3a9fad6db5b2b"><div class="ttname"><a href="tschema__flaterator_8c.html#a84775059b84dadfbd4a3a9fad6db5b2b">tsch_flater_write_end</a></div><div class="ttdeci">bool tsch_flater_write_end(tsch_flater_t *scope, tsch_flater_t *parent)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8c_source.html#l01260">tschema_flaterator.c:1260</a></div></div>
+<div class="ttc" id="atschema__flaterator_8c_html_afb6d538c28469f6c30493ffb03aaafad"><div class="ttname"><a href="tschema__flaterator_8c.html#afb6d538c28469f6c30493ffb03aaafad">tsch_flater_write_scope</a></div><div class="ttdeci">bool tsch_flater_write_scope(tsch_flater_t *scope, tsch_flater_t *parent, tsch_size_t nam)</div><div class="ttdef"><b>Definition</b> <a href="tschema__flaterator_8c_source.html#l01232">tschema_flaterator.c:1232</a></div></div>
 </div><!-- fragment --> 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l01194">1194</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8c_source.html#l01232">1232</a> of file <a class="el" href="tschema__flaterator_8c_source.html">tschema_flaterator.c</a>.</p>
 
 </div>
 </div>

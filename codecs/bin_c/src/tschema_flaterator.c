@@ -68,7 +68,7 @@ bool tsch_flater_strict_error_vcb( tsch_flater_t *flat, tsch_flater_error_reason
     if( (reason == TSCH_FLATER_SCHEMA_CLAMP_MIN) || (reason == TSCH_FLATER_SCHEMA_CLAMP_MAX) ||
         (reason == TSCH_FLATER_DESTINATION_CLAMP_MIN) || (reason == TSCH_FLATER_DESTINATION_CLAMP_MAX) ||
         (reason == TSCH_FLATER_SOURCE_TYPE_WIDER) || (reason == TSCH_FLATER_FLAG_FALSE_OMITTED) ||
-        (reason == TSCH_FLATER_UNSAFE_WIRE_STRUCTURE) )
+        (reason == TSCH_FLATER_UNSAFE_WIRE_STRUCTURE) || (reason == TSCH_FLATER_INVALID_TL_HINT) )
     {
         veto = true;
     }
@@ -107,6 +107,7 @@ bool tsch_flater_init_input( tsch_flater_t *flat, tsch_schema_t *schema, tsch_bl
         initial.root = flat;
         initial.has_errors = false;
         initial.largest_tag = 0;
+        initial.sequence_boundary = false;
         *flat = initial;
     }
     return ok;
@@ -129,8 +130,15 @@ tsch_flater_t* tsch_flater_reset( tsch_flater_t *flat )
         (void)tsch_treeiter_reset( &flat->tree );
         (void)tsch_iter_reset( &flat->iter );
         flat->largest_tag = 0;
+        flat->sequence_boundary = false;
     }
     return rv;
+}
+
+tsch_flater_t* tsch_flater_trust_tl( tsch_flater_t *flat )
+{
+    if( flat != NULL ) { (void)tsch_iter_trust_tl( &flat->iter ); }
+    return flat;
 }
 
 tsch_flater_t* tsch_flater_reset_errors( tsch_flater_t *flat )
@@ -148,6 +156,7 @@ bool tsch_flater_enter_scope( tsch_flater_t *scope, const tsch_flater_t *parent 
     {
         child = *parent;
         child.largest_tag = 0;
+        child.sequence_boundary = false;
     }
     if( ok ) { ok = tsch_treeiter_enter_scope( &child.tree, &parent->tree ); }
     if( ok ) { ok = tsch_iter_enter_scope( &child.iter, &parent->iter ); }
@@ -163,6 +172,26 @@ static tsch_size_t tsch_nargs( va_list argptr )
     return rv;
 }
 #endif
+
+static bool tsch_flater_go_to_wire_tag( tsch_flater_t *flat, tsch_size_t tag )
+{
+    bool found = false;
+    flat->sequence_boundary = false;
+    while( (!found) && tsch_iter_next( &flat->iter ) )
+    {
+        if( tsch_iter_is_tl( &flat->iter ) )
+        {
+            flat->sequence_boundary = true;
+            if( !tsch_iter_validate_tl( &flat->iter ) )
+            {
+                flat->root->has_errors = true;
+                (void)flat->error_cb( flat, TSCH_FLATER_INVALID_TL_HINT );
+            }
+        }
+        else { found = (flat->iter.tag == tag); }
+    }
+    return found;
+}
 
 static tsch_flater_t* v_tausch_flater_go_to( tsch_flater_t *flat, const tsch_flater_t *initial, va_list argptr )
 {
@@ -189,7 +218,7 @@ static tsch_flater_t* v_tausch_flater_go_to( tsch_flater_t *flat, const tsch_fla
         if( ok )
         {
             // Preserve the selected schema row when the optional wire item is absent.
-            if( !tsch_iter_go_to_tag( &flat->iter, flat->tree.row.item ) )
+            if( !tsch_flater_go_to_wire_tag( flat, flat->tree.row.item ) )
             {
                 flat->tree.idx = 0;
                 ok = false;
@@ -269,6 +298,7 @@ bool tsch_flater_next( tsch_flater_t *flat )
     {
         bool accepted = false;
         tsch_blob_t message = flat->iter.blob;
+        flat->sequence_boundary = false;
         do
         {
             tsch_size_t previous_next = flat->iter.next;
@@ -283,7 +313,16 @@ bool tsch_flater_next( tsch_flater_t *flat )
                 break;
             }
 
-            if( !tsch_treeiter_go_to_tag( &flat->tree, flat->iter.tag ) )
+            if( tsch_iter_is_tl( &flat->iter ) )
+            {
+                flat->sequence_boundary = true;
+                if( !tsch_iter_validate_tl( &flat->iter ) )
+                {
+                    flat->root->has_errors = true;
+                    (void)flat->error_cb( flat, TSCH_FLATER_INVALID_TL_HINT );
+                }
+            }
+            else if( !tsch_treeiter_go_to_tag( &flat->tree, flat->iter.tag ) )
             {
                 tsch_flater_tree_set_end( &flat->tree );
                 flat->root->has_errors = true;
@@ -321,6 +360,11 @@ bool tsch_flater_next( tsch_flater_t *flat )
         if( ok ) { ok = accepted && (flat->tree.idx > 0) && (flat->tree.idx != TSCH_NOTHING); }
     }
     return ok;
+}
+
+bool tsch_flater_has_sequence_boundary( const tsch_flater_t *flat )
+{
+    return (flat != NULL) && flat->sequence_boundary;
 }
 
 char* tsch_flater_tag_x( tsch_flater_t *flat )

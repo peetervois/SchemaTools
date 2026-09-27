@@ -14,13 +14,15 @@ The lean binary format has four item forms selected by the two low bits of the e
 tag:
 
 ```
-MESSAGE   := ITEM* [TE]
+MESSAGE   := ELEMENT* [TE]
+ELEMENT   := ITEM | TL
 ITEM      := TF | TV | TLV | TC
 TF        := VLUTAG((TAG << 2) | 0)
 TV        := VLUTAG((TAG << 2) | 1) VLUVALUE
 TLV       := VLUTAG((TAG << 2) | 2) VLULENGTH VALUE
-TC        := VLUTAG((TAG << 2) | 3) ITEM* TE
+TC        := VLUTAG((TAG << 2) | 3) ELEMENT* TE
 TE        := VLUTAG(0)
+TL        := VLUTAG(1) VLUINT(BLOCK_LENGTH)
 
 VLUTAG    := VLUINT((TAG << 2) | LC)
 VLULENGTH := VLUINT(LENGTH)
@@ -55,6 +57,24 @@ bit, and encoding stops when all remaining bits equal that sign bit.
 | TLV | Tag followed by `VLULENGTH` and exactly that many value bytes. |
 | TC | Start of a `COLLECTION` or `VARIADIC`; items continue through `TE`. |
 | TE | End of a collection, variadic or explicitly terminated message. |
+| TL | Control element whose value is the byte length of a following same-scope block. |
+
+`TL` is the reserved `TAG=0, LC=1` control element (`0x01` followed by a VLUINT). It is
+not a schema item, application value, collection or BLOB. Its block starts immediately
+after the length value and must end at a same-scope item boundary. The covered bytes may
+contain complete nested collections, but must not consume the containing `TE` or end
+inside a nested collection. A zero-length block and consecutive TL elements are valid.
+
+Safe decoders consume and validate the covered items normally; they do not trust TL to
+skip unvalidated input. A caller that already trusts the message may use a codec's
+explicit checked skip operation for navigation. Writers normally use the shortest
+VLUINT. A writer may reserve a fixed VLUINT width for TL, initialize it with a
+non-canonical zero such as `80 80 00`, and later patch that same field without resizing
+it. This fixed-width form is the specific non-canonical encoding permitted for TL.
+
+Because tag zero selects controls in TF and TV forms, schemas must not assign tag zero
+to `FLAG`, `BOOL`, `UINT*` or `SINT*`. Tag zero remains valid for TLV-backed types and
+for `COLLECTION` or `VARIADIC`; their LC bits distinguish them from TE and TL.
 
 Every `TC` must be closed by a `TE`. A `TE` encountered at the root closes the anonymous
 message variadic. The root `TE` is optional when the transport already supplies an exact

@@ -131,7 +131,11 @@ typedef struct
     tsch_size_t vlen;
 
     /// The two-bit simple-TLV item form: TF=0, TV=1, TLV=2, TC=3.
-    uint8_t lc;
+    uint8_t lc : 2;
+
+    /// Trust TL lengths while skipping nested items; never enable for unvalidated input.
+    uint8_t trust_tl : 1;
+    uint8_t unused : 5;
 
     /// Accumulated tsch_iter_status_t bits; clear explicitly with tsch_iter_reset_status().
     uint8_t status;
@@ -175,6 +179,7 @@ tsch_iter_t* tsch_iter_init_output( tsch_iter_t *iter, tsch_blob_t blob )
 	.tag = TSCH_NOTHING, \
 	.vlen = 0, \
 	.lc = 0, \
+	.trust_tl = 0, \
 	.status = TSCH_ITER_OK \
 }
 
@@ -186,6 +191,9 @@ tsch_iter_t* tsch_iter_init_output( tsch_iter_t *iter, tsch_blob_t blob )
  */
 tsch_iter_t* tsch_iter_reset( tsch_iter_t *iter )
 ;
+
+/** Enable TL-length jumps while advancing past TC contents. Does not skip visible current-scope items. */
+tsch_iter_t* tsch_iter_trust_tl( tsch_iter_t *iter );
 
 /** Clear accumulated diagnostics without changing iterator position or decoded state. */
 tsch_iter_t* tsch_iter_reset_status( tsch_iter_t *iter );
@@ -347,7 +355,10 @@ tsch_size_t tsch_vluint_len( tsch_size_t val )
 /**
  * Decodes from binary buffer next TLV item and stores info inside iter element.
  * It stays in the current scope and skips complete nested TC items. The local
- * nesting depth used while skipping is not stored in the iterator.
+ * nesting depth used while skipping is not stored in the iterator. If
+ * tsch_iter_trust_tl() was called, TL controls inside a skipped TC can jump
+ * over their covered bytes after a bounds check. Only use this for trusted
+ * or previously validated input.
  *
  * A child iterator stops at its TE. A root iterator also stops at TE when one is
  * present; for a root message without TE, the application supplies the message
@@ -357,6 +368,39 @@ tsch_size_t tsch_vluint_len( tsch_size_t val )
  */
 bool tsch_iter_next( tsch_iter_t *iter )
 ;
+
+/** Return true when the current item is the TL block-length control element. */
+bool tsch_iter_is_tl( const tsch_iter_t *iter );
+
+/** Read the current TL block length without changing iterator position. */
+bool tsch_iter_read_tl( tsch_iter_t *iter, tsch_size_t *length );
+
+/**
+ * Validate that the current TL covers complete items in this scope and ends at
+ * a same-scope item boundary. Nested TC items must end inside the block.
+ * This function leaves the iterator unchanged.
+ */
+bool tsch_iter_validate_tl( const tsch_iter_t *iter );
+
+/**
+ * Trust the current TL and position the iterator so the next tsch_iter_next()
+ * starts at its destination. Only arithmetic and buffer bounds are checked;
+ * call tsch_iter_validate_tl() first for untrusted input.
+ */
+bool tsch_iter_skip_tl( tsch_iter_t *iter );
+
+/** Append a canonical TL control element and advance the iterator to TE. */
+bool tsch_iter_write_tl( tsch_iter_t *iter, tsch_size_t length );
+
+/**
+ * Append a TL whose value occupies exactly width VLUINT bytes, initialized to
+ * zero, and return the writable value field in reservation. This intentionally
+ * permits the TL-specific non-canonical zero encoding used for later patching.
+ */
+bool tsch_iter_reserve_tl( tsch_iter_t *iter, tsch_size_t width, tsch_blob_t *reservation );
+
+/** Patch an exact-width TL reservation without resizing it. */
+bool tsch_tl_patch( tsch_blob_t reservation, tsch_size_t length );
 
 /**
  * Initialize a new iterator for the contents of the TC item at parent.

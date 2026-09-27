@@ -87,6 +87,12 @@ tsch_iter_t* tsch_iter_reset( tsch_iter_t *iter )
     return iter;
 }
 
+tsch_iter_t* tsch_iter_trust_tl( tsch_iter_t *iter )
+{
+    if( iter != NULL ) { iter->trust_tl = 1; }
+    return iter;
+}
+
 tsch_iter_t* tsch_iter_reset_status( tsch_iter_t *iter )
 {
     if( iter != NULL ) { iter->status = TSCH_ITER_OK; }
@@ -325,6 +331,16 @@ bool tsch_iter_next( tsch_iter_t *iter )
             {
                 uint8_t lc = txlc & 3;
                 if( lc == 3 ) { depth++; }
+                else if( (txlc == 1) && (iter->trust_tl != 0) )
+                {
+                    tsch_size_t len = tsch_iter_decode_vluint( &scan );
+                    if( (len == TSCH_NOTHING) || (len > (scan.blob.len - scan.next)) )
+                    {
+                        tsch_iter_invalidate( iter );
+                        ok = false;
+                    }
+                    if( ok ) { scan.next += len; }
+                }
                 else if( lc == 1 )
                 {
                     uint8_t byte = 0;
@@ -349,6 +365,7 @@ bool tsch_iter_next( tsch_iter_t *iter )
                     }
                     if( ok ) { scan.next += len; }
                 }
+                else { }
                 pos = scan.next;
             }
         }
@@ -422,6 +439,63 @@ bool tsch_iter_next( tsch_iter_t *iter )
     return ok;
 }
 
+bool tsch_iter_is_tl( const tsch_iter_t *iter )
+{
+    return tsch_iter_is_ok( iter ) && (iter->tag == 0) && (iter->lc == 1) && (iter->val != TSCH_NOTHING);
+}
+
+bool tsch_iter_read_tl( tsch_iter_t *iter, tsch_size_t *length )
+{
+    bool ok = tsch_iter_is_tl( iter ) && (length != NULL);
+    tsch_size_t decoded = 0;
+    if( ok ) { ok = tsch_iter_read_uint( iter, (uint8_t*)&decoded, sizeof(decoded) ); }
+    if( ok ) { *length = decoded; }
+    return ok;
+}
+
+bool tsch_iter_validate_tl( const tsch_iter_t *iter )
+{
+    tsch_size_t length = 0;
+    bool valid = tsch_iter_is_tl( iter );
+    tsch_iter_t scan = { 0 };
+    if( valid )
+    {
+        scan = *iter;
+        scan.trust_tl = 0;
+        valid = tsch_iter_read_tl( &scan, &length );
+    }
+    if( valid ) { valid = (length <= (iter->blob.len - iter->next)); }
+    tsch_size_t target = valid ? iter->next + length : 0;
+    if( valid )
+    {
+        scan.idx = iter->next;
+        scan.next = iter->next;
+        scan.val = iter->next;
+        scan.tag = TSCH_NOTHING;
+        scan.vlen = 0;
+        scan.lc = 0;
+    }
+    while( valid && (scan.idx < target) )
+    {
+        bool advanced = tsch_iter_next( &scan );
+        if( scan.idx == target ) { break; }
+        if( !advanced || tsch_iter_is_end( &scan ) ) { valid = false; }
+        else if( (scan.lc != 3) && (scan.next > target) ) { valid = false; }
+        else { }
+    }
+    if( valid ) { valid = (scan.idx == target); }
+    return valid;
+}
+
+bool tsch_iter_skip_tl( tsch_iter_t *iter )
+{
+    tsch_size_t length = 0;
+    bool ok = tsch_iter_read_tl( iter, &length );
+    if( ok ) { ok = (length <= (iter->blob.len - iter->next)); }
+    if( ok ) { iter->next += length; }
+    return ok;
+}
+
 /*
  * Fill separate iterator storage for the contents of a TC item.
  *
@@ -438,7 +512,11 @@ bool tsch_iter_enter_scope( tsch_iter_t *scope, const tsch_iter_t *parent )
         tsch_blob_t contents = { 0 };
         tsch_size_t contents_len = parent->blob.len - parent->next - 1;
         rv = (contents_len > 0) && (tsch_blob_slice( &contents, &parent->blob, parent->next, contents_len ) != NULL);
-        if( rv ) { *scope = (tsch_iter_t)TSCH_ITER_INIT( contents ); }
+        if( rv )
+        {
+            *scope = (tsch_iter_t)TSCH_ITER_INIT( contents );
+            scope->trust_tl = parent->trust_tl;
+        }
     }
     return rv;
 }
@@ -557,6 +635,58 @@ static tsch_size_t tsch_iter_append( tsch_iter_t *iter, tsch_size_t tag, uint8_t
     }
     if( ok ) { rv = encoded_len + ((lc == 3) ? 1 : 0); }
     return rv;
+}
+
+bool tsch_iter_write_tl( tsch_iter_t *iter, tsch_size_t length )
+{
+    return tsch_iter_write_uint( iter, 0, length );
+}
+
+bool tsch_iter_reserve_tl( tsch_iter_t *iter, tsch_size_t width, tsch_blob_t *reservation )
+{
+    uint8_t encoded[(sizeof(tsch_size_t) * 8u + 6u) / 7u];
+    bool ok = (iter != NULL) && (reservation != NULL) && (width > 0) && (width <= sizeof(encoded));
+    if( ok )
+    {
+        memset( encoded, 0x80, width );
+        encoded[width - 1] = 0;
+        ok = (tsch_iter_append( iter, 0, 1, encoded, width ) > 0);
+    }
+    if( ok )
+    {
+        // Append leaves iter at the new TE, immediately after the reserved value.
+        reservation->buf = iter->blob.buf + iter->idx - width;
+        reservation->len = width;
+    }
+    else if( reservation != NULL ) { *reservation = (tsch_blob_t){ 0 }; }
+    else { }
+    return ok;
+}
+
+bool tsch_tl_patch( tsch_blob_t reservation, tsch_size_t length )
+{
+    bool ok = (reservation.buf != NULL) && (reservation.len > 0) && (reservation.len <= ((sizeof(tsch_size_t) * 8u + 6u) / 7u));
+    tsch_size_t value = length;
+    if( ok )
+    {
+        for( tsch_size_t i = 0; i < reservation.len; i++ )
+        {
+            bool continuation = ((reservation.buf[i] & 0x80u) != 0);
+            ok = continuation == (i + 1 < reservation.len);
+            if( !ok ) { break; }
+        }
+    }
+    if( ok && (reservation.len < ((sizeof(tsch_size_t) * 8u + 6u) / 7u)) ) { ok = (length < ((tsch_size_t)1u << (reservation.len * 7u))); }
+    if( ok )
+    {
+        for( tsch_size_t i = 0; i < reservation.len; i++ )
+        {
+            reservation.buf[i] = (uint8_t)(value & 0x7fu) | ((i + 1 < reservation.len) ? 0x80u : 0u);
+            value >>= 7;
+        }
+        ok = (value == 0);
+    }
+    return ok;
 }
 
 /**

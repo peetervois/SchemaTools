@@ -48,7 +48,8 @@ typedef enum
     TSCH_FLATER_MALFORMED_ITEM,
     TSCH_FLATER_SCHEMA_UNKNOWN_ITEM,
     TSCH_FLATER_UNSAFE_WIRE_STRUCTURE,
-    TSCH_FLATER_COLLECTION_TAG_CHECK
+    TSCH_FLATER_COLLECTION_TAG_CHECK,
+    TSCH_FLATER_INVALID_TL_HINT
 } tsch_flater_error_reason_t;
 
 /**
@@ -99,6 +100,9 @@ struct tsch_flaterator_s
     /// Largest tag observed in the current COLLECTION scope.
     tsch_size_t largest_tag;
 
+    /// True when TL was consumed immediately before the current application item or scope end.
+    bool sequence_boundary;
+
 };
 
 /**
@@ -131,6 +135,9 @@ bool tsch_flater_init_output( tsch_flater_t *flat, tsch_schema_t *schema, tsch_b
  * @return tsch_flater_t* - pointer to the same object as the argument.
  */
 tsch_flater_t* tsch_flater_reset( tsch_flater_t *flat );
+
+/** Enable trusted TL-length jumps in this flaterator's binary iterator. Call before deriving child flaterators. */
+tsch_flater_t* tsch_flater_trust_tl( tsch_flater_t *flat );
 
 /** Clear only the sticky root diagnostic flag. */
 tsch_flater_t* tsch_flater_reset_errors( tsch_flater_t *flat );
@@ -187,6 +194,9 @@ bool tsch_flater_enter_scope( tsch_flater_t *scope, const tsch_flater_t *parent 
  * false when no next item is available or advancing failed.
  */
 bool tsch_flater_next( tsch_flater_t *flat );
+
+/** Return true when the last tsch_flater_next() crossed one or more TL controls. */
+bool tsch_flater_has_sequence_boundary( const tsch_flater_t *flat );
 
 /**
  * Get the current decoded flat tree row.

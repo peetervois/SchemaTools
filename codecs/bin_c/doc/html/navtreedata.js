@@ -37,7 +37,7 @@ var NAVTREE =
     [ "Files", "files.html", [
       [ "File List", "files.html", "files_dup" ],
       [ "Globals", "globals.html", [
-        [ "All", "globals.html", null ],
+        [ "All", "globals.html", "globals_dup" ],
         [ "Functions", "globals_func.html", null ],
         [ "Typedefs", "globals_type.html", null ],
         [ "Enumerations", "globals_enum.html", null ],
@@ -51,7 +51,7 @@ var NAVTREE =
 var NAVTREEINDEX =
 [
 "annotated.html",
-"tschema__treeiter_8h.html#a88d63efad47ffe6add1c9786b51156c9aef24eb9ac9d9feea1a67fe364fcc7018"
+"tschema__treeiter_8h.html#a17b8aed2f9836fdf36376bf0804236b0"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronization';

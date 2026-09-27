@@ -62,6 +62,14 @@ support; NaN items are skipped and infinities clamp to the corresponding finite 
 Writing false to a `FLAG` reports `FLAG_FALSE_OMITTED` and omits the item; permissive
 policy succeeds while strict policy vetoes it.
 
+TL (`01 VLUINT(length)`) is a wire control rather than a schema or JSON value. Decoding
+validates that it ends at a complete same-scope item boundary, reports
+`INVALID_TL_HINT` when it does not, and never adds TL to the returned JSON. Safe decoding
+continues through the covered items instead of trusting the hint. `encodeTl(length)`
+returns the canonical bytes; `encodeTl(length, width)` returns an exact-width form for
+back-patching. `patchTl(binary, valueOffset, width, length)` patches that value in place
+without resizing the `Uint8Array`.
+
 ## Relationship between TLV and JSON
 
 The binary message carries numeric tags and values, while JSON carries schema names and

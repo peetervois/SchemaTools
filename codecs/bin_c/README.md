@@ -114,6 +114,36 @@ the child and advances the retained parent to its enclosing automatic TE, where 
 item can be appended. Passing `NULL` as the parent closes and invalidates the child without
 advancing retained parent storage.
 
+### TL block-length controls
+
+TL is the reserved wire control `01 VLUINT(length)`. It has no schema row and the
+flaterator consumes it before schema lookup. `tsch_flater_has_sequence_boundary()` tells
+whether the last `tsch_flater_next()` crossed TL, allowing a future VARIADIC sequence
+consumer to retain the boundary without exposing TL as application data.
+
+At raw-iterator level, use `tsch_iter_is_tl()` and `tsch_iter_read_tl()` to inspect it.
+`tsch_iter_validate_tl()` verifies that the covered block contains complete same-scope
+items, including complete nested TC scopes. The default safe path continues normal
+iteration. `tsch_iter_skip_tl()` is an explicit trusted navigation operation: it checks
+arithmetic and buffer bounds but deliberately does not validate covered bytes.
+
+For an already trusted or validated message, call `tsch_iter_trust_tl(&iter)` to let
+`tsch_iter_next()` jump over TL-covered bytes while it skips a TC. A TL inside that TC
+can therefore cover its body and make skipping the body independent of its item count.
+The setting is inherited by entered child scopes and survives iterator reset. It does
+not hide TL or other items during ordinary same-scope iteration. TL validation always
+uses the safe path, even when the caller's iterator trusts TL. Bounds are checked during
+a trusted jump, but the skipped contents and same-scope endpoint are not validated.
+
+For schema-aware traversal, call `tsch_flater_trust_tl(&flat)` before entering child
+scopes. It forwards the setting to the embedded iterator; there is no second flag.
+Skipped nested items do not generate validation callbacks.
+
+`tsch_iter_write_tl()` writes the canonical shortest form. For back-patching, use
+`tsch_iter_reserve_tl()` to reserve an exact VLUINT width and `tsch_tl_patch()` to replace
+its value without moving any bytes. A failed reservation or patch leaves existing data
+unchanged. Invalid TL endpoints are reported as `TSCH_FLATER_INVALID_TL_HINT`.
+
 At the root, message framing belongs to the application. A bounded message may end at
 `blob.len`; a TE may also be present when the encoding or transport uses one. Nested
 collections always end with TE.

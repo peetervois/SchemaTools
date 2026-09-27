@@ -23,6 +23,7 @@ MALFORMED_ITEM = "MALFORMED_ITEM"
 SCHEMA_UNKNOWN_ITEM = "SCHEMA_UNKNOWN_ITEM"
 UNSAFE_WIRE_STRUCTURE = "UNSAFE_WIRE_STRUCTURE"
 COLLECTION_TAG_CHECK = "COLLECTION_TAG_CHECK"
+INVALID_TL_HINT = "INVALID_TL_HINT"
 
 
 def _warn(message: str) -> None:
@@ -42,7 +43,7 @@ def strict_error_callback(reason: str, details: Mapping[str, Any]) -> bool:
     permissive_error_callback(reason, details)
     return reason in {SCHEMA_CLAMP_MIN, SCHEMA_CLAMP_MAX, DESTINATION_CLAMP_MIN,
                       DESTINATION_CLAMP_MAX, SOURCE_TYPE_WIDER, FLAG_FALSE_OMITTED,
-                      UNSAFE_WIRE_STRUCTURE, COLLECTION_TAG_CHECK}
+                      UNSAFE_WIRE_STRUCTURE, COLLECTION_TAG_CHECK, INVALID_TL_HINT}
 
 
 def _integer_bounds(kind: str) -> Optional[Tuple[int, int, bool]]:
@@ -68,6 +69,9 @@ class _Item:
     lc: int
     payload: bytes = b""
     children: Optional[List["_Item"]] = None
+    start: int = 0
+    end: int = 0
+    tl_valid: bool = True
 
 
 class _Codec:
@@ -85,6 +89,8 @@ class _Codec:
                 raise ValueError("invalid schema row name or type")
             if not isinstance(row.get("sub"), int) or not isinstance(row.get("next"), int):
                 raise ValueError("invalid schema links")
+            if row["item"] == 0 and (_type_name(row["type"]) in ("FLAG", "BOOL") or _integer_bounds(_type_name(row["type"])) is not None):
+                raise ValueError("schema item 0 collides with TE or TL wire control")
         self.scopes: Dict[int, Dict[int, Mapping[str, Any]]] = {}
         for index, row in enumerate(self.rows):
             scope = 0 if index == 0 else row["sub"]
@@ -182,17 +188,18 @@ class _Codec:
 
     @classmethod
     def parse_item(cls, data: bytes, pos: int) -> Optional[Tuple[_Item, int]]:
+        item_start = pos
         header = cls.read_vlu(data, pos)
         if header is None:
             return None
         encoded, pos = header
         if encoded == 0:
-            return _Item(0, 4), pos
+            return _Item(0, 4, start=item_start, end=pos), pos
         tag, lc = encoded >> 2, encoded & 3
         if lc == 3:
-            return _Item(tag, lc, children=[]), pos
+            return _Item(tag, lc, children=[], start=item_start, end=pos), pos
         if lc == 0:
-            return _Item(tag, lc), pos
+            return _Item(tag, lc, start=item_start, end=pos), pos
         if lc == 1:
             start = pos
             while pos < len(data):
@@ -202,7 +209,7 @@ class _Codec:
                     break
             if pos == start or data[pos - 1] & 0x80:
                 return None
-            return _Item(tag, lc, data[start:pos]), pos
+            return _Item(tag, lc, data[start:pos], start=item_start, end=pos), pos
         length = cls.read_vlu(data, pos)
         if length is None:
             return None
@@ -210,7 +217,7 @@ class _Codec:
         end = pos + size
         if end > len(data):
             return None
-        return _Item(tag, lc, data[pos:end]), end
+        return _Item(tag, lc, data[pos:end], start=item_start, end=end), end
 
     @classmethod
     def parse_scope(cls, data: bytes, pos: int, nested: bool) -> Optional[Tuple[List[_Item], int, bool]]:
@@ -221,15 +228,28 @@ class _Codec:
                 return None
             item, pos = parsed
             if item.lc == 4:
-                return items, pos, True
+                return cls.validate_tl_items(items, item.start), pos, True
             if item.lc == 3:
                 child = cls.parse_scope(data, pos, True)
                 if child is None or not child[2]:
                     return None
-                item = _Item(item.tag, item.lc, children=child[0])
+                item = _Item(item.tag, item.lc, children=child[0], start=item.start, end=child[1])
                 pos = child[1]
             items.append(item)
-        return None if nested else (items, pos, False)
+        return None if nested else (cls.validate_tl_items(items, pos), pos, False)
+
+    @classmethod
+    def validate_tl_items(cls, items: List[_Item], scope_end: int) -> List[_Item]:
+        boundaries = {item.start for item in items}
+        boundaries.add(scope_end)
+        validated: List[_Item] = []
+        for item in items:
+            if item.tag == 0 and item.lc == 1:
+                decoded = cls.read_vlu(item.payload)
+                target = item.end + decoded[0] if decoded is not None and decoded[1] == len(item.payload) else -1
+                item = _Item(item.tag, item.lc, item.payload, item.children, item.start, item.end, target >= item.end and target in boundaries)
+            validated.append(item)
+        return validated
 
     def primitive_decode(self, row: Mapping[str, Any], item: _Item) -> Any:
         kind = _type_name(row["type"])
@@ -271,6 +291,10 @@ class _Codec:
         seen = set()
         members = self.scopes.get(scope, {})
         for item in items:
+            if item.tag == 0 and item.lc == 1:
+                if not item.tl_valid:
+                    self.report(INVALID_TL_HINT, {"item": item, "message": "TL does not end at a same-scope item boundary"})
+                continue
             row = members.get(item.tag)
             if row is None:
                 self.report(SCHEMA_UNKNOWN_ITEM, {"item": item, "message": f"tag {item.tag}"})
@@ -402,8 +426,37 @@ def encode(schema: Any, data: Any, strict: bool = False, error_callback: Any = N
     return _Codec(schema, strict, error_callback).encode(data)
 
 
-__all__ = ["decode", "encode", "permissive_error_callback", "strict_error_callback",
+def encode_tl(length: int, width: Optional[int] = None) -> bytes:
+    """Encode a canonical TL, or an exact-width patchable TL when width is supplied."""
+    if not isinstance(length, int) or isinstance(length, bool) or length < 0:
+        raise ValueError("TL length requires a non-negative integer")
+    if width is None:
+        return b"\x01" + _Codec.write_vlu(length)
+    if not isinstance(width, int) or isinstance(width, bool) or width < 1 or length >= 1 << (7 * width):
+        raise ValueError("TL length does not fit the requested width")
+    payload = bytearray()
+    for index in range(width):
+        payload.append((length & 0x7F) | (0x80 if index + 1 < width else 0))
+        length >>= 7
+    return b"\x01" + bytes(payload)
+
+
+def patch_tl(binary: bytearray, value_offset: int, width: int, length: int) -> bool:
+    """Patch an exact-width TL value in place without resizing the bytearray."""
+    if not isinstance(binary, bytearray) or not all(isinstance(value, int) and not isinstance(value, bool) for value in (value_offset, width, length)):
+        return False
+    if value_offset < 0 or width < 1 or length < 0 or value_offset + width > len(binary) or length >= 1 << (7 * width):
+        return False
+    if any(bool(binary[value_offset + index] & 0x80) != (index + 1 < width) for index in range(width)):
+        return False
+    for index in range(width):
+        binary[value_offset + index] = (length & 0x7F) | (0x80 if index + 1 < width else 0)
+        length >>= 7
+    return True
+
+
+__all__ = ["decode", "encode", "encode_tl", "patch_tl", "permissive_error_callback", "strict_error_callback",
            "SCHEMA_CLAMP_MIN", "SCHEMA_CLAMP_MAX", "DESTINATION_CLAMP_MIN",
            "DESTINATION_CLAMP_MAX", "SOURCE_TYPE_WIDER", "FLAG_FALSE_OMITTED",
            "MALFORMED_ITEM", "SCHEMA_UNKNOWN_ITEM", "UNSAFE_WIRE_STRUCTURE",
-           "COLLECTION_TAG_CHECK"]
+           "COLLECTION_TAG_CHECK", "INVALID_TL_HINT"]

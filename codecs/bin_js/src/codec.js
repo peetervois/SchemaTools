@@ -16,7 +16,8 @@
     DESTINATION_CLAMP_MIN: 'DESTINATION_CLAMP_MIN', DESTINATION_CLAMP_MAX: 'DESTINATION_CLAMP_MAX',
     SOURCE_TYPE_WIDER: 'SOURCE_TYPE_WIDER', FLAG_FALSE_OMITTED: 'FLAG_FALSE_OMITTED',
     MALFORMED_ITEM: 'MALFORMED_ITEM', SCHEMA_UNKNOWN_ITEM: 'SCHEMA_UNKNOWN_ITEM',
-    UNSAFE_WIRE_STRUCTURE: 'UNSAFE_WIRE_STRUCTURE', COLLECTION_TAG_CHECK: 'COLLECTION_TAG_CHECK'
+    UNSAFE_WIRE_STRUCTURE: 'UNSAFE_WIRE_STRUCTURE', COLLECTION_TAG_CHECK: 'COLLECTION_TAG_CHECK',
+    INVALID_TL_HINT: 'INVALID_TL_HINT'
   });
 
   function fail(message) {
@@ -34,7 +35,8 @@
     return reason === REASONS.SCHEMA_CLAMP_MIN || reason === REASONS.SCHEMA_CLAMP_MAX ||
       reason === REASONS.DESTINATION_CLAMP_MIN || reason === REASONS.DESTINATION_CLAMP_MAX ||
       reason === REASONS.SOURCE_TYPE_WIDER || reason === REASONS.FLAG_FALSE_OMITTED ||
-      reason === REASONS.UNSAFE_WIRE_STRUCTURE || reason === REASONS.COLLECTION_TAG_CHECK;
+      reason === REASONS.UNSAFE_WIRE_STRUCTURE || reason === REASONS.COLLECTION_TAG_CHECK ||
+      reason === REASONS.INVALID_TL_HINT;
   }
 
   function report(ctx, reason, details, probe) {
@@ -57,6 +59,7 @@
       var row = rows[i];
       if (!row || !Number.isSafeInteger(row.item) || row.item < 0 || typeof row.name !== 'string' ||
           typeof row.type !== 'string' || !Number.isInteger(row.sub) || !Number.isInteger(row.next)) { return null; }
+      if (row.item === 0 && (typeName(row.type) === 'FLAG' || typeName(row.type) === 'BOOL' || integerBounds(typeName(row.type)))) { return null; }
     }
     for (var j = 0; j < rows.length; ++j) {
       var parent = rows[j];
@@ -164,24 +167,25 @@
   }
 
   function parseItem(data, pos) {
+    var itemStart = pos;
     var tagValue = readVlu(data, pos);
     if (!tagValue) { return null; }
     pos = tagValue.pos;
-    if (tagValue.value === 0) { return { end: true, pos: pos }; }
+    if (tagValue.value === 0) { return { end: true, start: itemStart, pos: pos }; }
     var lc = tagValue.value % 4;
     var tag = Math.floor(tagValue.value / 4);
-    if (lc === 3) { return { tag: tag, lc: lc, children: [], pos: pos }; }
-    if (lc === 0) { return { tag: tag, lc: lc, bytes: new Uint8Array(0), pos: pos }; }
+    if (lc === 3) { return { tag: tag, lc: lc, children: [], start: itemStart, pos: pos }; }
+    if (lc === 0) { return { tag: tag, lc: lc, bytes: new Uint8Array(0), start: itemStart, pos: pos }; }
     if (lc === 1) {
       var start = pos;
       while (pos < data.length && (data[pos++] & 0x80) !== 0) {}
       if (pos > data.length || (pos === start) || (data[pos - 1] & 0x80) !== 0) { return null; }
-      return { tag: tag, lc: lc, bytes: data.slice(start, pos), pos: pos };
+      return { tag: tag, lc: lc, bytes: data.slice(start, pos), start: itemStart, pos: pos };
     }
     var length = readVlu(data, pos);
     if (!length || length.value > data.length - length.pos) { return null; }
     var end = length.pos + length.value;
-    return { tag: tag, lc: lc, bytes: data.slice(length.pos, end), pos: end };
+    return { tag: tag, lc: lc, bytes: data.slice(length.pos, end), start: itemStart, pos: end };
   }
 
   function parseScope(data, pos, nested) {
@@ -190,16 +194,34 @@
       var item = parseItem(data, pos);
       if (!item) { return null; }
       pos = item.pos;
-      if (item.end) { return { items: items, pos: pos, closed: true }; }
+      if (item.end) {
+        validateTlItems(items, item.start);
+        return { items: items, pos: pos, closed: true };
+      }
       if (item.lc === 3) {
         var child = parseScope(data, pos, true);
         if (!child || !child.closed) { return null; }
         item.children = child.items;
         pos = child.pos;
       }
+      item.endPos = pos;
       items.push(item);
     }
+    if (!nested) { validateTlItems(items, pos); }
     return nested ? null : { items: items, pos: pos, closed: false };
+  }
+
+  function validateTlItems(items, scopeEnd) {
+    var boundaries = new Set([scopeEnd]);
+    for (var i = 0; i < items.length; ++i) { boundaries.add(items[i].start); }
+    for (var j = 0; j < items.length; ++j) {
+      var item = items[j];
+      if (item.tag === 0 && item.lc === 1) {
+        var decoded = readVlu(item.bytes, 0);
+        var blockEnd = decoded && decoded.pos === item.bytes.length ? item.endPos + decoded.value : -1;
+        item.tlValid = blockEnd >= item.endPos && boundaries.has(blockEnd);
+      }
+    }
   }
 
   function decodePrimitive(ctx, row, item) {
@@ -245,6 +267,10 @@
     var seen = new Set();
     for (var i = 0; i < items.length; ++i) {
       var item = items[i];
+      if (item.tag === 0 && item.lc === 1) {
+        if (!item.tlValid) { report(ctx, REASONS.INVALID_TL_HINT, { item: item, message: 'TL does not end at a same-scope item boundary' }); }
+        continue;
+      }
       var row = ctx.byScope.get(scopeIndex) && ctx.byScope.get(scopeIndex).get(item.tag);
       if (!row) { report(ctx, REASONS.SCHEMA_UNKNOWN_ITEM, { item: item, message: 'tag ' + item.tag }); continue; }
       if (!variadic && seen.has(row.name) && report(ctx, REASONS.COLLECTION_TAG_CHECK, { row: row, item: item }, true)) { continue; }
@@ -372,6 +398,32 @@
     return bytes === null ? fail('JSON value conversion failed') : new Uint8Array(bytes.concat([0]));
   }
 
-  return { decode: decode, encode: encode, reasons: REASONS,
+  function encodeTl(length, width) {
+    if (!Number.isSafeInteger(length) || length < 0) { return null; }
+    var value = writeVlu(length);
+    if (width === undefined) { return Uint8Array.from([1].concat(value)); }
+    if (!Number.isSafeInteger(width) || width < 1 || width > 8 || length >= Math.pow(2, width * 7)) { return null; }
+    value = [];
+    for (var i = 0; i < width; ++i) {
+      value.push((length % 128) | (i + 1 < width ? 0x80 : 0));
+      length = Math.floor(length / 128);
+    }
+    return Uint8Array.from([1].concat(value));
+  }
+
+  function patchTl(binary, valueOffset, width, length) {
+    if (!(binary instanceof Uint8Array) || !Number.isSafeInteger(valueOffset) || !Number.isSafeInteger(width) || !Number.isSafeInteger(length) ||
+        valueOffset < 0 || width < 1 || width > 8 || length < 0 || valueOffset + width > binary.length || length >= Math.pow(2, width * 7)) { return false; }
+    for (var i = 0; i < width; ++i) {
+      if (((binary[valueOffset + i] & 0x80) !== 0) !== (i + 1 < width)) { return false; }
+    }
+    for (var j = 0; j < width; ++j) {
+      binary[valueOffset + j] = (length % 128) | (j + 1 < width ? 0x80 : 0);
+      length = Math.floor(length / 128);
+    }
+    return true;
+  }
+
+  return { decode: decode, encode: encode, encodeTl: encodeTl, patchTl: patchTl, reasons: REASONS,
     permissiveErrorCallback: permissiveErrorCallback, strictErrorCallback: strictErrorCallback };
 }));

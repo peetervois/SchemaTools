@@ -2,6 +2,7 @@ var tschema__flaterator_8c =
 [
     [ "tsch_flater_enter_scope", "tschema__flaterator_8c.html#af821cdeb76a99bc92ec42310f70a58db", null ],
     [ "tsch_flater_go_to_donotuse", "tschema__flaterator_8c.html#ae234d343dee9df50492b4940b143c339", null ],
+    [ "tsch_flater_has_sequence_boundary", "tschema__flaterator_8c.html#ad091bed9ac3bb2c6b1dcdc9c06ac031d", null ],
     [ "tsch_flater_init_input", "tschema__flaterator_8c.html#a8e7147b9802ab74106def77cc93cc1c5", null ],
     [ "tsch_flater_init_output", "tschema__flaterator_8c.html#ad230cb39e90df1ac828926b9355ec363", null ],
     [ "tsch_flater_next", "tschema__flaterator_8c.html#afb9678448be29b33bd3b01e21a8aed25", null ],

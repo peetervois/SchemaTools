@@ -101,6 +101,58 @@ $truncatedCollection = new \Tauria\Schematools\Iterator($truncatedCollectionMess
 test\step($truncatedCollection->next() && $truncatedCollection->is_scope(), 'TC header decoding');
 test\step(!$truncatedCollection->next() && !$truncatedCollection->is_ok(), 'TC without TE invalidates iterator');
 
+$tlMessage = "\x01\x02\x05\x2a\x08\x00";
+$tl = new \Tauria\Schematools\Iterator($tlMessage);
+$tlLength = -1;
+test\step($tl->next() && $tl->is_tl() && $tl->read_tl($tlLength) && $tlLength === 2, 'TL recognition and length read');
+test\step($tl->validate_tl(), 'valid TL item boundary');
+$tlSkip = $tl->clone();
+test\step($tlSkip->skip_tl() && $tlSkip->next() && $tlSkip->tag() === 2, 'trusted TL skip');
+$invalidTlMessage = "\x01\x01\x07\x05\x2a\x00\x08\x00";
+$invalidTl = new \Tauria\Schematools\Iterator($invalidTlMessage);
+test\step($invalidTl->next() && !$invalidTl->validate_tl(), 'TL destination inside TC is rejected');
+
+$tlScopeMessage = test\blob_from_hex('07 0102 052a 00 08 00');
+$safeScope = new \Tauria\Schematools\Iterator($tlScopeMessage);
+test\step($safeScope->next() && $safeScope->is_scope() && $safeScope->next() && $safeScope->tag() === 2, 'default iterator scans TL-covered collection contents');
+$trustedScope = new \Tauria\Schematools\Iterator($tlScopeMessage);
+test\step($trustedScope->trust_tl() === $trustedScope && $trustedScope->next() && $trustedScope->is_scope(), 'TL trust is explicitly enabled');
+$trustedChild = $trustedScope->clone();
+test\step($trustedChild->enter_scope() && $trustedChild->next() && $trustedChild->is_tl() && $trustedChild->validate_tl(), 'trusted child still exposes and validates TL');
+test\step($trustedScope->next() && $trustedScope->tag() === 2, 'trusted iterator jumps over TL-covered collection contents');
+
+$malformedTlScopeMessage = test\blob_from_hex('07 0102 0580 00 08 00');
+$safeScope = new \Tauria\Schematools\Iterator($malformedTlScopeMessage);
+test\step($safeScope->next() && !$safeScope->next() && !$safeScope->is_ok(), 'default iterator rejects malformed TL-covered contents');
+$trustedScope = new \Tauria\Schematools\Iterator($malformedTlScopeMessage);
+$trustedScope->trust_tl();
+$trustedClone = $trustedScope->clone();
+test\step($trustedClone->next() && $trustedClone->next() && $trustedClone->tag() === 2, 'cloned iterator retains TL trust');
+$trustedScope->reset();
+test\step($trustedScope->next() && $trustedScope->next() && $trustedScope->tag() === 2, 'reset iterator retains TL trust');
+
+$invalidOuterTlMessage = test\blob_from_hex('0106 07 0102 0580 00 08 00');
+$invalidOuterTl = new \Tauria\Schematools\Iterator($invalidOuterTlMessage);
+test\step($invalidOuterTl->trust_tl()->next() && !$invalidOuterTl->validate_tl(), 'TL validation ignores the trust setting');
+$oversizedTlScopeMessage = test\blob_from_hex('07 017f 00 08 00');
+$oversizedTlScope = new \Tauria\Schematools\Iterator($oversizedTlScopeMessage);
+test\step($oversizedTlScope->trust_tl()->next() && !$oversizedTlScope->next() && !$oversizedTlScope->is_ok(), 'trusted TL jump rejects out-of-buffer length');
+$overflowTlMessage = "\x01" . str_repeat("\x80", 9) . "\x01\x00";
+$overflowTl = new \Tauria\Schematools\Iterator($overflowTlMessage);
+$overflowLength = 17;
+test\step($overflowTl->next() && !$overflowTl->read_tl($overflowLength) && $overflowLength === 17 && !$overflowTl->skip_tl(), 'TL length above PHP_INT_MAX cannot move the iterator backwards');
+$emptyTlScopeMessage = test\blob_from_hex('07 0100 00 08 00');
+$emptyTlScope = new \Tauria\Schematools\Iterator($emptyTlScopeMessage);
+test\step($emptyTlScope->trust_tl()->next() && $emptyTlScope->next() && $emptyTlScope->tag() === 2, 'trusted zero-length TL remains finite');
+
+$tlSize = 16;
+$tlOutput = new \Tauria\Schematools\Iterator($tlSize);
+test\step(!$tlOutput->next() && $tlOutput->write_tl(2), 'canonical TL write');
+test\step(substr($tlOutput->message(), 0, 3) === "\x01\x02\x00", 'canonical TL wire bytes');
+$reservedTl = \Tauria\Schematools\Iterator::encode_tl(0, 3);
+test\step($reservedTl === "\x01\x80\x80\x00", 'fixed-width TL reservation');
+test\step(\Tauria\Schematools\Iterator::patch_tl($reservedTl, 1, 3, 300) && $reservedTl === "\x01\xac\x82\x00", 'fixed-width TL patch');
+
 test\summary();
 
 ?>

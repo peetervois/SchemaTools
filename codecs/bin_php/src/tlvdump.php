@@ -45,6 +45,13 @@ function tlv_dump_scope(\Tauria\Schematools\Iterator $iter, array &$schema, int 
     $index = ($scope > 0) ? $schema[$scope]['sub'] : $schema[0]['sub'];
 
     while ($iter->next()) {
+        if ($iter->is_tl()) {
+            $length = 0;
+            $read = $iter->read_tl($length);
+            $valid = $read && $iter->validate_tl();
+            $lines[] = tlv_dump_line(str_repeat('  ', $depth), tlv_dump_encoded_item($iter), $read ? ('TL = ' . $length . ($valid ? '' : ' <invalid>')) : 'TL <invalid>');
+            continue;
+        }
         $tag = $iter->tag();
         $rowIndex = tlv_dump_find_index($schema, $index, $tag);
         $row = ($rowIndex > 0) ? $schema[$rowIndex] : null;

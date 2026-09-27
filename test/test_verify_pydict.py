@@ -231,8 +231,29 @@ if __name__ == "__main__":
         print( stringfactory.set_schema_name("my_string_schema").produce_h_flattree('') )
         return rv
 
+    def reject_reserved_te_item( fact : SchemaFactory ) -> bool:
+        stringfactory = SchemaFactory()
+        return not stringfactory.loadstring("flag : FLAG = 0")
+
+    def reject_reserved_tl_item( fact : SchemaFactory ) -> bool:
+        stringfactory = SchemaFactory()
+        return not stringfactory.loadstring("value : UINT16 = 0")
+
+    def accept_tag_zero_tlv_and_tc( fact : SchemaFactory ) -> bool:
+        stringfactory = SchemaFactory()
+        return stringfactory.loadstring("scope : COLLECTION = 0\n    blob : BLOB = 0\n:END")
+
         
     tests.extend([{
+        'dc':"rejecting schema FLAG that would encode TE",
+        'fn':reject_reserved_te_item
+    },{
+        'dc':"rejecting schema TV that would encode TL",
+        'fn':reject_reserved_tl_item
+    },{
+        'dc':"accepting tag zero TLV while retaining normal TC",
+        'fn':accept_tag_zero_tlv_and_tc
+    },{
         'dc':"testing circular schema suppression case 1",
         'fn':verify_circular_1
     },{
@@ -292,4 +313,3 @@ if __name__ == "__main__":
     if num_fails :
         print( "                          ^^^^^")
     print(     "--------------------------------")
-

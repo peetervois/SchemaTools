@@ -4,7 +4,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parents[1] / "src"))
-from codec import decode, encode
+from codec import INVALID_TL_HINT, decode, encode, encode_tl, patch_tl
 
 
 def blob(hex_text):
@@ -30,4 +30,13 @@ assert encode(schema, [{"info": {"name": "x", "bad": 1}}]) is None
 assert encode(schema, [{"info": {"slice": {"data": [256]}}}]) is None
 assert decode(schema, bytes((0x03, 0x05, 0x80, 0x00, 0x00))) == [{"info": {"msglen": 0}}]
 
-print("Python 3 codec tests passed: 8")
+assert decode(schema, b"\x01\x00" + expected) == data
+tl_reasons = []
+assert decode(schema, b"\x01\x01" + expected, error_callback=lambda reason, details: tl_reasons.append(reason) or False) == data
+assert INVALID_TL_HINT in tl_reasons
+assert encode_tl(300, 3) == bytes.fromhex("01 ac 82 00")
+reserved_tl = bytearray(encode_tl(0, 3))
+assert patch_tl(reserved_tl, 1, 3, 300)
+assert reserved_tl == bytearray.fromhex("01 ac 82 00")
+
+print("Python 3 codec tests passed: 13")

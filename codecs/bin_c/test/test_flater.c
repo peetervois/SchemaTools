@@ -24,8 +24,8 @@ static bool flater_state_is_equal( const tsch_flater_t *left, const tsch_flater_
     equal = equal && (left->tree.row.ntype == right->tree.row.ntype) && (left->tree.row.sub == right->tree.row.sub) && (left->tree.row.next == right->tree.row.next);
     equal = equal && (left->tree.idx == right->tree.idx) && (left->tree.first == right->tree.first) && (left->tree.scope_type == right->tree.scope_type);
     equal = equal && (left->iter.blob.buf == right->iter.blob.buf) && (left->iter.blob.len == right->iter.blob.len) && (left->iter.idx == right->iter.idx) && (left->iter.next == right->iter.next);
-    equal = equal && (left->iter.val == right->iter.val) && (left->iter.tag == right->iter.tag) && (left->iter.vlen == right->iter.vlen) && (left->iter.lc == right->iter.lc) && (left->iter.status == right->iter.status);
-    equal = equal && (left->error_cb == right->error_cb) && (left->root == right->root) && (left->has_errors == right->has_errors) && (left->largest_tag == right->largest_tag);
+    equal = equal && (left->iter.val == right->iter.val) && (left->iter.tag == right->iter.tag) && (left->iter.vlen == right->iter.vlen) && (left->iter.lc == right->iter.lc) && (left->iter.trust_tl == right->iter.trust_tl) && (left->iter.status == right->iter.status);
+    equal = equal && (left->error_cb == right->error_cb) && (left->root == right->root) && (left->has_errors == right->has_errors) && (left->largest_tag == right->largest_tag) && (left->sequence_boundary == right->sequence_boundary);
     return equal;
 }
 
@@ -235,6 +235,34 @@ bool test_flater( void )
         test( tsch_flater_init_input( &unknown_flat, &devinfo_schema, unknown_message, rewind_error_cb ), LINE( "rewind callback initialization failed" ) );
         test( !tsch_flater_next( &unknown_flat ), LINE( "callback iterator rewind must stop traversal" ) );
         test( (rewind_callback_count == 2) && (rewind_callback_reason == TSCH_FLATER_UNSAFE_WIRE_STRUCTURE) && unknown_flat.has_errors, LINE( "callback iterator rewind diagnostics failed" ) );
+
+        uint8_t tl_items[] = { 0x01, 0x00, 0x03, 0x00, 0x00 };
+        tsch_blob_t tl_message = { .buf = tl_items, .len = sizeof(tl_items) };
+        tsch_flater_t tl_flat;
+        test( tsch_flater_init_input( &tl_flat, &devinfo_schema, tl_message, NULL ) && tsch_flater_next( &tl_flat ), LINE("TL-aware flaterator iteration failed") );
+        test( (tsch_flater_tag_n( &tl_flat ) == TSCH_NAM_DEVICE_INFO__info) && tsch_flater_has_sequence_boundary( &tl_flat ) && !tl_flat.has_errors, LINE("TL must be hidden from schema lookup and retained as a boundary") );
+        tsch_flater_t tl_found;
+        test( tsch_flater_init_input( &tl_flat, &devinfo_schema, tl_message, NULL ) && (tsch_flater_go_to( &tl_found, &tl_flat, TSCH_NAM_DEVICE_INFO__info ) == &tl_found), LINE("TL-aware direct lookup failed") );
+        test( (tsch_flater_tag_n( &tl_found ) == TSCH_NAM_DEVICE_INFO__info) && tsch_flater_has_sequence_boundary( &tl_found ) && !tl_found.has_errors, LINE("direct lookup must validate and hide TL") );
+        tl_items[1] = 1;
+        test( tsch_flater_init_input( &tl_flat, &devinfo_schema, tl_message, tsch_flater_strict_error_cb ) && tsch_flater_next( &tl_flat ), LINE("invalid TL must not prevent safe sequential traversal") );
+        test( (tsch_flater_tag_n( &tl_flat ) == TSCH_NAM_DEVICE_INFO__info) && tsch_flater_has_sequence_boundary( &tl_flat ) && tl_flat.has_errors, LINE("invalid TL diagnostics failed") );
+
+        uint8_t trusted_scope_items[] = { 0x03, 0x23, 0x01, 0x02, 0x05, 0x80, 0x00, 0x0a, 0x01, 'A', 0x00, 0x00 };
+        tsch_blob_t trusted_scope_message = { .buf = trusted_scope_items, .len = sizeof(trusted_scope_items) };
+        tsch_flater_t trusted_flat;
+        tsch_flater_t trusted_child;
+        test( tsch_flater_trust_tl( NULL ) == NULL, LINE("null flaterator cannot enable TL trust") );
+        test( tsch_flater_init_input( &trusted_flat, &devinfo_schema, trusted_scope_message, NULL ) && (tsch_flater_trust_tl( &trusted_flat ) == &trusted_flat) && (trusted_flat.iter.trust_tl == 1), LINE("flaterator must forward TL trust to its iterator") );
+        test( tsch_flater_next( &trusted_flat ) && (tsch_flater_tag_n( &trusted_flat ) == TSCH_NAM_DEVICE_INFO__info), LINE("trusted flaterator must expose the parent collection") );
+        test( tsch_flater_enter_scope( &trusted_child, &trusted_flat ) && (trusted_child.iter.trust_tl == 1) && tsch_flater_next( &trusted_child ) && (tsch_flater_tag_n( &trusted_child ) == TSCH_NAM_DEVICE_INFO__info_slice), LINE("entered flaterator must inherit TL trust") );
+        test( tsch_flater_next( &trusted_child ) && (tsch_flater_tag_n( &trusted_child ) == TSCH_NAM_DEVICE_INFO__info_name) && !trusted_flat.has_errors, LINE("trusted child must jump over TL-covered collection contents") );
+        test( (tsch_flater_reset( &trusted_child ) == &trusted_child) && (trusted_child.iter.trust_tl == 1), LINE("flaterator reset must retain TL trust") );
+
+        tsch_flater_t safe_flat;
+        tsch_flater_t safe_child;
+        test( tsch_flater_init_input( &safe_flat, &devinfo_schema, trusted_scope_message, NULL ) && tsch_flater_next( &safe_flat ) && tsch_flater_enter_scope( &safe_child, &safe_flat ) && tsch_flater_next( &safe_child ), LINE("default flaterator must reach the nested collection") );
+        test( !tsch_flater_next( &safe_child ) && safe_flat.has_errors, LINE("default flaterator must reject malformed TL-covered contents") );
 
         uint8_t recoverable_malformed_items[] = { 0x03, 0x04, 0x0a, 0x01, 'A', 0x00, 0x00 };
         tsch_blob_t recoverable_malformed_message = { .buf = recoverable_malformed_items, .len = sizeof(recoverable_malformed_items) };

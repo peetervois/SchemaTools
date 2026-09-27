@@ -110,24 +110,24 @@ Data Fields</h2></td></tr>
 <p> names : BLOB = 1 # zero ending UTF-8 strings one after another</p>
 <p>descriptions : BLOB = 2 # zero ending UTF-8 strings one after another</p>
 <p>rows : BLOB = 3 # continuous array of VLUINT( indexes ) as FLATROW, FLATROW, ... # </p>
-<h1 class="doxsection"><a class="anchor" id="autotoc_md13"></a>
-When names and descriptions are given then the blob contains rows with:</h1>
 <h1 class="doxsection"><a class="anchor" id="autotoc_md14"></a>
+When names and descriptions are given then the blob contains rows with:</h1>
+<h1 class="doxsection"><a class="anchor" id="autotoc_md15"></a>
 FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next), VLUINT(desc)</h1>
 <p># </p>
-<h1 class="doxsection"><a class="anchor" id="autotoc_md15"></a>
-When descriptions are not given, then the blob contains rows with:</h1>
 <h1 class="doxsection"><a class="anchor" id="autotoc_md16"></a>
+When descriptions are not given, then the blob contains rows with:</h1>
+<h1 class="doxsection"><a class="anchor" id="autotoc_md17"></a>
 FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next)</h1>
 <p># </p>
-<h1 class="doxsection"><a class="anchor" id="autotoc_md17"></a>
-The name and desc are byte index into the blobs of names and descriptions.</h1>
 <h1 class="doxsection"><a class="anchor" id="autotoc_md18"></a>
+The name and desc are byte index into the blobs of names and descriptions.</h1>
+<h1 class="doxsection"><a class="anchor" id="autotoc_md19"></a>
 When names are not given, then the name is as continuous enumerator of names 1,2,3,...</h1>
 <p>compress : BLOB = 4 # initial compression table of string characters. # </p>
-<h1 class="doxsection"><a class="anchor" id="autotoc_md19"></a>
+<h1 class="doxsection"><a class="anchor" id="autotoc_md20"></a>
 When the compress element is included in the schema flat tree TLV message, all the strings</h1>
-<h2 class="doxsection"><a class="anchor" id="autotoc_md20"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md21"></a>
 # names and descriptions must contain compressed strings.</h2>
 
 <p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00093">93</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>

@@ -134,6 +134,11 @@ class SchemaFactory:
         if opened != None :
             self._opened_files = opened
 
+    def _verify_reserved_wire_control(self, line : str):
+        if self._cur_item.item == 0 and self._cur_item.type in ["FLAG", "BOOL", "UINT8", "UINT16", "UINT32", "UINT64", "SINT8", "SINT16", "SINT32", "SINT64"]:
+            control = "TE" if self._cur_item.type == "FLAG" else "TL"
+            raise BaseException("error: item 0 with type '{}' encodes reserved {} control; '{}'".format(self._cur_item.type, control, line))
+
     
     _cur_item : SchemaItem = None # the schema item currently are working with
     
@@ -278,6 +283,7 @@ class SchemaFactory:
             # look for type recursion, it is when type points to one of its parents
             self._cur_scope.append( self._cur_item )
             self._cur_item.type = typ[0]
+            self._verify_reserved_wire_control(ln)
             return
         if (len( typ ) == 0) or (len( typ ) == 1 and typ[0] == '') :
             # we are using derived type
@@ -285,6 +291,7 @@ class SchemaFactory:
                 raise BaseException( "error: type must be specified; '{}'".format(ln) )
             self._cur_item.type = self._cur_item.derived.type
             self._cur_item.type_scope = self._cur_item.derived.type_scope
+            self._verify_reserved_wire_control(ln)
             return
         primitives = ["FLAG", "BOOL", "UINT8", "UINT16", "UINT32", "UINT64", "SINT8", "SINT16", "SINT32", "SINT64", "FLOAT32", "FLOAT64", "UTF8", "BLOB"]
         primitive = None
@@ -324,6 +331,8 @@ class SchemaFactory:
             self._cur_item.type = k.type
         else :
             self._cur_item.type = primitive
+
+        self._verify_reserved_wire_control(ln)
 
         if self._cur_item.subitems != None :
             for j in self._cur_scope :

@@ -108,11 +108,13 @@ Data Fields</h2></td></tr>
 <tr class="memdesc:a1ef22b7e72220b3d628a0d6a89e870bf"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sticky root diagnostic state. Access child state through child.root.  <br /></td></tr>
 <tr class="memitem:a2b400c986918bf4695d2f0e1c57df24c" id="r_a2b400c986918bf4695d2f0e1c57df24c"><td class="memItemLeft" align="right" valign="top"><a class="el" href="tschema__iterator_8h.html#ae5a6c678f18f03a1d8a9f3bbede2f7a1">tsch_size_t</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2b400c986918bf4695d2f0e1c57df24c">largest_tag</a></td></tr>
 <tr class="memdesc:a2b400c986918bf4695d2f0e1c57df24c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Largest tag observed in the current COLLECTION scope.  <br /></td></tr>
+<tr class="memitem:aa3cb21c996ef64534e3537a038236137" id="r_aa3cb21c996ef64534e3537a038236137"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa3cb21c996ef64534e3537a038236137">sequence_boundary</a></td></tr>
+<tr class="memdesc:aa3cb21c996ef64534e3537a038236137"><td class="mdescLeft">&#160;</td><td class="mdescRight">True when TL was consumed immediately before the current application item or scope end.  <br /></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Schema-aware iterator over one matching binary and flat-tree scope. Pure flat-tree navigation uses <a class="el" href="tschema__treeiter_8h.html#a05ea243c5a7c283a1d819f08756cfd18">tsch_treeiter_t</a> directly. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00082">82</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00083">83</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 </div><a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Field Documentation</h2>
 <a id="ad4d1547d5567f7314702e12423427522" name="ad4d1547d5567f7314702e12423427522"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ad4d1547d5567f7314702e12423427522">&#9670;&#160;</a></span>error_cb</h2>
@@ -128,7 +130,7 @@ Data Fields</h2></td></tr>
 
 <p>Stable callback-selected validation policy; never NULL after initialization and retained by all derived flaterators. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00091">91</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00092">92</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>
@@ -146,7 +148,7 @@ Data Fields</h2></td></tr>
 
 <p>Sticky root diagnostic state. Access child state through child.root. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00097">97</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00098">98</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>
@@ -164,7 +166,7 @@ Data Fields</h2></td></tr>
 
 <p>Iterator over the current binary simple-TLV scope. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00088">88</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00089">89</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>
@@ -182,7 +184,7 @@ Data Fields</h2></td></tr>
 
 <p>Largest tag observed in the current COLLECTION scope. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00100">100</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00101">101</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>
@@ -200,7 +202,25 @@ Data Fields</h2></td></tr>
 
 <p>Stable non-NULL root initialized to self; all scoped and navigation copies retain it. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00094">94</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00095">95</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+
+</div>
+</div>
+<a id="aa3cb21c996ef64534e3537a038236137" name="aa3cb21c996ef64534e3537a038236137"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa3cb21c996ef64534e3537a038236137">&#9670;&#160;</a></span>sequence_boundary</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool sequence_boundary</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>True when TL was consumed immediately before the current application item or scope end. </p>
+
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00104">104</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>
@@ -218,7 +238,7 @@ Data Fields</h2></td></tr>
 
 <p>Iterator over the current schema flat-tree scope. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00085">85</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__flaterator_8h_source.html#l00086">86</a> of file <a class="el" href="tschema__flaterator_8h_source.html">tschema_flaterator.h</a>.</p>
 
 </div>
 </div>

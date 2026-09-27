@@ -72,7 +72,7 @@ class Iterator
     static function strict_error_callback(string $reason, array $details = []): bool
     {
         self::permissive_error_callback($reason, $details);
-        return in_array($reason, ['SCHEMA_CLAMP_MIN', 'SCHEMA_CLAMP_MAX', 'DESTINATION_CLAMP_MIN', 'DESTINATION_CLAMP_MAX', 'SOURCE_TYPE_WIDER', 'FLAG_FALSE_OMITTED', 'UNSAFE_WIRE_STRUCTURE', 'COLLECTION_TAG_CHECK'], true);
+        return in_array($reason, ['SCHEMA_CLAMP_MIN', 'SCHEMA_CLAMP_MAX', 'DESTINATION_CLAMP_MIN', 'DESTINATION_CLAMP_MAX', 'SOURCE_TYPE_WIDER', 'FLAG_FALSE_OMITTED', 'UNSAFE_WIRE_STRUCTURE', 'COLLECTION_TAG_CHECK', 'INVALID_TL_HINT'], true);
     }
 
     private function report(string $reason, array $details = []): bool
@@ -123,6 +123,13 @@ class Iterator
         $this->p_lc = 0;
         $this->p_writable = true;
 
+        return $this;
+    }
+
+    /** Enable TL-length jumps while skipping a collection. Use only for trusted or validated input. */
+    function trust_tl()
+    {
+        $this->p_trust_tl = true;
         return $this;
     }
 
@@ -330,7 +337,16 @@ class Iterator
             $lc = $raw & 3;
             if ($lc == 3) { $depth++; }
             else if ($lc == 1) {
+                $valueStart = $scan->p_next;
                 do { if ($scan->p_next >= $scan->p_ebuf) { $this->p_ebuf = -1; return false; } } while ((ord($scan->p_msg[$scan->p_next++]) & 0x80) != 0);
+                if (($raw === 1) && $this->p_trust_tl) {
+                    $scan->p_lc = 1;
+                    $scan->p_val = $valueStart;
+                    $scan->p_vlen = $scan->p_next - $valueStart;
+                    $len = $scan->decoded_uint();
+                    if (is_null($len) || ($len < 0) || ($len > $scan->p_ebuf - $scan->p_next)) { $this->p_ebuf = -1; return false; }
+                    $scan->p_next += $len;
+                }
             } else if ($lc == 2) {
                 $len = $scan->decode_vluint();
                 if (($len < 0) || ($len > $scan->p_ebuf - $scan->p_next)) { $this->p_ebuf = -1; return false; }
@@ -361,6 +377,93 @@ class Iterator
         } else { $this->p_val = -1; }
         $this->p_writable = false;
         return true;
+    }
+
+    /** Return true when the current item is the TL block-length control. */
+    function is_tl(): bool
+    {
+        return $this->is_ok() && ($this->p_tag === 0) && ($this->p_lc === 1) && ($this->p_val >= 0);
+    }
+
+    /** Read the current TL block length without changing iterator position. */
+    function read_tl(?int &$length): bool
+    {
+        if (! $this->is_tl()) { return false; }
+        $decoded = $this->decoded_uint();
+        if (is_null($decoded) || ($decoded < 0)) { return false; }
+        $length = $decoded;
+        return true;
+    }
+
+    /** Validate that TL ends at a complete same-scope item boundary. */
+    function validate_tl(): bool
+    {
+        $length = 0;
+        if (! $this->read_tl($length) || ($length > $this->p_ebuf - $this->p_next)) { return false; }
+        $target = $this->p_next + $length;
+        $scan = $this->clone();
+        $scan->p_trust_tl = false;
+        $scan->p_idx = $this->p_next;
+        $scan->p_next = $this->p_next;
+        $scan->p_val = $this->p_next;
+        $scan->p_tag = -1;
+        $scan->p_vlen = 0;
+        $scan->p_lc = 0;
+        while ($scan->p_idx < $target) {
+            $advanced = $scan->next();
+            if ($scan->p_idx === $target) { break; }
+            if ((! $advanced) || $scan->is_end()) { return false; }
+            if (($scan->p_lc !== 3) && ($scan->p_next > $target)) { return false; }
+        }
+        return $scan->p_idx === $target;
+    }
+
+    /** Trust TL and position the iterator so next() starts at its destination. */
+    function skip_tl(): bool
+    {
+        $length = 0;
+        if (! $this->read_tl($length) || ($length > $this->p_ebuf - $this->p_next)) { return false; }
+        $this->p_next += $length;
+        return true;
+    }
+
+    /** Append a canonical TL control element. */
+    function write_tl(int $length): bool
+    {
+        return ($length >= 0) && ($this->write(0, $length, 'UINT') > 0);
+    }
+
+    /** Encode a standalone canonical or exact-width TL control element. */
+    static function encode_tl(int $length, ?int $width = null): ?string
+    {
+        if ($length < 0) { return null; }
+        if (is_null($width)) {
+            $width = 1;
+            for ($value = $length; $value >= 0x80; $value >>= 7) { $width++; }
+        }
+        if (($width < 1) || (($width * 7 < PHP_INT_SIZE * 8 - 1) && ($length >= (1 << ($width * 7))))) { return null; }
+        $value = $length;
+        $encoded = "\x01";
+        for ($index = 0; $index < $width; $index++) {
+            $encoded .= chr(($value & 0x7f) | (($index + 1 < $width) ? 0x80 : 0));
+            $value >>= 7;
+        }
+        return $value === 0 ? $encoded : null;
+    }
+
+    /** Patch an exact-width TL value in a binary string without resizing it. */
+    static function patch_tl(string &$binary, int $value_offset, int $width, int $length): bool
+    {
+        $ok = ($value_offset >= 0) && ($width > 0) && ($length >= 0) && ($value_offset + $width <= strlen($binary));
+        if ($ok && ($width * 7 < PHP_INT_SIZE * 8 - 1)) { $ok = $length < (1 << ($width * 7)); }
+        for ($index = 0; $ok && ($index < $width); $index++) { $ok = ((ord($binary[$value_offset + $index]) & 0x80) !== 0) === ($index + 1 < $width); }
+        if ($ok) {
+            for ($index = 0; $index < $width; $index++) {
+                $binary[$value_offset + $index] = chr(($length & 0x7f) | (($index + 1 < $width) ? 0x80 : 0));
+                $length >>= 7;
+            }
+        }
+        return $ok && ($length === 0);
     }
 
     /**
@@ -931,6 +1034,9 @@ class Iterator
      */
     private int $p_lc = 0;
 
+    /** Opt in to TL-length jumps only when advancing past collection contents. */
+    private bool $p_trust_tl = false;
+
     private bool $p_writable = true;
 
     private $p_error_cb;
@@ -1033,6 +1139,7 @@ class Iterator
         $this->p_vlen = $iter->p_vlen;
         $this->p_scope = $iter->p_scope;
         $this->p_lc = $iter->p_lc;
+        $this->p_trust_tl = $iter->p_trust_tl;
         $this->p_writable = $iter->p_writable;
         $this->p_error_cb = $iter->p_error_cb;
     }

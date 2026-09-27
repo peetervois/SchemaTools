@@ -44,6 +44,12 @@ class Flaterator
      */
     function __construct(Array &$schema, &$message = Null, ?callable $error_cb = null, bool $strict = false)
     {
+        foreach ($schema as $row) {
+            $type = strtoupper((string)($row['type'] ?? ''));
+            if (((int)($row['item'] ?? -1) === 0) && (($type === 'FLAG') || ($type === 'BOOL') || preg_match('/^(U|S)INT(8|16|32|64)$/', $type))) {
+                throw new \InvalidArgumentException('Schema item 0 collides with TE or TL wire control');
+            }
+        }
         $this->p_schema = $schema;
         $this->p_error_cb = $error_cb ?? ($strict ? [Iterator::class, 'strict_error_callback'] : [Iterator::class, 'permissive_error_callback']);
         $this->p_error_state = (object)['has_errors' => false];
@@ -74,6 +80,14 @@ class Flaterator
         $this->p_scope = 0;
         $this->p_iter->reset();
         $this->p_seen_tags = [];
+        $this->p_sequence_boundary = false;
+        return $this;
+    }
+
+    /** Enable trusted TL-length jumps in the binary iterator, if present. Call before cloning scopes. */
+    function trust_tl(): self
+    {
+        if ($this->p_iter !== null) { $this->p_iter->trust_tl(); }
         return $this;
     }
 
@@ -156,7 +170,7 @@ class Flaterator
         while ($this->p_idx > 0) {
             if ($comp($id)) {
                 // the item was found from schema, find it from the binary too
-                if ((is_null($this->p_iter)) || ((! $this->p_iter->is_end()) && ($this->p_iter->tag() == $this->p_schema[$this->p_idx]["item"])) || $this->p_iter->go_to_tag($this->p_schema[$this->p_idx]["item"])) {
+                if ((is_null($this->p_iter)) || ((! $this->p_iter->is_end()) && ($this->p_iter->tag() == $this->p_schema[$this->p_idx]["item"])) || $this->wire_go_to_tag($this->p_schema[$this->p_idx]["item"])) {
                     break;
                 }
                 $this->p_idx = 0;
@@ -168,6 +182,20 @@ class Flaterator
         return $this;
     }
 
+    private function wire_go_to_tag(int $tag): bool
+    {
+        $this->p_sequence_boundary = false;
+        while ($this->p_iter->next()) {
+            if ($this->p_iter->is_tl()) {
+                $this->p_sequence_boundary = true;
+                if (! $this->p_iter->validate_tl()) { $this->report('INVALID_TL_HINT', ['message' => 'TL does not end at a same-scope item boundary']); }
+                continue;
+            }
+            if ($this->p_iter->tag() === $tag) { return true; }
+        }
+        return false;
+    }
+
     /**
      * Advance the iterator to next element on message.
      *
@@ -175,6 +203,7 @@ class Flaterator
      */
     function next()
     {
+        $this->p_sequence_boundary = false;
         if (is_null($this->p_iter)) {
             // we do not have binary iterator, only flat tree iteration
             if ($this->p_idx == - 1) {
@@ -187,6 +216,11 @@ class Flaterator
         } else {
             do {
                 if (! $this->p_iter->next()) { $this->p_idx = 0; return $this; }
+                if ($this->p_iter->is_tl()) {
+                    $this->p_sequence_boundary = true;
+                    if (! $this->p_iter->validate_tl()) { $this->report('INVALID_TL_HINT', ['message' => 'TL does not end at a same-scope item boundary']); }
+                    continue;
+                }
                 $this->p_idx = $this->p_schema[$this->p_scope]["sub"];
                 while (($this->p_idx > 0) && ($this->p_iter->tag() != $this->get()["item"])) { $this->p_idx = $this->get()["next"]; }
                 if ($this->p_idx == 0) { $this->report('SCHEMA_UNKNOWN_ITEM', ['tag' => $this->p_iter->tag()]); continue; }
@@ -199,6 +233,8 @@ class Flaterator
         }
         return $this;
     }
+
+    function has_sequence_boundary(): bool { return $this->p_sequence_boundary; }
 
     /**
      * Advance the iterator to the EOF
@@ -248,6 +284,7 @@ class Flaterator
         $rv->p_scope = $this->p_scope;
         $rv->p_error_state = $this->p_error_state;
         $rv->p_seen_tags = $this->p_seen_tags;
+        $rv->p_sequence_boundary = $this->p_sequence_boundary;
         $rv->p_iter = is_null($this->p_iter) ? Null : $this->p_iter->clone();
         if ($enter && ($rv->p_idx > 0) && ($rv->p_schema[$rv->p_idx]["sub"] > 0) && ($this->p_scope != $this->p_idx)) {
             // the iterator has been stopping on the scope
@@ -482,6 +519,8 @@ class Flaterator
     private object $p_error_state;
 
     private array $p_seen_tags = [];
+
+    private bool $p_sequence_boundary = false;
     
     /**
      * Return current message decoded as HEX strings
