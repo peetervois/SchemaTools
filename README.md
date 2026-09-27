@@ -345,6 +345,11 @@ the declared width sets the accepted numeric range, not a fixed wire byte count.
 **SINT8**, **SINT16**, **SINT32**, **SINT64** Signed integer schema constraints.
 Simple-TLV uses its sign-extending variable-length signed TV representation, while the
 declared width defines the accepted range.
+The full `SINT64` schema range is −2⁶³ through 2⁶³−1. The current JavaScript codec
+uses `Number`, not `BigInt`, and can represent only the safe-integer subset
+−(2⁵³−1) through +(2⁵³−1). It rejects out-of-range wire values such as −2⁶³;
+this is a JavaScript codec limitation, not a schema or Simple-TLV limit. Its
+`UINT64` support has the same safe-integer ceiling.
 
 **FLOAT32** IEEE-754 binary32 floating point number.
 

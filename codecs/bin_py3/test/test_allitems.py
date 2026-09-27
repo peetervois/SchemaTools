@@ -27,6 +27,21 @@ assert decoded[:4] == message[:4]
 assert math.isclose(decoded[4]["test_float32"], 12.345, abs_tol=0.0005)
 assert decoded[5:] == message[5:]
 
+for name, minimum, hex_text in (
+    ("test_sint16", -32768, "cd1f80807e 00"),
+    ("test_sint32", -2147483648, "d11f8080808078 00"),
+):
+    minimum_message = [{name: minimum}]
+    minimum_wire = blob(hex_text)
+    assert encode(schema, minimum_message) == minimum_wire
+    assert decode(schema, minimum_wire, strict=True) == minimum_message
+
+sint_min = -(1 << 63)
+sint_min_message = [{"test_sint": sint_min}]
+sint_min_wire = blob("ad1f8080808080808080807f 00")
+assert encode(schema, sint_min_message) == sint_min_wire
+assert decode(schema, sint_min_wire, strict=True) == sint_min_message
+
 variadic = [{"test_variadic": ["a_flag", "a_flag", "a_flag"]}]
 variadic_hex = "c302 a01f a01f a01f 00 00"
 assert encode(schema, variadic) == blob(variadic_hex)
@@ -142,4 +157,4 @@ assert decode(schema, blob("c91fac02 00"), strict=True) is None
 assert encode(schema, [{"test_flag": False}], error_callback=accept_policy) == b"\0"
 assert encode(schema, [{"test_flag": False}], strict=True) is None
 
-print(f"Python 3 allitems tests passed: {49 + 2 * len(sequence_type_cases) + 2 * len(complex_run_cases)}")
+print(f"Python 3 allitems tests passed: {55 + 2 * len(sequence_type_cases) + 2 * len(complex_run_cases)}")

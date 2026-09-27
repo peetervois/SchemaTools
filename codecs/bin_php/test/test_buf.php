@@ -107,7 +107,25 @@ $wide = new \Tauria\Schematools\Iterator($wideSize);
 $wide->next();
 test\step($wide->write(1, PHP_INT_MAX, 'UINT') > 0, 'maximum PHP UINT append');
 test\step($wide->write(2, PHP_INT_MIN, 'SINT') > 0, 'minimum PHP SINT append');
+$sintStart = $wide->idx();
 $wideMessage = $wide->message();
+$sintMinWire = test\blob_from_hex('09 8080808080808080807f 00');
+test\step(substr($wideMessage, $sintStart, strlen($sintMinWire)) === $sintMinWire, 'minimum PHP SINT keeps all sign bits in the tenth VLSINT byte');
+$sintMinRead = new \Tauria\Schematools\Iterator($sintMinWire);
+$sintMinValue = 0;
+test\step($sintMinRead->go_to_tag(2) && $sintMinRead->read($sintMinValue, 'SINT') === 10 && $sintMinValue === PHP_INT_MIN, 'fixed ten-byte PHP SINT minimum decodes exactly');
+foreach (array(
+    array('SINT16', -32768, '09 80807e 00', 3),
+    array('SINT32', -2147483648, '09 8080808078 00', 5),
+) as [$format, $minimum, $hex, $valueLength]) {
+    $wire = test\blob_from_hex($hex);
+    $size = 16;
+    $output = new \Tauria\Schematools\Iterator($size);
+    test\step(!$output->next() && $output->write(2, $minimum, $format) === $valueLength && substr($output->message(), 0, strlen($wire)) === $wire, $format . ' minimum wire encoding');
+    $input = new \Tauria\Schematools\Iterator($wire);
+    $decodedMinimum = 0;
+    test\step($input->go_to_tag(2) && $input->read($decodedMinimum, $format) === $valueLength && $decodedMinimum === $minimum, $format . ' fixed wire decoding');
+}
 $wideRead = new \Tauria\Schematools\Iterator($wideMessage);
 $wideValue = 0;
 test\step($wideRead->go_to_tag(1) && $wideRead->read($wideValue, 'UINT') > 0 && $wideValue === PHP_INT_MAX, 'maximum PHP UINT round trip');

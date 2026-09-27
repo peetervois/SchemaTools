@@ -253,8 +253,39 @@ bool test_buf( void )
     uint64_t u64 = UINT64_MAX;
     test( tsch_iter_write( &wide, 1, &u64 ), LINE("UINT64 TV write failed") );
     test( tsch_iter_is_end( &wide ), LINE("wide UINT write must advance to TE") );
+    tsch_size_t sint_start = wide.idx;
     int64_t s64 = INT64_MIN;
     test( tsch_iter_write( &wide, 2, &s64 ), LINE("SINT64 TV write failed") );
+    uint8_t sint_min_wire[] = { 0x09, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x7f, 0x00 };
+    test( (wide.idx == sint_start + sizeof(sint_min_wire) - 1) &&
+        (memcmp( wide_storage + sint_start, sint_min_wire, sizeof(sint_min_wire) ) == 0),
+        LINE("SINT64 minimum must retain all sign bits in the tenth VLSINT byte") );
+    tsch_blob_t sint_min_blob = { .buf = sint_min_wire, .len = sizeof(sint_min_wire) };
+    tsch_iter_t sint_min_input = TSCH_ITER_INIT( sint_min_blob );
+    s64 = 0;
+    test( tsch_iter_next( &sint_min_input ) && tsch_iter_read( &sint_min_input, &s64 ) && (s64 == INT64_MIN),
+        LINE("fixed ten-byte SINT64 minimum must decode exactly") );
+    uint8_t narrow_storage[16] = { 0 };
+    tsch_blob_t narrow_blob = { .buf = narrow_storage, .len = sizeof(narrow_storage) };
+    tsch_iter_t narrow;
+    uint8_t sint16_min_wire[] = { 0x09, 0x80, 0x80, 0x7e, 0x00 };
+    int16_t s16 = INT16_MIN;
+    test( (tsch_iter_init_output( &narrow, narrow_blob ) == &narrow) && !tsch_iter_next( &narrow ) && tsch_iter_write( &narrow, 2, &s16 ) &&
+        (memcmp( narrow_storage, sint16_min_wire, sizeof(sint16_min_wire) ) == 0), LINE("SINT16 minimum must retain high sign bits in its third VLSINT byte") );
+    tsch_blob_t sint16_min_blob = { .buf = sint16_min_wire, .len = sizeof(sint16_min_wire) };
+    tsch_iter_t sint16_min_input = TSCH_ITER_INIT( sint16_min_blob );
+    s16 = 0;
+    test( tsch_iter_next( &sint16_min_input ) && tsch_iter_read( &sint16_min_input, &s16 ) && (s16 == INT16_MIN),
+        LINE("fixed three-byte SINT16 minimum must decode exactly") );
+    uint8_t sint32_min_wire[] = { 0x09, 0x80, 0x80, 0x80, 0x80, 0x78, 0x00 };
+    int32_t sint32_min_value = INT32_MIN;
+    test( (tsch_iter_init_output( &narrow, narrow_blob ) == &narrow) && !tsch_iter_next( &narrow ) && tsch_iter_write( &narrow, 2, &sint32_min_value ) &&
+        (memcmp( narrow_storage, sint32_min_wire, sizeof(sint32_min_wire) ) == 0), LINE("SINT32 minimum must retain high sign bits in its fifth VLSINT byte") );
+    tsch_blob_t sint32_min_blob = { .buf = sint32_min_wire, .len = sizeof(sint32_min_wire) };
+    tsch_iter_t sint32_min_input = TSCH_ITER_INIT( sint32_min_blob );
+    sint32_min_value = 0;
+    test( tsch_iter_next( &sint32_min_input ) && tsch_iter_read( &sint32_min_input, &sint32_min_value ) && (sint32_min_value == INT32_MIN),
+        LINE("fixed five-byte SINT32 minimum must decode exactly") );
     tsch_iter_reset( &wide );
     u64 = 0;
     test( tsch_iter_next( &wide ) && tsch_iter_read( &wide, &u64 ) && (u64 == UINT64_MAX),

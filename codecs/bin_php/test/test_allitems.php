@@ -23,6 +23,20 @@ test\step($decoded[0] === 'test_flag' && $decoded[1]['test_bool'] === false && $
 test\step(abs($decoded[4]['test_float32'] - 12.345) <= 0.0005, 'FLOAT32 decoding tolerance');
 test\step(array_slice($decoded, 5) === array_slice($message, 5), 'remaining allitems values decode');
 
+foreach (array(
+    array('test_sint16', -32768, 'cd1f80807e 00'),
+    array('test_sint32', -2147483648, 'd11f8080808078 00'),
+) as [$name, $minimum, $hex]) {
+    $minimumMessage = array(array($name => $minimum));
+    $minimumWire = test\blob_from_hex($hex);
+    test\step(encode_message($schema, $minimumMessage) === $minimumWire, $name . ' minimum schema encoding');
+    test\step(decode_message($schema, $minimumWire, true) === $minimumMessage, $name . ' minimum schema decoding');
+}
+$sint_min_message = array(array('test_sint' => PHP_INT_MIN));
+$sint_min_binary = test\blob_from_hex('ad1f8080808080808080807f 00');
+test\step(encode_message($schema, $sint_min_message) === $sint_min_binary, 'SINT64 minimum uses ten VLSINT bytes with sign extension');
+test\step(decode_message($schema, $sint_min_binary, true) === $sint_min_message, 'SINT64 minimum decodes through the schema');
+
 $variadic = array(array('test_variadic' => array('a_flag', 'a_flag', 'a_flag')));
 $variadic_hex = 'c302 a01f a01f a01f 00 00';
 $variadic_encoded = encode_message($schema, $variadic);

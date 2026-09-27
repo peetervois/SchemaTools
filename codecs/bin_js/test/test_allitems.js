@@ -38,6 +38,15 @@ assert.deepStrictEqual(decoded[7], message[7]);
 assert.deepStrictEqual(decoded.slice(8, 14), message.slice(8, 14));
 assert.strictEqual(decoded[14], 'test_flag');
 
+for (const [name, minimum, wireHex] of [
+  ['test_sint16', -32768, 'cd1f80807e 00'],
+  ['test_sint32', -2147483648, 'd11f8080808078 00']
+]) {
+  const minimumMessage = [{ [name]: minimum }];
+  assert.strictEqual(hex(codec.encode(schema, minimumMessage)), wireHex.replace(/ /g, ''), name + ' minimum wire encoding');
+  assert.deepStrictEqual(codec.decode(schema, bytes(wireHex), { strict: true }), minimumMessage, name + ' fixed wire decoding');
+}
+
 const variadic = [{ test_variadic: ['a_flag', 'a_flag', 'a_flag'] }];
 const variadicHex = 'c302 a01f a01f a01f 00 00';
 assert.strictEqual(hex(codec.encode(schema, variadic)), variadicHex.replace(/ /g, ''));
@@ -150,4 +159,4 @@ assert.strictEqual(codec.decode(schema, bytes('c91fac02 00'), { strict: true }),
 assert.strictEqual(hex(codec.encode(schema, [{ test_flag: false }], acceptPolicy)), '00');
 assert.strictEqual(codec.encode(schema, [{ test_flag: false }], { strict: true }), null);
 
-console.log('JavaScript allitems tests passed: ' + (49 + 2 * sequenceTypeCases.length + 2 * complexRunCases.length));
+console.log('JavaScript allitems tests passed: ' + (53 + 2 * sequenceTypeCases.length + 2 * complexRunCases.length));

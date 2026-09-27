@@ -233,6 +233,17 @@ bool test_allitems( void )
     test( (flat.tree.idx == TSCH_NOTHING) && tsch_iter_is_end( &flat.iter ), LINE( "primitive writes must advance the flaterator to TE" ) );
     test( hexcompare( output_storage, "a01f a51f00 a91f878e02 ad1ff9f17d b21f041f854541 be1f087a702fd3fcb02840 b61f1061626364c3b6c3a4c3b5c3bcc3b8c3a5 ba1f0f123456789012345678901234567890 c11fffff03 c51fffffffff0f c91fff01 cd1f80807e d11f8080808078 d51f807f a01f 00" ), LINE( "flaterator encoded reference differs" ) );
 
+    uint8_t sint_min_schema_wire[] = { 0xad, 0x1f, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x7f, 0x00 };
+    tsch_blob_t sint_min_schema_message = { .buf = sint_min_schema_wire, .len = sizeof(sint_min_schema_wire) };
+    int64_t sint64_value = 0;
+    test( tsch_flater_init_input( &flat, &schema, sint_min_schema_message, tsch_flater_strict_error_cb ) &&
+        tsch_flater_read( &flat, &sint64_value, TSCH_NAM_ALLITEMS__test_sint ) && (sint64_value == INT64_MIN),
+        LINE( "schema-aware ten-byte SINT64 minimum decode failed" ) );
+    test( tsch_flater_init_output( &flat, &schema, output_message, NULL ) &&
+        tsch_flater_write( &flat, TSCH_NAM_ALLITEMS__test_sint, &sint64_value ) &&
+        (memcmp( output_storage, sint_min_schema_wire, sizeof(sint_min_schema_wire) ) == 0),
+        LINE( "schema-aware ten-byte SINT64 minimum encoding differs" ) );
+
     printf( "   -- Testing fixed-width policy callbacks\n" );
     uint8_t empty_message_bytes[] = { 0 };
     tsch_blob_t empty_message = { .buf = empty_message_bytes, .len = sizeof(empty_message_bytes) };
