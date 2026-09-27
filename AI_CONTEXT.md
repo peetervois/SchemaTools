@@ -1,25 +1,34 @@
-# SchemaTools handoff
+# SchemaTools handoff (2026-09-28)
 
 ## Goal
 
-Maintain SchemaTools as an encoding-independent schema description system and provide
-matching lean Simple-TLV codecs in C, PHP, JavaScript, and Python 3. The current C
-focus is a small, append-only, scope-local iterator and a schema-aware flaterator.
+Maintain SchemaTools as an encoding-independent schema description system and matching
+lean Simple-TLV codecs in C, PHP, JavaScript, and Python 3. Changes to schema syntax or
+wire semantics must preserve a coherent meaning across those implementations.
 
 ## Current repository state
 
-- Repository: `/home/peeter/Projektid/Tauria/SchemaTools`, branch `master`.
-- HEAD: `3c098a8 Rename the callback API, add manual tsch_flater_write_scope() and
-  tsch_flater_write_end()`.
-- The staged scope-writing and schema-tree separation task is complete through Stage 5.
-  Current uncommitted work updates the C README, public header documentation, this
-  handoff, and generated Doxygen for the stable API; its completed `AI_TASK.md` is removed.
-- There are no current `FIXME` or `TODO` markers under the codec source directories.
+- Branch `master`, HEAD `7d937f9` (`testing of max size negatie VLSINT.`); the worktree
+  was clean when this handoff was refreshed. This file and the new project skill are
+  the changes in the current task; do not infer future worktree state from this note.
+- Recent commits implemented TL (`b1b6c00`), `[sequence]` (`3d7b103`), the PHP empty
+  BLOB fix (`f9fdaf4`), and signed-integer boundary tests (`7d937f9`).
+- No `AI_TASK.md` remains. No `FIXME` or `TODO` is under codec source; the remaining
+  `schemacheck.py` TODO concerns printing licence information.
 
 ## Core format and design decisions
 
 - Simple-TLV has item forms `TF`, `TV`, `TLV`, and `TC`; their low two tag bits are
   `0`, `1`, `2`, and `3`. `TE` is the zero `TF` item and terminates a nested scope.
+- `TL` is the reserved tag-zero TV-shaped control (`01 VLUINT(length)`). It supplies
+  an optional same-scope skip hint and always delimits a simple-sequence run in a
+  VARIADIC, including at the anonymous root. A writer may reserve and patch a fixed
+  VLUINT width without resizing; safe reading does not trust TL-based jumps by default.
+- `[name]` is a concrete-member occurrence modifier, not a new base type or wire form.
+  In a COLLECTION all occurrences accumulate in encounter order; in a VARIADIC each
+  contiguous run is distinct and same-scope TL separates adjacent runs. Empty simple
+  sequences emit no item. The compact C flat-tree type uses bit `0x20`; JSON/PHP flat
+  trees use optional `sequence: true`.
 - `TC` has no length. A nested scope terminates with readable `TE`; root-message
   termination remains the application's responsibility.
 - Schemas are encoding-independent and also describe JSON and Python message shapes.
@@ -58,11 +67,15 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
     `tsch_iter_write_scope(&child, &parent, tag)`, and
     `tsch_iter_write_end(&child, &parent)`.
   - Scoping: `tsch_iter_enter_scope()` and `tsch_blob_slice()`.
+  - TL: `tsch_iter_trust_tl()` opts into trusted skip navigation;
+    `tsch_iter_write_tl()`, `tsch_iter_reserve_tl()`, and `tsch_tl_patch()` write or
+    patch controls. TL is still a sequence boundary when skipping is disabled.
   - Removed obsolete predicates: `tsch_iter_is_null()` and `tsch_iter_is_scope()`.
 - `codecs/bin_c/src/tschema_treeiter.h/.c`
   - Data: `tsch_flatrow_t` and schema-only `tsch_treeiter_t` state (`row`, `idx`,
     `first`, and `scope_type`).
   - Navigation: init/reset/next, explicit child entry, and current-scope name/tag lookup.
+  - Decoded rows expose the sequence occurrence modifier.
 - `codecs/bin_c/src/tschema_flaterator.h/.c`
   - Data: `tsch_schema_t` and `tsch_flater_t`, which owns matching binary and tree
     iterators plus callback/root/error and duplicate-tracking state.
@@ -79,11 +92,14 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
     roll back an already opened scope after a later application write fails.
   - Flaterator navigation, typed read/write wrappers, validation, conversion helpers,
     and transactional rollback are implemented here.
+  - `tsch_flater_trust_tl()` controls its embedded iterator; flaterator navigation
+    preserves TL/unknown-item sequence boundaries.
 - `codecs/bin_c/test/test_buf.c`, `test_flater.c`, and `test_allitems.c`
   cover malformed input, append capacity/rollback, raw and schema-aware atomic scope
   lifecycle, nested COLLECTION/VARIADIC writing, tree-only navigation, slices, TLV sizes,
   schema tag names, strict/permissive behavior, float evolution, and signed-integer to
-  float writes.
+  float writes, TL and simple sequences for all base types, and fixed SINT16/32/64
+  minimum-value wire vectors.
 
 ## Numeric rules
 
@@ -110,6 +126,10 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
 - NaN is omitted on encoding and skipped on decoding. `+/-inf` encode as the target
   width's largest/smallest finite value. Empty scopes are still encoded when all child
   values are omitted.
+- SINT16_MIN, SINT32_MIN, and SINT64_MIN have independent golden-wire encode/decode
+  tests: signed TV payloads are `80807e`, `8080808078`, and nine `80` bytes followed
+  by `7f`, respectively. JavaScript uses `Number` and cannot represent the full
+  SINT64/UINT64 range beyond `Number.MAX_SAFE_INTEGER` exactly.
 
 ## Other language codecs
 
@@ -119,36 +139,42 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
   arrays. `tlvdump.php` prints an indented, schema-aware diagnostic dump.
 - `codecs/bin_js/src/codec.js` exports CommonJS `encode()` / `decode()` and also exposes
   `window.TschCodec` when directly included in a browser. It uses `Uint8Array`, safe
-  JavaScript numbers, and schema JSON generated by `schemacheck.py`.
+  JavaScript numbers, and schema JSON generated by `schemacheck.py`. Its complete-message
+  decoder parses TL safely without trusted jumps.
 - `codecs/bin_py3/` contains the Python 3 Simple-TLV codec and allitems tests. Python
   uses native dictionaries, lists, and `bytes` for conversion data.
 - PHP, JavaScript, and Python expose matching optional error callbacks and
   strict/permissive default policies. Exceptions from application callbacks propagate
   unchanged.
+- PHP's raw iterator has opt-in `trust_tl()`; PHP, JavaScript, and Python expose TL
+  encode/patch helpers. Their full-message codecs implement the same `[sequence]`
+  grouping while retaining each language's native object/array conventions.
 - `schemacheck.py --json {full,no-desc,off}` generates flat schema JSON. `no-desc` is
   used for committed cross-language test outputs; JSON has no `no-name` mode.
 
 ## Tests and coverage
 
-- The latest C coverage run reported **693 checks, 0 failures**. CTest's `1/1`
-  counts test executables, not individual checks. Source-only coverage is **87.9%**
-  lines, **100.0%** functions, and **71.1%** branches.
-- C coverage is generated with:
-
-  `cmake --build codecs/bin_c/test/build --target coverage`
-
-  It runs verbose CTest and writes HTML to
-  `codecs/bin_c/test/reports/bin_c_test/index.html`. The gcovr filter covers only
-  `codecs/bin_c/src/`; generated report files are tracked output.
-- Fedora installation command for coverage: `sudo dnf install gcovr`.
-- JavaScript tests run with `codecs/bin_js/test/run_tests.sh` (8 codec and 32
-  allitems checks). PHP tests run with `codecs/bin_php/test/run_tests.sh` (46 raw,
-  12 flaterator, 4 conversion, and 18 allitems checks). Python tests run with
-  `codecs/bin_py3/test/run_tests.sh` (8 codec and 32 allitems checks). The schema
-  structure suite currently passes all 38 checks.
-- Allitems cross-language tests use committed literal hexadecimal reference messages.
-  They cover nested collections/variadics, multibyte tags, both float widths, evolution
-  reads, NaN/infinity, and cross-language byte equality.
+- Verified on 2026-09-28 without regenerating schemas: C **797 checks, 0 failures**;
+  PHP raw/flaterator/conversion/allitems **80/19/6/80 checks, 0 failures**;
+  JavaScript codec/allitems **13/91 passed**; Python codec/allitems **13/93 passed**;
+  `python3 test/test_sequence_schema.py` passed (it deliberately prints one error for
+  a rejected invalid declaration). These counts are observations, not stable targets.
+- `cmake --build codecs/bin_c/test/build --target bin_c_test` builds C; run
+  `codecs/bin_c/test/bin/bin_c_test` or verbose CTest to see the internal check count.
+  CTest's `1/1` counts executables, not assertions. **C and PHP test harnesses may
+  exit 0 while reporting failed checks**, so inspect their printed failure counts.
+- PHP: `codecs/bin_php/test/run_tests.sh`. JavaScript and Python:
+  `codecs/bin_js/test/run_tests.sh` and `codecs/bin_py3/test/run_tests.sh`; these
+  regenerate device-info JSON fixtures before tests. Schema occurrence tests:
+  `python3 test/test_sequence_schema.py`.
+- For C coverage use `cmake --build codecs/bin_c/test/build --target coverage` when
+  coverage is requested; it writes tracked HTML under `codecs/bin_c/test/reports/`
+  and filters to `codecs/bin_c/src/`. `testit.sh` additionally removes and recreates
+  the C build and binary directories, so do not run it casually. The old 87.9% line
+  coverage figure was not revalidated during this refresh.
+- Cross-language allitems tests use literal hexadecimal reference messages for
+  nested scopes, multibyte tags, float widths/evolution, non-finite values, TL,
+  sequences, zero-length BLOB, and signed minimum-value boundaries.
 
 ## Coding and review conventions
 
@@ -159,17 +185,20 @@ focus is a small, append-only, scope-local iterator and a schema-aware flaterato
   `{` starts on its own line. Prefer readable lines up to about 240 columns.
 - Modify handwritten source first. Do not hand-edit generated schema C/JSON/PHP files
   or coverage HTML; regenerate them when their inputs change.
+- When a schema or wire rule changes, verify its boundary bytes independently in each
+  affected codec. Keep one FIXME topic per reviewable change as previously requested.
 
 ## Open items / checks worth doing next
 
-1. Consider whether the raw `tsch_iter_write_end(..., NULL)` form is still useful now
-   that normal manual scope ownership retains and advances the parent.
-2. Run C tests and coverage with the intended Fedora 42 compiler/toolchain; inspect all
-   warnings, including the existing executable-stack linker warning from test code.
-3. Audit any remaining private legacy naming (for example `v_tausch_flater_go_to`) and
-   decide whether it is intentional.
+1. Check whether `tsch_iter_write_end(..., NULL)` remains useful and audit private
+   legacy naming only if touching those APIs; neither is part of the current task.
+2. Re-run C coverage after future C source changes; inspect the existing
+   executable-stack linker warning from test code and any stale gcov profiles.
+3. Consider making C/PHP test harnesses return nonzero on internal failure so CI
+   cannot mistake a printed failure for success.
 4. Keep cross-language edge-case tests aligned whenever schema types or Simple-TLV
-   conversion rules change.
+   conversion rules change. Reconcile this handoff after such changes rather than
+   relying on its snapshot counts or HEAD.
 
 The tracked C API documentation in `codecs/bin_c/doc/html/` was regenerated with
 Doxygen 1.14.0 after the tree-iterator and scope-writing API work. Its portable
