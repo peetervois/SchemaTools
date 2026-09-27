@@ -48,6 +48,72 @@ const collectionHex = '2b a01f a51f00 ad1fb87c 00 00';
 assert.strictEqual(hex(codec.encode(schema, collection)), collectionHex.replace(/ /g, ''));
 assert.deepStrictEqual(codec.decode(schema, bytes(collectionHex)), collection);
 
+const rootSequence = [{ test_root_sequence: [1, 2] }];
+const rootSequenceHex = 'd91f01 d91f02 00';
+assert.strictEqual(hex(codec.encode(schema, rootSequence)), rootSequenceHex.replace(/ /g, ''));
+assert.deepStrictEqual(codec.decode(schema, bytes(rootSequenceHex), { strict: true }), rootSequence);
+assert.strictEqual(hex(codec.encode(schema, [{ test_root_sequence: [] }])), '00');
+assert.deepStrictEqual(codec.decode(schema, bytes('00')), []);
+
+const sequenceCollectionHex = '2b 5101 a51f00 5102 54 54 00 00';
+const sequenceCollection = [{ test_collection: { a_sequence: [1, 2], a_bool: false, a_flags: [true, true] } }];
+assert.deepStrictEqual(codec.decode(schema, bytes(sequenceCollectionHex), { strict: true }), sequenceCollection);
+assert.strictEqual(hex(codec.encode(schema, sequenceCollection)), '2b51015102a51f0054540000');
+assert.deepStrictEqual(codec.decode(schema, bytes('2b 5101 0100 5102 00 00'), { strict: true }),
+  [{ test_collection: { a_sequence: [1, 2] } }]);
+
+const sequenceVariadic = [{ test_variadic: [{ a_sequence: [1, 2] }, { a_bool: false }, { a_sequence: [3] }] }];
+const sequenceVariadicHex = 'c302 5101 5102 a51f00 5103 00 00';
+assert.strictEqual(hex(codec.encode(schema, sequenceVariadic)), sequenceVariadicHex.replace(/ /g, ''));
+assert.deepStrictEqual(codec.decode(schema, bytes(sequenceVariadicHex), { strict: true }), sequenceVariadic);
+const adjacentRuns = [{ test_variadic: [{ a_sequence: [1, 2] }, { a_sequence: [3] }] }];
+const adjacentRunsHex = 'c302 5101 5102 0100 5103 00 00';
+assert.strictEqual(hex(codec.encode(schema, adjacentRuns)), adjacentRunsHex.replace(/ /g, ''));
+assert.deepStrictEqual(codec.decode(schema, bytes(adjacentRunsHex), { strict: true }), adjacentRuns);
+assert.deepStrictEqual(codec.decode(schema, bytes('c302 5101 6500 5102 00 00'), { strict: true }),
+  [{ test_variadic: [{ a_sequence: [1] }, { a_sequence: [2] }] }]);
+
+const complexSequence = [{ test_collection_sequence: [{ a_sequence: [1] }, { a_sequence: [2] }] }];
+const complexSequenceHex = 'df1f 5101 00 df1f 5102 00 00';
+assert.strictEqual(hex(codec.encode(schema, complexSequence)), complexSequenceHex.replace(/ /g, ''));
+assert.deepStrictEqual(codec.decode(schema, bytes(complexSequenceHex), { strict: true }), complexSequence);
+assert.deepStrictEqual(codec.decode(schema, bytes('df1f 5101 0100 5102 00 df1f 5103 00 00'), { strict: true }),
+  [{ test_collection_sequence: [{ a_sequence: [1, 2] }, { a_sequence: [3] }] }]);
+
+// Each direct [name] declaration has its own literal complete-message wire image.
+const sequenceTypeCases = [
+  ['seq_flag', [true, true], '50 50 00'],
+  ['seq_bool', [false, true], '5500 5501 00'],
+  ['seq_uint8', [1, 2], '5901 5902 00'],
+  ['seq_uint16', [1, 2], '5d01 5d02 00'],
+  ['seq_uint32', [1, 2], '6101 6102 00'],
+  ['seq_uint64', [1, 2], '6501 6502 00'],
+  ['seq_sint8', [-1, 1], '697f 6901 00'],
+  ['seq_sint16', [-1, 1], '6d7f 6d01 00'],
+  ['seq_sint32', [-1, 1], '717f 7101 00'],
+  ['seq_sint64', [-1, 1], '757f 7501 00'],
+  ['seq_float32', [1.5, -2.0], '7a040000c03f 7a04000000c0 00'],
+  ['seq_float64', [1.5, -2.0], '7e08000000000000f83f 7e0800000000000000c0 00'],
+  ['seq_utf8', ['A', 'é'], '82010141 820102c3a9 00'],
+  ['seq_blob', [[0, 255], [1]], '86010200ff 86010101 00'],
+  ['seq_collection', [{ value: 1 }, { value: 2 }], '8b01 0501 00 8b01 0502 00 00'],
+  ['seq_variadic', [[{ value: 1 }], [{ value: 2 }]], '8f01 0501 00 8f01 0502 00 00']
+];
+for (const [name, values, expectedHex] of sequenceTypeCases) {
+  const native = [{ [name]: values }];
+  assert.strictEqual(hex(codec.encode(schema, native)), expectedHex.replace(/ /g, ''), name + ' encode');
+  assert.deepStrictEqual(codec.decode(schema, bytes(expectedHex), { strict: true }), native, name + ' decode');
+}
+const complexRunCases = [
+  ['seq_collection', { value: 1 }, { value: 2 }, '8b01 0501 00 0100 8b01 0502 00 00'],
+  ['seq_variadic', [{ value: 1 }], [{ value: 2 }], '8f01 0501 00 0100 8f01 0502 00 00']
+];
+for (const [name, first, second, expectedHex] of complexRunCases) {
+  const native = [{ [name]: [first] }, { [name]: [second] }];
+  assert.strictEqual(hex(codec.encode(schema, native)), expectedHex.replace(/ /g, ''), name + ' TL-separated encode');
+  assert.deepStrictEqual(codec.decode(schema, bytes(expectedHex), { strict: true }), native, name + ' TL-separated decode');
+}
+
 const nonFinite = [
   { test_float32: NaN }, { test_float32: Infinity }, { test_float32: -Infinity },
   { test_float64: NaN }, { test_float64: Infinity }, { test_float64: -Infinity }
@@ -79,4 +145,4 @@ assert.strictEqual(codec.decode(schema, bytes('c91fac02 00'), { strict: true }),
 assert.strictEqual(hex(codec.encode(schema, [{ test_flag: false }], acceptPolicy)), '00');
 assert.strictEqual(codec.encode(schema, [{ test_flag: false }], { strict: true }), null);
 
-console.log('JavaScript allitems tests passed: 32');
+console.log('JavaScript allitems tests passed: ' + (47 + 2 * sequenceTypeCases.length + 2 * complexRunCases.length));

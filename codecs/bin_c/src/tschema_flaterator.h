@@ -195,7 +195,7 @@ bool tsch_flater_enter_scope( tsch_flater_t *scope, const tsch_flater_t *parent 
  */
 bool tsch_flater_next( tsch_flater_t *flat );
 
-/** Return true when the last tsch_flater_next() crossed one or more TL controls. */
+/** Return true when the last tsch_flater_next() crossed TL or an unknown member, delimiting a VARIADIC sequence run. */
 bool tsch_flater_has_sequence_boundary( const tsch_flater_t *flat );
 
 /**

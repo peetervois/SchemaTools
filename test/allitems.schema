@@ -17,6 +17,7 @@ test_uint8 : UINT8 = 1010
 test_sint16 : SINT16 = 1011
 test_sint32 : SINT32 = 1012
 test_sint8 : SINT8 = 1013
+[test_root_sequence] : UINT8 = 1014
 
 test_collection : COLLECTION = 10
   a_flag : test_flag
@@ -33,7 +34,33 @@ test_collection : COLLECTION = 10
   a_sint16 : test_sint16
   a_sint32 : test_sint32
   a_sint8 : test_sint8
+  [a_sequence] : UINT8 = 20
+  [a_flags] : FLAG = 21
 test_collection : END
+
+[test_collection_sequence] : test_collection = 1015
+
+# One direct sequence declaration for every base type.
+[seq_flag] : FLAG = 20
+[seq_bool] : BOOL = 21
+[seq_uint8] : UINT8 = 22
+[seq_uint16] : UINT16 = 23
+[seq_uint32] : UINT32 = 24
+[seq_uint64] : UINT64 = 25
+[seq_sint8] : SINT8 = 26
+[seq_sint16] : SINT16 = 27
+[seq_sint32] : SINT32 = 28
+[seq_sint64] : SINT64 = 29
+[seq_float32] : FLOAT32 = 30
+[seq_float64] : FLOAT64 = 31
+[seq_utf8] : UTF8 = 32
+[seq_blob] : BLOB = 33
+[seq_collection] : COLLECTION = 34
+  value : UINT8 = 1
+seq_collection : END
+[seq_variadic] : VARIADIC = 35
+  value : UINT8 = 1
+seq_variadic : END
 
 test_variadic : VARIADIC = 80
   a_flag : test_flag
@@ -50,4 +77,7 @@ test_variadic : VARIADIC = 80
   a_sint16 : test_sint16
   a_sint32 : test_sint32
   a_sint8 : test_sint8
+  [a_sequence] : UINT8 = 20
+  [a_flags] : FLAG = 21
+  [a_collections] : test_collection = 22
 test_variadic : END

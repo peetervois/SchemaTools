@@ -324,6 +324,7 @@ bool tsch_flater_next( tsch_flater_t *flat )
             }
             else if( !tsch_treeiter_go_to_tag( &flat->tree, flat->iter.tag ) )
             {
+                flat->sequence_boundary = true;
                 tsch_flater_tree_set_end( &flat->tree );
                 flat->root->has_errors = true;
                 (void)flat->error_cb( flat, TSCH_FLATER_SCHEMA_UNKNOWN_ITEM );
@@ -339,7 +340,7 @@ bool tsch_flater_next( tsch_flater_t *flat )
                     flat->tree.idx = 0;
                     veto = true;
                 }
-                else if( collection && (flat->iter.tag <= flat->largest_tag) )
+                else if( collection && !flat->tree.row.sequence && (flat->iter.tag <= flat->largest_tag) )
                 {
                     veto = flat->error_cb( flat, TSCH_FLATER_COLLECTION_TAG_CHECK );
                     if( veto ) { flat->root->has_errors = true; }

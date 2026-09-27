@@ -34,30 +34,48 @@ function encoder_schema_flaterator(array &$schema, ?callable $error_cb = null, b
     return $flat;
 }
 
-function encode_message_scope(\Tauria\Schematools\Iterator $iter, \Tauria\Schematools\Flaterator $scope, array $data, bool $root): void
+function encode_message_scope(\Tauria\Schematools\Iterator $iter, \Tauria\Schematools\Flaterator $scope, array $data, bool $variadic): void
 {
-    if (array_is_list($data)) {
+    $active_sequence = null;
+    if ($variadic) {
+        if (! array_is_list($data)) { throw new InvalidArgumentException('Variadic scope requires an indexed array'); }
         foreach ($data as $item) {
-            encode_message_item($iter, $scope, $item, $root);
+            if (is_string($item)) {
+                encode_message_entry($iter, $scope, $item, true, true, $active_sequence);
+            } elseif (is_array($item) && count($item) === 1) {
+                $name = (string)array_key_first($item);
+                encode_message_entry($iter, $scope, $name, $item[$name], true, $active_sequence);
+            } else {
+                throw new InvalidArgumentException('Variadic items must be flag names or one-entry arrays');
+            }
         }
         return;
     }
     foreach ($data as $name => $value) {
-        encode_message_named($iter, $scope, (string)$name, $value);
+        encode_message_entry($iter, $scope, (string)$name, $value, false, $active_sequence);
     }
 }
 
-function encode_message_item(\Tauria\Schematools\Iterator $iter, \Tauria\Schematools\Flaterator $scope, $item, bool $root): void
+/** Write one native member; TL(0) preserves adjacent variadic runs of the same sequence. */
+function encode_message_entry(\Tauria\Schematools\Iterator $iter, \Tauria\Schematools\Flaterator $scope, string $name, $value, bool $variadic, ?string &$active_sequence): void
 {
-    if (is_string($item)) {
-        encode_message_named($iter, $scope, $item, true);
-        return;
+    $item = $scope->clone(false)->go_to($name);
+    if ($item->tag_s() !== $name) { throw new InvalidArgumentException("Schema item {$name} was not found"); }
+    $row = $item->get();
+    $sequence = $row['sequence'] ?? false;
+    if ($sequence && (! is_array($value) || ! array_is_list($value))) { throw new InvalidArgumentException("Sequence {$name} requires an indexed array"); }
+    $values = $sequence ? $value : array($value);
+    $has_wire_item = false;
+    foreach ($values as $element) {
+        if ($row['type'] === 'FLAG' && $element !== true && $element !== 1) { continue; }
+        if (($row['type'] === 'FLOAT32' || $row['type'] === 'FLOAT64') && is_float($element) && is_nan($element)) { continue; }
+        $has_wire_item = true;
     }
-    if (! is_array($item) || count($item) !== 1) {
-        throw new InvalidArgumentException('Variadic items must be flag names or one-entry arrays');
+    if ($variadic && $sequence && $has_wire_item && $active_sequence === $name && ! $iter->write_tl(0)) {
+        throw new RuntimeException('Unable to write sequence separator');
     }
-    $name = (string)array_key_first($item);
-    encode_message_named($iter, $scope, $name, $item[$name]);
+    foreach ($values as $element) { encode_message_named($iter, $scope, $name, $element); }
+    if ($has_wire_item) { $active_sequence = $sequence ? $name : null; }
 }
 
 function encode_message_named(\Tauria\Schematools\Iterator $iter, \Tauria\Schematools\Flaterator $scope, string $name, $value): void
@@ -74,7 +92,7 @@ function encode_message_named(\Tauria\Schematools\Iterator $iter, \Tauria\Schema
         if (! $iter->write_scope($row['item'])) {
             throw new RuntimeException("Unable to open scope {$name}");
         }
-        encode_message_scope($iter, $item, $value, false);
+        encode_message_scope($iter, $item, $value, $row['type'] === 'VARIADIC');
         if (! $iter->write_end()) {
             throw new RuntimeException("Unable to close scope {$name}");
         }

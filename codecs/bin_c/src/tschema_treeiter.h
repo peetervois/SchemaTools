@@ -58,6 +58,10 @@ typedef enum
     TSCH_VARIADIC
 } tsch_ntype_t;
 
+/** Flat-tree type-field occurrence modifier; the base type occupies bits 0..4. */
+#define TSCH_SCHEMA_TYPE_MASK 0x1Fu
+#define TSCH_SCHEMA_TYPE_SEQUENCE 0x20u
+
 typedef struct tsch_schema_s tsch_schema_t;
 typedef struct tsch_flatrow_s tsch_flatrow_t;
 typedef struct tsch_treeiter_s tsch_treeiter_t;
@@ -76,6 +80,7 @@ typedef struct tsch_treeiter_s tsch_treeiter_t;
  *  #
  *  # When names and descriptions are given then the blob contains rows with:
  *  # FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next), VLUINT(desc)
+ *  # type bits 0..4 are the base tsch_ntype_t; bit 5 marks a simple sequence occurrence.
  *  #
  *  # When descriptions are not given, then the blob contains rows with:
  *  # FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next)
@@ -216,6 +221,9 @@ struct tsch_flatrow_s
 
     /// primitive type number
     tsch_ntype_t ntype;
+
+    /// This concrete item may occur repeatedly as a simple sequence.
+    bool sequence;
 
     /// table index to first subitem
     tsch_size_t sub;

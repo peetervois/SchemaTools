@@ -102,6 +102,7 @@ Functions</h2></td></tr>
 <tr class="memitem:a52d0e56c32cc297be526fef8c06a05ee" id="r_a52d0e56c32cc297be526fef8c06a05ee"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structtsch__iter__t.html">tsch_iter_t</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a52d0e56c32cc297be526fef8c06a05ee">tsch_iter_init_input</a> (<a class="el" href="structtsch__iter__t.html">tsch_iter_t</a> *iter, <a class="el" href="structtsch__blob__t.html">tsch_blob_t</a> blob)</td></tr>
 <tr class="memitem:ae166e24a1ffa5d425306628aa6c9ae10" id="r_ae166e24a1ffa5d425306628aa6c9ae10"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structtsch__iter__t.html">tsch_iter_t</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae166e24a1ffa5d425306628aa6c9ae10">tsch_iter_init_output</a> (<a class="el" href="structtsch__iter__t.html">tsch_iter_t</a> *iter, <a class="el" href="structtsch__blob__t.html">tsch_blob_t</a> blob)</td></tr>
 <tr class="memitem:a486f2caeda4a71759d4f3f5c714a6a18" id="r_a486f2caeda4a71759d4f3f5c714a6a18"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structtsch__iter__t.html">tsch_iter_t</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a486f2caeda4a71759d4f3f5c714a6a18">tsch_iter_reset</a> (<a class="el" href="structtsch__iter__t.html">tsch_iter_t</a> *iter)</td></tr>
+<tr class="memitem:a1a873714148b371e4f02722e79d9d6f3" id="r_a1a873714148b371e4f02722e79d9d6f3"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structtsch__iter__t.html">tsch_iter_t</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1a873714148b371e4f02722e79d9d6f3">tsch_iter_trust_tl</a> (<a class="el" href="structtsch__iter__t.html">tsch_iter_t</a> *iter)</td></tr>
 <tr class="memitem:afe184949ebcfb2f43287407adc32e640" id="r_afe184949ebcfb2f43287407adc32e640"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structtsch__iter__t.html">tsch_iter_t</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afe184949ebcfb2f43287407adc32e640">tsch_iter_reset_status</a> (<a class="el" href="structtsch__iter__t.html">tsch_iter_t</a> *iter)</td></tr>
 <tr class="memitem:aadd86bdf68489a68a2da814bec29984f" id="r_aadd86bdf68489a68a2da814bec29984f"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aadd86bdf68489a68a2da814bec29984f">tsch_iter_is_end</a> (<a class="el" href="structtsch__iter__t.html">tsch_iter_t</a> *iter)</td></tr>
 <tr class="memitem:abbf712a1875cf84f0c0a420dfb24bf64" id="r_abbf712a1875cf84f0c0a420dfb24bf64"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abbf712a1875cf84f0c0a420dfb24bf64">tsch_iter_is_end_multiple</a> (<a class="el" href="structtsch__iter__t.html">tsch_iter_t</a> *iter,...)</td></tr>
@@ -182,7 +183,7 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>result on success, NULL on invalid arguments or an out-of-range slice. A zero-length slice is valid. On failure, result is cleared when it is not NULL. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l01088">1088</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l01104">1104</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -209,7 +210,7 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>size_t </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00185">185</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00191">191</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -233,7 +234,7 @@ Functions</h2></td></tr>
 </ul>
 <dl class="section return"><dt>Returns</dt><dd>the decoded tag value, or TSCH_NOTHING (all bits set) on failure </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00205">205</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00211">211</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -264,7 +265,7 @@ Functions</h2></td></tr>
 <dd>
 false on failure </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00247">247</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00253">253</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -297,7 +298,7 @@ false on failure </dd></dl>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>bool - true if succeeded false if failed </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00484">484</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00505">505</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -327,7 +328,7 @@ false on failure </dd></dl>
 <dd>
 false if the iteration failed </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00507">507</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00532">532</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -409,7 +410,7 @@ false if the iteration failed </dd></dl>
 <li>iter : tsch_iter_t* - iterator that detected malformed input </li>
 </ul>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00132">132</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00138">138</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -430,7 +431,7 @@ false if the iteration failed </dd></dl>
 <p>Check if the iterator has not parsed TLV</p>
 <dl class="section return"><dt>Returns</dt><dd>true if the iterator is clean for write </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00172">172</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00178">178</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -451,7 +452,7 @@ false if the iteration failed </dd></dl>
 <p>Check if the iterator is complete</p>
 <dl class="section return"><dt>Returns</dt><dd>true if all the elements of TLV have been parsed </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00161">161</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00167">167</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -475,7 +476,7 @@ false if the iteration failed </dd></dl>
 </li>
 </ul>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00102">102</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00108">108</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -499,7 +500,7 @@ false if the iteration failed </dd></dl>
 </div><div class="memdoc">
 <p>Return true when every iterator in a NULL-terminated argument list points at TE. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00110">110</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00116">116</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -522,7 +523,7 @@ false if the iteration failed </dd></dl>
 <li>iter : tsch_iter_t* - the iterator to verify </li>
 </ul>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00143">143</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00149">149</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -542,7 +543,7 @@ false if the iteration failed </dd></dl>
 </div><div class="memdoc">
 <p>Return true when the current item is the TL block-length control element. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00425">425</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00442">442</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -563,7 +564,7 @@ false if the iteration failed </dd></dl>
 <p>Decode the next item in this iterator's scope. Nested TC items are skipped with a temporary local nesting depth; the iterator stores no scope depth.</p>
 <dl class="section return"><dt>Returns</dt><dd>true on success, false on failure. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00294">294</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00300">300</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -595,7 +596,7 @@ false if the iteration failed </dd></dl>
 <dd>
 false on failure </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00977">977</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00993">993</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -622,7 +623,7 @@ false on failure </dd></dl>
 <dd>
 false if the read was unsuccessful </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00764">764</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00780">780</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -650,7 +651,7 @@ false if the read was unsuccessful </dd></dl>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00872">872</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00888">888</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -674,7 +675,7 @@ false if the read was unsuccessful </dd></dl>
 </div><div class="memdoc">
 <p>Read the current TL block length without changing iterator position. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00430">430</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00447">447</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -711,7 +712,7 @@ false if the read was unsuccessful </dd></dl>
 <dd>
 false on failure </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00945">945</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00961">961</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -739,7 +740,7 @@ false on failure </dd></dl>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00815">815</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00831">831</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -768,7 +769,7 @@ false on failure </dd></dl>
 </div><div class="memdoc">
 <p>Append a TL whose value occupies exactly width VLUINT bytes, initialized to zero, and return the writable value field in reservation. This intentionally permits the TL-specific non-canonical zero encoding used for later patching. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00620">620</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00645">645</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -815,7 +816,7 @@ false on failure </dd></dl>
 </div><div class="memdoc">
 <p>Clear accumulated diagnostics without changing iterator position or decoded state. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00090">90</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00096">96</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -835,7 +836,27 @@ false on failure </dd></dl>
 </div><div class="memdoc">
 <p>Trust the current TL and position the iterator so the next <a class="el" href="tschema__iterator_8h.html#a1820a176f96ba40d0d9c32cb8cc3ba1b">tsch_iter_next()</a> starts at its destination. Only arithmetic and buffer bounds are checked; call <a class="el" href="tschema__iterator_8h.html#af9b2b22f7c1418cf02604743210edcc6">tsch_iter_validate_tl()</a> first for untrusted input. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00469">469</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00490">490</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+
+</div>
+</div>
+<a id="a1a873714148b371e4f02722e79d9d6f3" name="a1a873714148b371e4f02722e79d9d6f3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1a873714148b371e4f02722e79d9d6f3">&#9670;&#160;</a></span>tsch_iter_trust_tl()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structtsch__iter__t.html">tsch_iter_t</a> * tsch_iter_trust_tl </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structtsch__iter__t.html">tsch_iter_t</a> *</td>          <td class="paramname"><span class="paramname"><em>iter</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Enable TL-length jumps while advancing past TC contents. Does not skip visible current-scope items. </p>
+
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00090">90</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -855,7 +876,7 @@ false on failure </dd></dl>
 </div><div class="memdoc">
 <p>Validate that the current TL covers complete items in this scope and ends at a same-scope item boundary. Nested TC items must end inside the block. This function leaves the iterator unchanged. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00439">439</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00456">456</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -875,7 +896,7 @@ false on failure </dd></dl>
 </div><div class="memdoc">
 <p>Get the length of the TLV value field </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l01070">1070</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l01086">1086</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -912,7 +933,7 @@ false on failure </dd></dl>
 <dd>
 false on failure </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l01037">1037</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l01053">1053</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -948,7 +969,7 @@ false on failure </dd></dl>
 <dd>
 false if the write was unsuccessful </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00782">782</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00798">798</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -979,7 +1000,7 @@ false if the write was unsuccessful </dd></dl>
 <dd>
 true on success </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00721">721</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00737">737</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -1003,7 +1024,7 @@ true on success </dd></dl>
 </div><div class="memdoc">
 <p>Append a TF item and advance the iterator to the new automatic TE. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00789">789</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00805">805</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -1040,7 +1061,7 @@ true on success </dd></dl>
 <dd>
 true on success </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00686">686</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00702">702</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -1069,7 +1090,7 @@ true on success </dd></dl>
 </div><div class="memdoc">
 <p>Append a signed TV value and advance to TE, or read a signed TV value. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00855">855</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00871">871</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -1093,7 +1114,7 @@ true on success </dd></dl>
 </div><div class="memdoc">
 <p>Append a canonical TL control element and advance the iterator to TE. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00615">615</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00640">640</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -1136,7 +1157,7 @@ true on success </dd></dl>
 <dd>
 false on failure </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l01021">1021</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l01037">1037</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -1165,7 +1186,7 @@ false on failure </dd></dl>
 </div><div class="memdoc">
 <p>Append an unsigned TV value and advance to TE, or read an unsigned TV value. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00808">808</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00824">824</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -1202,7 +1223,7 @@ false on failure </dd></dl>
 <dd>
 false on failure </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l01056">1056</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l01072">1072</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -1226,7 +1247,7 @@ false on failure </dd></dl>
 </div><div class="memdoc">
 <p>Patch an exact-width TL reservation without resizing it. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00650">650</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00666">666</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -1258,7 +1279,7 @@ false on failure </dd></dl>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>size_t - number of bytes needed </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00529">529</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00554">554</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>
@@ -1282,7 +1303,7 @@ false on failure </dd></dl>
 </ul>
 <dl class="section return"><dt>Returns</dt><dd>number of bytes it would take </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00276">276</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8c_source.html#l00282">282</a> of file <a class="el" href="tschema__iterator_8c_source.html">tschema_iterator.c</a>.</p>
 
 </div>
 </div>

@@ -108,8 +108,11 @@ Data Fields</h2></td></tr>
 <tr class="memdesc:acefcfe6efe515a853a15ca036f4d63f9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Tag value of the item.  <br /></td></tr>
 <tr class="memitem:adbe5c9882f02f0b7dee6721155a65ed0" id="r_adbe5c9882f02f0b7dee6721155a65ed0"><td class="memItemLeft" align="right" valign="top"><a class="el" href="tschema__iterator_8h.html#ae5a6c678f18f03a1d8a9f3bbede2f7a1">tsch_size_t</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adbe5c9882f02f0b7dee6721155a65ed0">vlen</a></td></tr>
 <tr class="memdesc:adbe5c9882f02f0b7dee6721155a65ed0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Length of the value part.  <br /></td></tr>
-<tr class="memitem:ac36bf2729bef1b4b1d45aac86e02f677" id="r_ac36bf2729bef1b4b1d45aac86e02f677"><td class="memItemLeft" align="right" valign="top">uint8_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac36bf2729bef1b4b1d45aac86e02f677">lc</a></td></tr>
+<tr class="memitem:ac36bf2729bef1b4b1d45aac86e02f677" id="r_ac36bf2729bef1b4b1d45aac86e02f677"><td class="memItemLeft" align="right" valign="top">uint8_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac36bf2729bef1b4b1d45aac86e02f677">lc</a>: 2</td></tr>
 <tr class="memdesc:ac36bf2729bef1b4b1d45aac86e02f677"><td class="mdescLeft">&#160;</td><td class="mdescRight">The two-bit simple-TLV item form: TF=0, TV=1, TLV=2, TC=3.  <br /></td></tr>
+<tr class="memitem:adb010fcaf1bf44ec101d975b36f54f3d" id="r_adb010fcaf1bf44ec101d975b36f54f3d"><td class="memItemLeft" align="right" valign="top">uint8_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adb010fcaf1bf44ec101d975b36f54f3d">trust_tl</a>: 1</td></tr>
+<tr class="memdesc:adb010fcaf1bf44ec101d975b36f54f3d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Trust TL lengths while skipping nested items; never enable for unvalidated input.  <br /></td></tr>
+<tr class="memitem:af3138032961911b5742b4344e37f43d4" id="r_af3138032961911b5742b4344e37f43d4"><td class="memItemLeft" align="right" valign="top">uint8_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af3138032961911b5742b4344e37f43d4">unused</a>: 5</td></tr>
 <tr class="memitem:ade818037fd6c985038ff29656089758d" id="r_ade818037fd6c985038ff29656089758d"><td class="memItemLeft" align="right" valign="top">uint8_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ade818037fd6c985038ff29656089758d">status</a></td></tr>
 <tr class="memdesc:ade818037fd6c985038ff29656089758d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Accumulated <a class="el" href="tschema__iterator_8h.html#aff7668d11da453f25461c27a6482ef90">tsch_iter_status_t</a> bits; clear explicitly with <a class="el" href="tschema__iterator_8c.html#afe184949ebcfb2f43287407adc32e640">tsch_iter_reset_status()</a>.  <br /></td></tr>
 </table>
@@ -203,7 +206,7 @@ Data Fields</h2></td></tr>
 
 <p>Accumulated <a class="el" href="tschema__iterator_8h.html#aff7668d11da453f25461c27a6482ef90">tsch_iter_status_t</a> bits; clear explicitly with <a class="el" href="tschema__iterator_8c.html#afe184949ebcfb2f43287407adc32e640">tsch_iter_reset_status()</a>. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__iterator_8h_source.html#l00137">137</a> of file <a class="el" href="tschema__iterator_8h_source.html">tschema_iterator.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8h_source.html#l00141">141</a> of file <a class="el" href="tschema__iterator_8h_source.html">tschema_iterator.h</a>.</p>
 
 </div>
 </div>
@@ -222,6 +225,40 @@ Data Fields</h2></td></tr>
 <p>Tag value of the item. </p>
 
 <p class="definition">Definition at line <a class="el" href="tschema__iterator_8h_source.html#l00128">128</a> of file <a class="el" href="tschema__iterator_8h_source.html">tschema_iterator.h</a>.</p>
+
+</div>
+</div>
+<a id="adb010fcaf1bf44ec101d975b36f54f3d" name="adb010fcaf1bf44ec101d975b36f54f3d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#adb010fcaf1bf44ec101d975b36f54f3d">&#9670;&#160;</a></span>trust_tl</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint8_t trust_tl</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Trust TL lengths while skipping nested items; never enable for unvalidated input. </p>
+
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8h_source.html#l00137">137</a> of file <a class="el" href="tschema__iterator_8h_source.html">tschema_iterator.h</a>.</p>
+
+</div>
+</div>
+<a id="af3138032961911b5742b4344e37f43d4" name="af3138032961911b5742b4344e37f43d4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af3138032961911b5742b4344e37f43d4">&#9670;&#160;</a></span>unused</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint8_t unused</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="tschema__iterator_8h_source.html#l00138">138</a> of file <a class="el" href="tschema__iterator_8h_source.html">tschema_iterator.h</a>.</p>
 
 </div>
 </div>

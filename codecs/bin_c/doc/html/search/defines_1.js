@@ -16,5 +16,7 @@ var searchData=
   ['tsch_5fnothing_13',['TSCH_NOTHING',['../tschema__iterator_8h.html#a6ecef2fed2509352e35494b517431632',1,'tschema_iterator.h']]],
   ['tsch_5fschema_5fstr_5fdesc_14',['TSCH_SCHEMA_STR_DESC',['../tschema__treeiter_8h.html#a029dbc18ce183ed48ea2617cf25d6fb0',1,'tschema_treeiter.h']]],
   ['tsch_5fschema_5fstr_5fname_15',['TSCH_SCHEMA_STR_NAME',['../tschema__treeiter_8h.html#aa07b7888533e24ef06b63c69030878db',1,'tschema_treeiter.h']]],
-  ['tsch_5fsize_5ft_16',['tsch_size_t',['../tschema__iterator_8h.html#ae5a6c678f18f03a1d8a9f3bbede2f7a1',1,'tschema_iterator.h']]]
+  ['tsch_5fschema_5ftype_5fmask_16',['TSCH_SCHEMA_TYPE_MASK',['../tschema__treeiter_8h.html#af638bc06a208c97db948ade9fbfab106',1,'tschema_treeiter.h']]],
+  ['tsch_5fschema_5ftype_5fsequence_17',['TSCH_SCHEMA_TYPE_SEQUENCE',['../tschema__treeiter_8h.html#a139c967c592ea08dd0574f788c66fd65',1,'tschema_treeiter.h']]],
+  ['tsch_5fsize_5ft_18',['tsch_size_t',['../tschema__iterator_8h.html#ae5a6c678f18f03a1d8a9f3bbede2f7a1',1,'tschema_iterator.h']]]
 ];

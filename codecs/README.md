@@ -99,6 +99,29 @@ does not close an outstanding `TC`.
 There is no stuffing item. A producer creates a new output message while reading the
 input message; it does not erase or resize items in place.
 
+## Simple sequence members
+
+The schema spelling `[name] : TYPE = tag` marks this concrete member as a 0..N
+sequence. This is an occurrence modifier, not a new type or wire form. Each element
+uses the ordinary tag and LC of `TYPE`; complex elements each have their own TC/TE.
+The flat-tree `type` VLUINT stores the base type in bits 0..4 and the sequence bit
+in bit 5 (`0x20`); bits 6 and above are reserved. Generated JSON and PHP flat trees
+instead carry an optional `sequence: true` field. An implementation that does not
+understand the modifier must reject it rather than treat a sequence as a scalar.
+
+In a COLLECTION, all same-tag sequence elements accumulate in encounter order, even
+across other members. In a VARIADIC, each contiguous same-tag run is one sequence
+occurrence. A different same-scope item (including a schema-unknown skipped item) or
+TL ends the run; TL separates even two
+adjacent runs with the same tag. TL's length value does not affect this boundary and
+the boundary applies whether trusted skipping is enabled or not. TL inside a nested
+TC affects only that nested scope. The root message follows VARIADIC rules.
+
+For `[values] : UINT8 = 20` inside a variadic, `51 01 51 02 01 00 51 03`
+represents `[1,2]` followed by `[3]`; `01 00` is TL(0). Without that TL, all three
+values are one run. Empty sequences have no wire representation. A COLLECTION's
+ordinary singleton-duplicate policy does not apply to declared sequence members.
+
 ## Schema and device-information TLV
 
 All communicating parties need compatible schemas. Compatibility is determined by the

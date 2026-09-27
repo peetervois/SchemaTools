@@ -41,6 +41,7 @@ var tschema__flaterator_8h =
     [ "tsch_flater_strict_error_cb", "tschema__flaterator_8h.html#afa985565b0f6e585d88242f2de05fe67", null ],
     [ "tsch_flater_strict_error_vcb", "tschema__flaterator_8h.html#a7b07be7021f17df2098f8d01a6b9661c", null ],
     [ "tsch_flater_tag_x", "tschema__flaterator_8h.html#a5f9fb70abd754b18fed1f4f579d37999", null ],
+    [ "tsch_flater_trust_tl", "tschema__flaterator_8h.html#a7f398f62457985c0c3b8b26e3fc621f0", null ],
     [ "tsch_flater_write_end", "tschema__flaterator_8h.html#a84775059b84dadfbd4a3a9fad6db5b2b", null ],
     [ "tsch_flater_write_scope", "tschema__flaterator_8h.html#afb6d538c28469f6c30493ffb03aaafad", null ]
 ];

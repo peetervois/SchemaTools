@@ -7,19 +7,40 @@ require_once __DIR__ . '/Flaterator.php';
 function decode_message(array &$schema, string &$message, bool $strict = false, ?callable $error_cb = null): array
 {
     $flat = new \Tauria\Schematools\Flaterator($schema, $message, $error_cb, $strict);
-    $result = array();
     $flat->reset();
+    return decode_message_scope($flat, true);
+}
+
+/** Group sequence occurrences within one binary scope. */
+function decode_message_scope(\Tauria\Schematools\Flaterator $flat, bool $variadic): array
+{
+    $result = array();
+    $active_name = null;
     while ($flat->next()->tag_s() !== '') {
         $row = $flat->get();
+        if ($variadic && $flat->has_sequence_boundary()) { $active_name = null; }
         $value = decode_message_item($flat, $row);
         if (is_null($value)) {
             continue;
         }
-        if ($row['type'] === 'FLAG') {
-            $result[] = $row['name'];
+        $name = $row['name'];
+        $sequence = $row['sequence'] ?? false;
+        if ($variadic && $sequence && $active_name === $name) {
+            $last = array_key_last($result);
+            $result[$last][$name][] = $value;
+        } elseif ($variadic && $sequence) {
+            $result[] = array($name => array($value));
+        } elseif ($variadic && $row['type'] === 'FLAG') {
+            $result[] = $name;
+        } elseif ($variadic) {
+            $result[] = array($name => $value);
+        } elseif ($sequence) {
+            if (! array_key_exists($name, $result)) { $result[$name] = array(); }
+            $result[$name][] = $value;
         } else {
-            $result[] = array($row['name'] => $value);
+            $result[$name] = $value;
         }
+        if ($variadic) { $active_name = $sequence ? $name : null; }
     }
     return $result;
 }
@@ -29,24 +50,7 @@ function decode_message_item(\Tauria\Schematools\Flaterator $flat, array $row)
 {
     if ($row['sub'] > 0) {
         $child = $flat->clone();
-        $value = array();
-        while ($child->next()->tag_s() !== '') {
-            $childRow = $child->get();
-            $childValue = decode_message_item($child, $childRow);
-            if (is_null($childValue)) {
-                continue;
-            }
-            if ($row['type'] === 'VARIADIC') {
-                if ($childRow['type'] === 'FLAG') {
-                    $value[] = $childRow['name'];
-                } else {
-                    $value[] = array($childRow['name'] => $childValue);
-                }
-            } else {
-                $value[$childRow['name']] = $childValue;
-            }
-        }
-        return $value;
+        return decode_message_scope($child, $row['type'] === 'VARIADIC');
     }
     if ($row['type'] === 'FLAG') {
         return true;

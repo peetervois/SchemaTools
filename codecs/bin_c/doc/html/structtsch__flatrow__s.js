@@ -6,5 +6,6 @@ var structtsch__flatrow__s =
     [ "next", "structtsch__flatrow__s.html#af48ba81e8c3d17b6f1717789c81a20a5", null ],
     [ "ntype", "structtsch__flatrow__s.html#a3397e9349d6b52db70cb6bf1d3306567", null ],
     [ "schema", "structtsch__flatrow__s.html#a87e1f741d0939f0d42ec6fee6af5813e", null ],
+    [ "sequence", "structtsch__flatrow__s.html#a939f2156025764af32669f7bbae2352a", null ],
     [ "sub", "structtsch__flatrow__s.html#a1335050ea23c4a9baa6033807567da1b", null ]
 ];

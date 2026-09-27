@@ -42,6 +42,7 @@ var tschema__iterator_8h =
     [ "tsch_iter_reset", "tschema__iterator_8h.html#a486f2caeda4a71759d4f3f5c714a6a18", null ],
     [ "tsch_iter_reset_status", "tschema__iterator_8h.html#afe184949ebcfb2f43287407adc32e640", null ],
     [ "tsch_iter_skip_tl", "tschema__iterator_8h.html#aff51ed2eacb38d713a51a9a630423d58", null ],
+    [ "tsch_iter_trust_tl", "tschema__iterator_8h.html#a1a873714148b371e4f02722e79d9d6f3", null ],
     [ "tsch_iter_validate_tl", "tschema__iterator_8h.html#af9b2b22f7c1418cf02604743210edcc6", null ],
     [ "tsch_iter_vlen", "tschema__iterator_8h.html#aab97ceef2a7504e0ead03ef82dce8aba", null ],
     [ "tsch_iter_write_blob", "tschema__iterator_8h.html#a24a9c8a48aac3ea30e2d3d1e004ca4e6", null ],

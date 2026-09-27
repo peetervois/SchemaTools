@@ -153,6 +153,7 @@ bool tsch_flatrow_init( tsch_flatrow_t *row, tsch_schema_t *schema )
     row->name = 0;
     row->desc = 0;
     row->ntype = TSCH_NONE;
+    row->sequence = false;
     row->sub = 0;
     row->next = 0;
     return rv;
@@ -193,11 +194,13 @@ bool tsch_flatrow_decode( tsch_flatrow_t *row, tsch_size_t idx )
     }
     if( ok )
     {
-        ok = (encoded_type < (sizeof(schema_types) / sizeof(schema_types[0])));
+        ok = ((encoded_type & ~(tsch_size_t)(TSCH_SCHEMA_TYPE_MASK | TSCH_SCHEMA_TYPE_SEQUENCE)) == 0) &&
+             ((encoded_type & TSCH_SCHEMA_TYPE_MASK) < (sizeof(schema_types) / sizeof(schema_types[0])));
     }
     if( ok )
     {
-        row->ntype = schema_types[encoded_type];
+        row->ntype = schema_types[encoded_type & TSCH_SCHEMA_TYPE_MASK];
+        row->sequence = (encoded_type & TSCH_SCHEMA_TYPE_SEQUENCE) != 0;
         row->sub = tsch_iter_decode_vluint( &iter );
         ok = (row->sub != TSCH_NOTHING);
     }

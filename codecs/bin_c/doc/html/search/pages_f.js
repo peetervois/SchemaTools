@@ -1,6 +1,9 @@
 var searchData=
 [
-  ['of_20names_201_202_203_0',['When names are not given, then the name is as continuous enumerator of names 1,2,3,...',['../structtsch__schema__s.html#autotoc_md19',1,'']]],
-  ['of_20names_20and_20descriptions_1',['The name and desc are byte index into the blobs of names and descriptions.',['../structtsch__schema__s.html#autotoc_md18',1,'']]],
-  ['ownership_2',['Creating a message with manual scope ownership',['../index.html#autotoc_md9',1,'']]]
+  ['lean_20tlv_20codec_20for_20c_0',['Tschema lean TLV codec for C',['../index.html',1,'']]],
+  ['length_20controls_1',['TL block-length controls',['../index.html#autotoc_md4',1,'']]],
+  ['level_20iterator_2',['Low-level iterator',['../index.html#autotoc_md3',1,'']]],
+  ['license_3',['License',['../index.html#autotoc_md12',1,'']]],
+  ['load_20a_20schema_4',['Generate and load a schema',['../index.html#autotoc_md2',1,'']]],
+  ['low_20level_20iterator_5',['Low-level iterator',['../index.html#autotoc_md3',1,'']]]
 ];

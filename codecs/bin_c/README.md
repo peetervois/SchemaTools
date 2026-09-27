@@ -118,8 +118,9 @@ advancing retained parent storage.
 
 TL is the reserved wire control `01 VLUINT(length)`. It has no schema row and the
 flaterator consumes it before schema lookup. `tsch_flater_has_sequence_boundary()` tells
-whether the last `tsch_flater_next()` crossed TL, allowing a future VARIADIC sequence
-consumer to retain the boundary without exposing TL as application data.
+whether the last `tsch_flater_next()` crossed TL or an unknown member. A VARIADIC
+sequence consumer must close its current run when this is true. In a COLLECTION, TL
+does not split the accumulated sequence.
 
 At raw-iterator level, use `tsch_iter_is_tl()` and `tsch_iter_read_tl()` to inspect it.
 `tsch_iter_validate_tl()` verifies that the covered block contains complete same-scope
@@ -178,6 +179,16 @@ error callback given to `tsch_flater_init_input()` or `tsch_flater_init_output()
 selects the permissive callback. Unknown schema items are reported and skipped by both
 provided policies. The strict callback additionally rejects clamps and skips confirmed
 duplicate COLLECTION tags. VARIADIC tags may repeat under either policy.
+
+A generated `[name]` member has `tsch_flater_get(&flat)->sequence == true` while
+`ntype` remains its ordinary base type. Repeated sequence tags in a COLLECTION are
+accepted by the strict callback; application code accumulates their values in wire
+order, including across intervening members. In a VARIADIC, consecutive occurrences
+form one run. If `tsch_flater_has_sequence_boundary(&flat)` is true on the next item,
+close the previous run before handling that item. The boundary can come from a
+same-scope TL or an unknown skipped item. To write two adjacent runs of the same tag,
+write `tsch_iter_write_tl(&flat.iter, 0)` between them. The C flaterator is intentionally
+streaming: it exposes the modifier and boundary, but does not allocate an array.
 
 A `tsch_flater_t` represents one schema scope and its matching binary scope. When it
 points at a COLLECTION or VARIADIC, initialise a separate child with

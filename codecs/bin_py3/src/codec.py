@@ -89,6 +89,8 @@ class _Codec:
                 raise ValueError("invalid schema row name or type")
             if not isinstance(row.get("sub"), int) or not isinstance(row.get("next"), int):
                 raise ValueError("invalid schema links")
+            if not isinstance(row.get("sequence", False), bool):
+                raise ValueError("invalid sequence modifier")
             if row["item"] == 0 and (_type_name(row["type"]) in ("FLAG", "BOOL") or _integer_bounds(_type_name(row["type"])) is not None):
                 raise ValueError("schema item 0 collides with TE or TL wire control")
         self.scopes: Dict[int, Dict[int, Mapping[str, Any]]] = {}
@@ -290,16 +292,22 @@ class _Codec:
         result: Any = [] if variadic else {}
         seen = set()
         members = self.scopes.get(scope, {})
+        active_name = None
         for item in items:
             if item.tag == 0 and item.lc == 1:
                 if not item.tl_valid:
                     self.report(INVALID_TL_HINT, {"item": item, "message": "TL does not end at a same-scope item boundary"})
+                if variadic:
+                    active_name = None
                 continue
             row = members.get(item.tag)
             if row is None:
                 self.report(SCHEMA_UNKNOWN_ITEM, {"item": item, "message": f"tag {item.tag}"})
+                if variadic:
+                    active_name = None
                 continue
-            if not variadic and row["name"] in seen and self.report(COLLECTION_TAG_CHECK, {"row": row, "item": item}, True):
+            sequence = row.get("sequence", False)
+            if not variadic and not sequence and row["name"] in seen and self.report(COLLECTION_TAG_CHECK, {"row": row, "item": item}, True):
                 continue
             seen.add(row["name"])
             value = self.decode_scope(row["sub"], item.children or [], _type_name(row["type"]) == "VARIADIC") if row["sub"] > 0 else self.primitive_decode(row, item)
@@ -310,9 +318,18 @@ class _Codec:
             if value is None:
                 return None
             if variadic:
-                result.append(row["name"] if _type_name(row["type"]) == "FLAG" else {row["name"]: value})
+                if sequence and active_name == row["name"]:
+                    result[-1][row["name"]].append(value)
+                elif sequence:
+                    result.append({row["name"]: [value]})
+                else:
+                    result.append(row["name"] if _type_name(row["type"]) == "FLAG" else {row["name"]: value})
+                active_name = row["name"] if sequence else None
             else:
-                result[row["name"]] = value
+                if sequence:
+                    result.setdefault(row["name"], []).append(value)
+                else:
+                    result[row["name"]] = value
         return result
 
     def decode(self, binary: bytes) -> Optional[List[Any]]:
@@ -400,13 +417,29 @@ class _Codec:
             if not isinstance(value, dict):
                 return None
             entries = list(value.items())
+        active_name = None
         for name, item_value in entries:
-            encoded = self.encode_item(scope, name, item_value)
-            if encoded is _SKIP:
-                continue
-            if encoded is None:
+            row = next((candidate for candidate in self.scopes.get(scope, {}).values() if candidate["name"] == name), None)
+            if row is None:
                 return None
-            output.extend(encoded)
+            sequence = row.get("sequence", False)
+            if sequence and not isinstance(item_value, list):
+                return None
+            values = item_value if sequence else [item_value]
+            encoded_values = bytearray()
+            for element in values:
+                encoded = self.encode_item(scope, name, element)
+                if encoded is _SKIP:
+                    continue
+                if encoded is None:
+                    return None
+                encoded_values.extend(encoded)
+            if not encoded_values:
+                continue
+            if variadic and sequence and active_name == name:
+                output.extend(b"\x01\x00")
+            output.extend(encoded_values)
+            active_name = name if sequence else None
         return bytes(output)
 
     def encode(self, data: Any) -> Optional[bytes]:

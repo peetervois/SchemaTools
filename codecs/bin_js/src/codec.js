@@ -58,7 +58,8 @@
     for (var i = 0; i < rows.length; ++i) {
       var row = rows[i];
       if (!row || !Number.isSafeInteger(row.item) || row.item < 0 || typeof row.name !== 'string' ||
-          typeof row.type !== 'string' || !Number.isInteger(row.sub) || !Number.isInteger(row.next)) { return null; }
+          typeof row.type !== 'string' || !Number.isInteger(row.sub) || !Number.isInteger(row.next) ||
+          (row.sequence !== undefined && typeof row.sequence !== 'boolean')) { return null; }
       if (row.item === 0 && (typeName(row.type) === 'FLAG' || typeName(row.type) === 'BOOL' || integerBounds(typeName(row.type)))) { return null; }
     }
     for (var j = 0; j < rows.length; ++j) {
@@ -265,15 +266,17 @@
   function decodeScope(ctx, scopeIndex, items, variadic) {
     var result = variadic ? [] : {};
     var seen = new Set();
+    var activeName = null;
     for (var i = 0; i < items.length; ++i) {
       var item = items[i];
       if (item.tag === 0 && item.lc === 1) {
         if (!item.tlValid) { report(ctx, REASONS.INVALID_TL_HINT, { item: item, message: 'TL does not end at a same-scope item boundary' }); }
+        if (variadic) { activeName = null; }
         continue;
       }
       var row = ctx.byScope.get(scopeIndex) && ctx.byScope.get(scopeIndex).get(item.tag);
-      if (!row) { report(ctx, REASONS.SCHEMA_UNKNOWN_ITEM, { item: item, message: 'tag ' + item.tag }); continue; }
-      if (!variadic && seen.has(row.name) && report(ctx, REASONS.COLLECTION_TAG_CHECK, { row: row, item: item }, true)) { continue; }
+      if (!row) { report(ctx, REASONS.SCHEMA_UNKNOWN_ITEM, { item: item, message: 'tag ' + item.tag }); if (variadic) { activeName = null; } continue; }
+      if (!variadic && !row.sequence && seen.has(row.name) && report(ctx, REASONS.COLLECTION_TAG_CHECK, { row: row, item: item }, true)) { continue; }
       seen.add(row.name);
       var value;
       if (row.sub > 0) {
@@ -285,9 +288,15 @@
       if (value === INVALID) { return null; }
       if (value === null) { return null; }
       if (variadic) {
-        result.push(typeName(row.type) === 'FLAG' ? row.name : (row.sub > 0 || typeName(row.type) !== 'FLAG' ? (function () { var x = {}; x[row.name] = value; return x; }()) : row.name));
+        if (row.sequence && activeName === row.name) { result[result.length - 1][row.name].push(value); }
+        else if (row.sequence) { var sequence = {}; sequence[row.name] = [value]; result.push(sequence); }
+        else { result.push(typeName(row.type) === 'FLAG' ? row.name : (function () { var x = {}; x[row.name] = value; return x; }())); }
+        activeName = row.sequence ? row.name : null;
       } else {
-        result[row.name] = value;
+        if (row.sequence) {
+          if (!Object.prototype.hasOwnProperty.call(result, row.name)) { result[row.name] = []; }
+          result[row.name].push(value);
+        } else { result[row.name] = value; }
       }
     }
     return result;
@@ -361,21 +370,35 @@
 
   function encodeScope(ctx, scopeIndex, value, variadic) {
     var out = [];
+    var activeName = null;
+    function appendEntry(name, entryValue) {
+      var map = ctx.byScope.get(scopeIndex);
+      var row = map && Array.from(map.values()).find(function (candidate) { return candidate.name === name; });
+      if (!row) { return false; }
+      if (row.sequence && !Array.isArray(entryValue)) { return false; }
+      var values = row.sequence ? entryValue : [entryValue];
+      var encodedValues = [];
+      for (var k = 0; k < values.length; ++k) {
+        var encoded = encodeItem(ctx, scopeIndex, name, values[k]);
+        if (encoded === SKIP) { continue; }
+        if (!encoded) { return false; }
+        encodedValues = encodedValues.concat(encoded);
+      }
+      if (!encodedValues.length) { return true; }
+      if (variadic && row.sequence && activeName === name) { out = out.concat([1, 0]); }
+      out = out.concat(encodedValues);
+      activeName = row.sequence ? name : null;
+      return true;
+    }
     if (variadic) {
       if (!Array.isArray(value)) { return null; }
       for (var i = 0; i < value.length; ++i) {
         var entry = value[i];
         if (typeof entry === 'string') {
-          var flag = encodeItem(ctx, scopeIndex, entry, true);
-          if (flag === SKIP) { continue; }
-          if (!flag) { return null; }
-          out = out.concat(flag);
+          if (!appendEntry(entry, true)) { return null; }
         } else if (entry && typeof entry === 'object' && !Array.isArray(entry) && Object.keys(entry).length === 1) {
           var key = Object.keys(entry)[0];
-          var encoded = encodeItem(ctx, scopeIndex, key, entry[key]);
-          if (encoded === SKIP) { continue; }
-          if (!encoded) { return null; }
-          out = out.concat(encoded);
+          if (!appendEntry(key, entry[key])) { return null; }
         } else { return null; }
       }
       return out;
@@ -383,10 +406,7 @@
     if (!value || typeof value !== 'object' || Array.isArray(value)) { return null; }
     var keys = Object.keys(value);
     for (var j = 0; j < keys.length; ++j) {
-      var encodedItem = encodeItem(ctx, scopeIndex, keys[j], value[keys[j]]);
-      if (encodedItem === SKIP) { continue; }
-      if (!encodedItem) { return null; }
-      out = out.concat(encodedItem);
+      if (!appendEntry(keys[j], value[keys[j]])) { return null; }
     }
     return out;
   }

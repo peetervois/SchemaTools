@@ -223,10 +223,10 @@ class Flaterator
                 }
                 $this->p_idx = $this->p_schema[$this->p_scope]["sub"];
                 while (($this->p_idx > 0) && ($this->p_iter->tag() != $this->get()["item"])) { $this->p_idx = $this->get()["next"]; }
-                if ($this->p_idx == 0) { $this->report('SCHEMA_UNKNOWN_ITEM', ['tag' => $this->p_iter->tag()]); continue; }
+                if ($this->p_idx == 0) { $this->p_sequence_boundary = true; $this->report('SCHEMA_UNKNOWN_ITEM', ['tag' => $this->p_iter->tag()]); continue; }
                 $collection = ($this->p_schema[$this->p_scope]['type'] ?? '') === 'COLLECTION';
                 $tag = $this->p_iter->tag();
-                if ($collection && isset($this->p_seen_tags[$tag]) && $this->report('COLLECTION_TAG_CHECK', ['tag' => $tag, 'row' => $this->get()], true)) { $this->p_idx = 0; continue; }
+                if ($collection && !($this->get()['sequence'] ?? false) && isset($this->p_seen_tags[$tag]) && $this->report('COLLECTION_TAG_CHECK', ['tag' => $tag, 'row' => $this->get()], true)) { $this->p_idx = 0; continue; }
                 $this->p_seen_tags[$tag] = true;
                 break;
             } while (true);

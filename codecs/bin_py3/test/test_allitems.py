@@ -37,6 +37,71 @@ collection_hex = "2b a01f a51f00 ad1fb87c 00 00"
 assert encode(schema, collection) == blob(collection_hex)
 assert decode(schema, blob(collection_hex)) == collection
 
+root_sequence = [{"test_root_sequence": [1, 2]}]
+root_sequence_hex = "d91f01 d91f02 00"
+assert encode(schema, root_sequence) == blob(root_sequence_hex)
+assert decode(schema, blob(root_sequence_hex), strict=True) == root_sequence
+assert encode(schema, [{"test_root_sequence": []}]) == b"\0"
+assert decode(schema, b"\0") == []
+
+sequence_collection_hex = "2b 5101 a51f00 5102 54 54 00 00"
+sequence_collection = [{"test_collection": {"a_sequence": [1, 2], "a_bool": False, "a_flags": [True, True]}}]
+assert decode(schema, blob(sequence_collection_hex), strict=True) == sequence_collection
+assert encode(schema, sequence_collection) == blob("2b 5101 5102 a51f00 54 54 00 00")
+assert decode(schema, blob("2b 5101 0100 5102 00 00"), strict=True) == [{"test_collection": {"a_sequence": [1, 2]}}]
+
+sequence_variadic = [{"test_variadic": [{"a_sequence": [1, 2]}, {"a_bool": False}, {"a_sequence": [3]}]}]
+sequence_variadic_hex = "c302 5101 5102 a51f00 5103 00 00"
+assert encode(schema, sequence_variadic) == blob(sequence_variadic_hex)
+assert decode(schema, blob(sequence_variadic_hex), strict=True) == sequence_variadic
+adjacent_runs = [{"test_variadic": [{"a_sequence": [1, 2]}, {"a_sequence": [3]}]}]
+adjacent_runs_hex = "c302 5101 5102 0100 5103 00 00"
+assert encode(schema, adjacent_runs) == blob(adjacent_runs_hex)
+assert decode(schema, blob(adjacent_runs_hex), strict=True) == adjacent_runs
+unknown_delimiter_hex = "c302 5101 6500 5102 00 00"
+assert decode(schema, blob(unknown_delimiter_hex), strict=True) == [{"test_variadic": [{"a_sequence": [1]}, {"a_sequence": [2]}]}]
+
+complex_sequence = [{"test_collection_sequence": [{"a_sequence": [1]}, {"a_sequence": [2]}]}]
+complex_sequence_hex = "df1f 5101 00 df1f 5102 00 00"
+assert encode(schema, complex_sequence) == blob(complex_sequence_hex)
+assert decode(schema, blob(complex_sequence_hex), strict=True) == complex_sequence
+assert decode(schema, blob("df1f 5101 0100 5102 00 df1f 5103 00 00"), strict=True) == [
+    {"test_collection_sequence": [{"a_sequence": [1, 2]}, {"a_sequence": [3]}]}
+]
+
+# Each declaration is a direct [name] : TYPE = tag; spaces delimit wire items,
+# never bytes within one TF/TV/TLV item.
+sequence_type_cases = [
+    ("seq_flag", [True, True], "50 50 00"),
+    ("seq_bool", [False, True], "5500 5501 00"),
+    ("seq_uint8", [1, 2], "5901 5902 00"),
+    ("seq_uint16", [1, 2], "5d01 5d02 00"),
+    ("seq_uint32", [1, 2], "6101 6102 00"),
+    ("seq_uint64", [1, 2], "6501 6502 00"),
+    ("seq_sint8", [-1, 1], "697f 6901 00"),
+    ("seq_sint16", [-1, 1], "6d7f 6d01 00"),
+    ("seq_sint32", [-1, 1], "717f 7101 00"),
+    ("seq_sint64", [-1, 1], "757f 7501 00"),
+    ("seq_float32", [1.5, -2.0], "7a040000c03f 7a04000000c0 00"),
+    ("seq_float64", [1.5, -2.0], "7e08000000000000f83f 7e0800000000000000c0 00"),
+    ("seq_utf8", ["A", "é"], "82010141 820102c3a9 00"),
+    ("seq_blob", [blob("00ff"), blob("01")], "86010200ff 86010101 00"),
+    ("seq_collection", [{"value": 1}, {"value": 2}], "8b01 0501 00 8b01 0502 00 00"),
+    ("seq_variadic", [[{"value": 1}], [{"value": 2}]], "8f01 0501 00 8f01 0502 00 00"),
+]
+for name, values, expected_hex in sequence_type_cases:
+    native = [{name: values}]
+    assert encode(schema, native) == blob(expected_hex), name + " encode"
+    assert decode(schema, blob(expected_hex), strict=True) == native, name + " decode"
+complex_run_cases = [
+    ("seq_collection", {"value": 1}, {"value": 2}, "8b01 0501 00 0100 8b01 0502 00 00"),
+    ("seq_variadic", [{"value": 1}], [{"value": 2}], "8f01 0501 00 0100 8f01 0502 00 00"),
+]
+for name, first, second, expected_hex in complex_run_cases:
+    native = [{name: [first]}, {name: [second]}]
+    assert encode(schema, native) == blob(expected_hex), name + " TL-separated encode"
+    assert decode(schema, blob(expected_hex), strict=True) == native, name + " TL-separated decode"
+
 nonfinite = [
     {"test_float32": math.nan}, {"test_float32": math.inf}, {"test_float32": -math.inf},
     {"test_float64": math.nan}, {"test_float64": math.inf}, {"test_float64": -math.inf},
@@ -71,4 +136,4 @@ assert decode(schema, blob("c91fac02 00"), strict=True) is None
 assert encode(schema, [{"test_flag": False}], error_callback=accept_policy) == b"\0"
 assert encode(schema, [{"test_flag": False}], strict=True) is None
 
-print("Python 3 allitems tests passed: 32")
+print(f"Python 3 allitems tests passed: {47 + 2 * len(sequence_type_cases) + 2 * len(complex_run_cases)}")

@@ -37,6 +37,77 @@ $collection_binary = test\blob_from_hex($collection_hex);
 test\step($collection_encoded === $collection_binary, 'collection encoded hex matches reference');
 test\step(decode_message($schema, $collection_binary) === $collection, 'collection decodes');
 
+$root_sequence = array(array('test_root_sequence' => array(1, 2)));
+$root_sequence_binary = test\blob_from_hex('d91f01 d91f02 00');
+test\step(encode_message($schema, $root_sequence) === $root_sequence_binary, 'root sequence encoding');
+test\step(decode_message($schema, $root_sequence_binary, true) === $root_sequence, 'root sequence decoding');
+test\step(encode_message($schema, array(array('test_root_sequence' => array()))) === "\0", 'empty sequence emits no item');
+$empty_sequence_binary = "\0";
+test\step(decode_message($schema, $empty_sequence_binary) === array(), 'empty sequence decodes as absence');
+
+$sequence_collection_hex = '2b 5101 a51f00 5102 54 54 00 00';
+$sequence_collection = array(array('test_collection' => array('a_sequence' => array(1, 2), 'a_bool' => false, 'a_flags' => array(true, true))));
+$sequence_collection_binary = test\blob_from_hex($sequence_collection_hex);
+test\step(decode_message($schema, $sequence_collection_binary, true) === $sequence_collection, 'strict collection accumulates interleaved sequence members');
+test\step(encode_message($schema, $sequence_collection) === test\blob_from_hex('2b 5101 5102 a51f00 54 54 00 00'), 'collection sequence encoding');
+$collection_tl = test\blob_from_hex('2b 5101 0100 5102 00 00');
+test\step(decode_message($schema, $collection_tl, true) === array(array('test_collection' => array('a_sequence' => array(1, 2)))), 'TL does not split a collection sequence');
+
+$sequence_variadic = array(array('test_variadic' => array(array('a_sequence' => array(1, 2)), array('a_bool' => false), array('a_sequence' => array(3)))));
+$sequence_variadic_hex = 'c302 5101 5102 a51f00 5103 00 00';
+$sequence_variadic_binary = test\blob_from_hex($sequence_variadic_hex);
+test\step(encode_message($schema, $sequence_variadic) === $sequence_variadic_binary, 'variadic separated runs encode');
+test\step(decode_message($schema, $sequence_variadic_binary, true) === $sequence_variadic, 'variadic separated runs decode');
+$adjacent_runs = array(array('test_variadic' => array(array('a_sequence' => array(1, 2)), array('a_sequence' => array(3)))));
+$adjacent_runs_binary = test\blob_from_hex('c302 5101 5102 0100 5103 00 00');
+test\step(encode_message($schema, $adjacent_runs) === $adjacent_runs_binary, 'adjacent runs encode with TL separator');
+test\step(decode_message($schema, $adjacent_runs_binary, true) === $adjacent_runs, 'adjacent runs decode across TL separator');
+$unknown_delimiter = test\blob_from_hex('c302 5101 6500 5102 00 00');
+test\step(decode_message($schema, $unknown_delimiter, true) === array(array('test_variadic' => array(array('a_sequence' => array(1)), array('a_sequence' => array(2))))), 'unknown item separates variadic runs');
+
+$complex_sequence = array(array('test_collection_sequence' => array(array('a_sequence' => array(1)), array('a_sequence' => array(2)))));
+$complex_sequence_binary = test\blob_from_hex('df1f 5101 00 df1f 5102 00 00');
+test\step(encode_message($schema, $complex_sequence) === $complex_sequence_binary, 'complex sequence encoding');
+test\step(decode_message($schema, $complex_sequence_binary, true) === $complex_sequence, 'complex sequence decoding');
+$nested_tl = test\blob_from_hex('df1f 5101 0100 5102 00 df1f 5103 00 00');
+test\step(decode_message($schema, $nested_tl, true) === array(array('test_collection_sequence' => array(array('a_sequence' => array(1, 2)), array('a_sequence' => array(3))))), 'nested TL does not split enclosing sequence');
+
+// Direct [name] declarations for all primitive and complex base types.
+$sequence_type_cases = array(
+    array('seq_flag', array(true, true), '50 50 00'),
+    array('seq_bool', array(false, true), '5500 5501 00'),
+    array('seq_uint8', array(1, 2), '5901 5902 00'),
+    array('seq_uint16', array(1, 2), '5d01 5d02 00'),
+    array('seq_uint32', array(1, 2), '6101 6102 00'),
+    array('seq_uint64', array(1, 2), '6501 6502 00'),
+    array('seq_sint8', array(-1, 1), '697f 6901 00'),
+    array('seq_sint16', array(-1, 1), '6d7f 6d01 00'),
+    array('seq_sint32', array(-1, 1), '717f 7101 00'),
+    array('seq_sint64', array(-1, 1), '757f 7501 00'),
+    array('seq_float32', array(1.5, -2.0), '7a040000c03f 7a04000000c0 00'),
+    array('seq_float64', array(1.5, -2.0), '7e08000000000000f83f 7e0800000000000000c0 00'),
+    array('seq_utf8', array('A', 'é'), '82010141 820102c3a9 00'),
+    array('seq_blob', array(test\blob_from_hex('00ff'), test\blob_from_hex('01')), '86010200ff 86010101 00'),
+    array('seq_collection', array(array('value' => 1), array('value' => 2)), '8b01 0501 00 8b01 0502 00 00'),
+    array('seq_variadic', array(array(array('value' => 1)), array(array('value' => 2))), '8f01 0501 00 8f01 0502 00 00'),
+);
+foreach ($sequence_type_cases as [$name, $values, $expected_hex]) {
+    $native = array(array($name => $values));
+    $binary = test\blob_from_hex($expected_hex);
+    test\step(encode_message($schema, $native) === $binary, $name . ' sequence encoding');
+    test\step(decode_message($schema, $binary, true) === $native, $name . ' sequence decoding');
+}
+$complex_run_cases = array(
+    array('seq_collection', array('value' => 1), array('value' => 2), '8b01 0501 00 0100 8b01 0502 00 00'),
+    array('seq_variadic', array(array('value' => 1)), array(array('value' => 2)), '8f01 0501 00 0100 8f01 0502 00 00'),
+);
+foreach ($complex_run_cases as [$name, $first, $second, $expected_hex]) {
+    $native = array(array($name => array($first)), array($name => array($second)));
+    $binary = test\blob_from_hex($expected_hex);
+    test\step(encode_message($schema, $native) === $binary, $name . ' TL-separated encoding');
+    test\step(decode_message($schema, $binary, true) === $native, $name . ' TL-separated decoding');
+}
+
 $nonfinite = array(
     array('test_float32' => NAN), array('test_float32' => INF), array('test_float32' => -INF),
     array('test_float64' => NAN), array('test_float64' => INF), array('test_float64' => -INF),

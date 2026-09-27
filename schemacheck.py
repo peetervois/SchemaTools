@@ -100,6 +100,7 @@ class SchemaItem:
         self.name_scope = list()
         self.type_scope = list()
         self.subitems = dict()
+        self.sequence = False
         
     
 
@@ -191,7 +192,13 @@ class SchemaFactory:
             else:
                 nam_typ.append('')
         # split the name part
-        nam = nam_typ[0].strip().split(".") # nam is list of namespace names 
+        name_text = nam_typ[0].strip()
+        sequence = name_text.startswith("[") and name_text.endswith("]")
+        if sequence:
+            name_text = name_text[1:-1]
+        if "[" in name_text or "]" in name_text:
+            raise BaseException("error: invalid sequence item name; '{}'".format(ln))
+        nam = name_text.split(".") # nam is list of namespace names
         # verify reserved names
         reservednames = ["_t","_n"]
         for i in reservednames :
@@ -211,6 +218,8 @@ class SchemaFactory:
         #
         # --- check for END, closure of the namespace
         if "END" in typ :
+            if sequence:
+                raise BaseException("error: END cannot be a sequence; '{}'".format(ln))
             # we have closing scope,
             if len( typ ) > 1 :
                 raise BaseException( "error: name space of types not allowed with END; '{}'".format(ln) )
@@ -229,6 +238,7 @@ class SchemaFactory:
         if len( nam[nnam-1] ) == 0 :
             raise BaseException( "error: item must have name part; '{}'".format(ln) )
         self._cur_item = SchemaItem()
+        self._cur_item.sequence = sequence
         if len(itm_cmm) > 1 :
             cmm = itm_cmm[1].rstrip()
             if len(cmm) > 0 :
@@ -453,7 +463,7 @@ class SchemaFactory:
                 print( err )
         
         
-        def valueverify( key : str, val, schscope : SchemaItem ) -> bool:
+        def valueverify( key : str, val, schscope : SchemaItem, sequence_element : bool = False ) -> bool:
             if key not in schscope.subitems :
                 ex( "error: key '{}' is not found in scope '{}'".format(key, schscope.name))
                 return False
@@ -462,6 +472,15 @@ class SchemaFactory:
                 # it does not belong to item
                 ex( "error: key '{}' does not belong to item in scope '{}'".format(key, schscope.name))
                 return False
+            if inst.sequence and not sequence_element:
+                if not isinstance(val, list):
+                    ex("error: sequence '{}' must be a list in scope '{}'".format(key, schscope.name))
+                    return False
+                valid = True
+                for element in val:
+                    if not valueverify(key, element, schscope, True):
+                        valid = False
+                return valid
             if val == None:
                 # value None is accepted as special case { "key": null } used for requests of key
                 return True
@@ -557,7 +576,7 @@ class SchemaFactory:
                 itm = inscope[i]
                 if isinstance( itm, str ):
                     # this is special case of object inside variadic array that containing single boolean with True value
-                    if not valueverify(itm,None,schscope ):
+                    if not valueverify(itm,None,schscope ) or (itm in schscope.subitems and schscope.subitems[itm].sequence):
                         inscope.pop(i)
                         rv['r'] = -1
                         continue
@@ -613,6 +632,7 @@ class SchemaFactory:
                 "item": v.item,          # the item identificator number
                 "name": v.name,          # the item name
                 "type": v.type,          # the type name, contains only primitives
+                "sequence": v.sequence,  # occurrence modifier, not a type alias
                 "desc": v.desc,          # description for the engineers
                 "sub": 0,                # index to first subitem
                 "next": 0,               # index to the next item at the same scope
@@ -682,6 +702,8 @@ class SchemaFactory:
             record = prep + '    array("item"=>' + str(i['item'])
             record += ',"name"=>"' + i['name'] + '"'
             record += ',"type"=>"' + i['type'] + '"'
+            if i['sequence']:
+                record += ',"sequence"=>true'
             record += ',"desc"=>"' + i['desc'].replace("\\","\\\\").replace("\n","\\n").replace("\"","\\\"") + '"'
             record += ',"sub"=>' + str(i['sub'])
             record += ',"next"=>' + str(i['next'])
@@ -706,6 +728,8 @@ class SchemaFactory:
             }
             if descriptions:
                 item["desc"] = row["desc"]
+            if row["sequence"]:
+                item["sequence"] = True
             rows.append(item)
         return json.dumps(rows, ensure_ascii=False, indent=2) + "\n"
     
@@ -759,7 +783,7 @@ class SchemaFactory:
             for i in tree:
                 if '_tlv' not in i :
                     i['_tlv'] = { 'sz':0, 'of':0, 'tag':i['item'], 'sub':0, 'nxt':0, 
-                                 'typ':self.type_enum[i['type']], 'nam':0, 'dsc':0 }
+                                 'typ':self.type_enum[i['type']] | (0x20 if i['sequence'] else 0), 'nam':0, 'dsc':0 }
                     pass
                 # check if the name is already in tree
                 if i['name'] not in names:

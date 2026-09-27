@@ -15,6 +15,80 @@ static bool write_sint_float_variadic( tsch_flater_t *flat )
     return ok;
 }
 
+static bool write_sequence_variadic( tsch_flater_t *flat )
+{
+    uint8_t first = 1;
+    uint8_t second = 2;
+    uint8_t third = 3;
+    bool ok = tsch_flater_write( flat, TSCH_NAM_ALLITEMS__test_variadic_a_sequence, &first );
+    if( ok ) { ok = tsch_flater_write( flat, TSCH_NAM_ALLITEMS__test_variadic_a_sequence, &second ); }
+    if( ok ) { ok = tsch_iter_write_tl( &flat->iter, 0 ); }
+    if( ok ) { ok = tsch_flater_write( flat, TSCH_NAM_ALLITEMS__test_variadic_a_sequence, &third ); }
+    return ok;
+}
+
+#define TEST_SEQUENCE_SCALAR( NAME, TYPE, VALUE_TYPE, FIRST, SECOND, HEX ) do {                                  \
+    VALUE_TYPE sequence_first = (VALUE_TYPE)(FIRST);                                                              \
+    VALUE_TYPE sequence_second = (VALUE_TYPE)(SECOND);                                                            \
+    VALUE_TYPE sequence_read = (VALUE_TYPE)0;                                                                     \
+    uint8_t sequence_storage[64] = { 0 };                                                                         \
+    tsch_blob_t sequence_output = { .buf = sequence_storage, .len = sizeof(sequence_storage) };                    \
+    tsch_flater_t sequence_flat;                                                                                  \
+    bool sequence_ok = tsch_flater_init_output( &sequence_flat, &schema, sequence_output, NULL );                  \
+    if( sequence_ok ) { sequence_ok = tsch_flater_write( &sequence_flat, NAME, &sequence_first ); }                \
+    if( sequence_ok ) { sequence_ok = tsch_flater_write( &sequence_flat, NAME, &sequence_second ); }               \
+    test( sequence_ok && hexcompare( sequence_storage, HEX ), LINE( #NAME " sequence encoding failed" ) );          \
+    if( sequence_ok ) { sequence_output.len = sequence_flat.iter.idx + 1; sequence_ok = tsch_flater_init_input( &sequence_flat, &schema, sequence_output, tsch_flater_strict_error_cb ); } \
+    if( sequence_ok ) { sequence_ok = tsch_flater_next( &sequence_flat ) && sequence_flat.tree.row.sequence && (sequence_flat.tree.row.ntype == TYPE) && tsch_flater_read( &sequence_flat, &sequence_read ) && (sequence_read == sequence_first); } \
+    if( sequence_ok ) { sequence_ok = tsch_flater_next( &sequence_flat ) && sequence_flat.tree.row.sequence && (sequence_flat.tree.row.ntype == TYPE) && tsch_flater_read( &sequence_flat, &sequence_read ) && (sequence_read == sequence_second); } \
+    test( sequence_ok, LINE( #NAME " sequence decoding failed" ) );                                             \
+} while(0)
+
+static bool test_binary_sequence( tsch_schema_t *schema, tsch_size_t name, tsch_ntype_t type, const uint8_t *first, tsch_size_t first_len, const uint8_t *second, tsch_size_t second_len, char *expected_hex )
+{
+    uint8_t storage[64] = { 0 };
+    uint8_t read_storage[8] = { 0 };
+    tsch_blob_t output = { .buf = storage, .len = sizeof(storage) };
+    tsch_blob_t first_value = { .buf = (uint8_t*)first, .len = first_len };
+    tsch_blob_t second_value = { .buf = (uint8_t*)second, .len = second_len };
+    tsch_blob_t read_value = { .buf = read_storage, .len = sizeof(read_storage) };
+    tsch_flater_t flat;
+    bool ok = tsch_flater_init_output( &flat, schema, output, NULL );
+    if( ok ) { ok = tsch_flater_write( &flat, name, &first_value ); }
+    if( ok ) { ok = tsch_flater_write( &flat, name, &second_value ); }
+    if( ok ) { ok = hexcompare( storage, expected_hex ); }
+    if( ok ) { output.len = flat.iter.idx + 1; ok = tsch_flater_init_input( &flat, schema, output, tsch_flater_strict_error_cb ); }
+    if( ok ) { ok = tsch_flater_next( &flat ) && flat.tree.row.sequence && (flat.tree.row.ntype == type) && tsch_flater_read( &flat, &read_value ) && (read_value.len == first_len) && (memcmp( read_storage, first, first_len ) == 0); }
+    if( ok ) { read_value.len = sizeof(read_storage); ok = tsch_flater_next( &flat ) && flat.tree.row.sequence && (flat.tree.row.ntype == type) && tsch_flater_read( &flat, &read_value ) && (read_value.len == second_len) && (memcmp( read_storage, second, second_len ) == 0); }
+    return ok;
+}
+
+static bool test_complex_sequence( tsch_schema_t *schema, tsch_size_t name, tsch_size_t child_name, tsch_ntype_t type, bool separate_runs, char *expected_hex )
+{
+    uint8_t storage[64] = { 0 };
+    tsch_blob_t output = { .buf = storage, .len = sizeof(storage) };
+    tsch_flater_t flat;
+    tsch_flater_t child;
+    bool ok = tsch_flater_init_output( &flat, schema, output, NULL );
+    for( uint8_t value = 1; ok && (value <= 2); value++ )
+    {
+        if( separate_runs && (value == 2) ) { ok = tsch_iter_write_tl( &flat.iter, 0 ); }
+        if( ok ) { ok = tsch_flater_write_scope( &child, &flat, name ); }
+        if( ok ) { ok = tsch_flater_write( &child, child_name, &value ); }
+        if( ok ) { ok = tsch_flater_write_end( &child, &flat ); }
+    }
+    if( ok ) { ok = hexcompare( storage, expected_hex ); }
+    if( ok ) { output.len = flat.iter.idx + 1; ok = tsch_flater_init_input( &flat, schema, output, tsch_flater_strict_error_cb ); }
+    for( uint8_t expected = 1; ok && (expected <= 2); expected++ )
+    {
+        uint8_t got = 0;
+        ok = tsch_flater_next( &flat ) && flat.tree.row.sequence && (flat.tree.row.ntype == type);
+        if( ok && (expected == 2) ) { ok = (tsch_flater_has_sequence_boundary( &flat ) == separate_runs); }
+        if( ok ) { ok = tsch_flater_enter_scope( &child, &flat ) && tsch_flater_next( &child ) && tsch_flater_read( &child, &got ) && (got == expected); }
+    }
+    return ok;
+}
+
 static tsch_flater_error_reason_t recorded_reason;
 static unsigned recorded_errors;
 static bool recorded_veto;
@@ -257,5 +331,59 @@ bool test_allitems( void )
     test( tsch_flater_init_input( &flat, &schema, infinity_message, NULL ), LINE( "wire infinity initialization failed" ) );
     float32_value = 0.0f;
     test( tsch_flater_read( &flat, &float32_value, TSCH_NAM_ALLITEMS__test_float32 ) && (float32_value == FLT_MAX), LINE( "wire infinity must clamp" ) );
+
+    printf( "   -- Testing simple sequence flat-tree modifier and TL boundaries\n" );
+    uint8_t root_sequence_bytes[] = { 0xd9, 0x1f, 0x01, 0xd9, 0x1f, 0x02, 0x00 };
+    tsch_blob_t root_sequence_message = { .buf = root_sequence_bytes, .len = sizeof(root_sequence_bytes) };
+    test( tsch_flater_init_input( &flat, &schema, root_sequence_message, tsch_flater_strict_error_cb ) && tsch_flater_next( &flat ) && flat.tree.row.sequence && tsch_flater_next( &flat ) && flat.tree.row.sequence, LINE( "root sequence occurrence decoding failed" ) );
+    uint8_t sequence_value = 1;
+    test( tsch_flater_init_output( &flat, &schema, output_message, NULL ) && tsch_flater_write( &flat, TSCH_NAM_ALLITEMS__test_root_sequence, &sequence_value ), LINE( "first root sequence write failed" ) );
+    sequence_value = 2;
+    test( tsch_flater_write( &flat, TSCH_NAM_ALLITEMS__test_root_sequence, &sequence_value ) && hexcompare( output_storage, "d91f01 d91f02 00" ), LINE( "root sequence binary differs" ) );
+    uint8_t sequence_collection_bytes[] = { 0x2b, 0x51, 0x01, 0xa5, 0x1f, 0x00, 0x51, 0x02, 0x54, 0x54, 0x00, 0x00 };
+    tsch_blob_t sequence_collection = { .buf = sequence_collection_bytes, .len = sizeof(sequence_collection_bytes) };
+    test( tsch_flater_init_input( &flat, &schema, sequence_collection, tsch_flater_strict_error_cb ) && tsch_flater_next( &flat ) && tsch_flater_enter_scope( &collection, &flat ), LINE( "strict collection sequence setup failed" ) );
+    test( tsch_flater_next( &collection ) && collection.tree.row.sequence && (collection.tree.row.ntype == TSCH_UINT8), LINE( "first collection sequence member missing" ) );
+    test( tsch_flater_next( &collection ) && !collection.tree.row.sequence && (collection.tree.row.ntype == TSCH_BOOL), LINE( "collection singleton between sequence elements missing" ) );
+    test( tsch_flater_next( &collection ) && collection.tree.row.sequence && !collection.has_errors, LINE( "strict collection must accept interleaved sequence members" ) );
+    test( tsch_flater_next( &collection ) && collection.tree.row.sequence && (collection.tree.row.ntype == TSCH_FLAG), LINE( "first sequence FLAG missing" ) );
+    test( tsch_flater_next( &collection ) && collection.tree.row.sequence && !collection.has_errors, LINE( "strict collection must accept repeated sequence FLAG" ) );
+
+    uint8_t adjacent_runs_bytes[] = { 0xc3, 0x02, 0x51, 0x01, 0x51, 0x02, 0x01, 0x00, 0x51, 0x03, 0x00, 0x00 };
+    tsch_blob_t adjacent_runs_message = { .buf = adjacent_runs_bytes, .len = sizeof(adjacent_runs_bytes) };
+    test( tsch_flater_init_input( &flat, &schema, adjacent_runs_message, tsch_flater_strict_error_cb ) && tsch_flater_next( &flat ) && tsch_flater_enter_scope( &variadic, &flat ), LINE( "variadic sequence setup failed" ) );
+    test( tsch_flater_next( &variadic ) && variadic.tree.row.sequence && !tsch_flater_has_sequence_boundary( &variadic ), LINE( "first variadic sequence member failed" ) );
+    test( tsch_flater_next( &variadic ) && !tsch_flater_has_sequence_boundary( &variadic ), LINE( "second variadic sequence member failed" ) );
+    test( tsch_flater_next( &variadic ) && tsch_flater_has_sequence_boundary( &variadic ), LINE( "TL must delimit adjacent variadic runs" ) );
+    uint8_t unknown_run_bytes[] = { 0xc3, 0x02, 0x51, 0x01, 0x65, 0x00, 0x51, 0x02, 0x00, 0x00 };
+    tsch_blob_t unknown_run_message = { .buf = unknown_run_bytes, .len = sizeof(unknown_run_bytes) };
+    test( tsch_flater_init_input( &flat, &schema, unknown_run_message, tsch_flater_strict_error_cb ) && tsch_flater_next( &flat ) && tsch_flater_enter_scope( &variadic, &flat ) && tsch_flater_next( &variadic ), LINE( "unknown-run setup failed" ) );
+    test( tsch_flater_next( &variadic ) && tsch_flater_has_sequence_boundary( &variadic ) && variadic.tree.row.sequence, LINE( "unknown item must delimit variadic sequence runs" ) );
+    test( tsch_flater_init_output( &flat, &schema, output_message, NULL ) && tsch_flater_scope_creator( &flat, TSCH_NAM_ALLITEMS__test_variadic, write_sequence_variadic ), LINE( "variadic sequence writing failed" ) );
+    test( hexcompare( output_storage, "c302 5101 5102 0100 5103 00 00" ), LINE( "variadic sequence binary differs" ) );
+
+    printf( "   -- Testing direct sequence declarations for every base type\n" );
+    TEST_SEQUENCE_SCALAR( TSCH_NAM_ALLITEMS__seq_flag, TSCH_FLAG, bool, true, true, "50 50 00" );
+    TEST_SEQUENCE_SCALAR( TSCH_NAM_ALLITEMS__seq_bool, TSCH_BOOL, bool, false, true, "5500 5501 00" );
+    TEST_SEQUENCE_SCALAR( TSCH_NAM_ALLITEMS__seq_uint8, TSCH_UINT8, uint8_t, 1, 2, "5901 5902 00" );
+    TEST_SEQUENCE_SCALAR( TSCH_NAM_ALLITEMS__seq_uint16, TSCH_UINT16, uint16_t, 1, 2, "5d01 5d02 00" );
+    TEST_SEQUENCE_SCALAR( TSCH_NAM_ALLITEMS__seq_uint32, TSCH_UINT32, uint32_t, 1, 2, "6101 6102 00" );
+    TEST_SEQUENCE_SCALAR( TSCH_NAM_ALLITEMS__seq_uint64, TSCH_UINT64, uint64_t, 1, 2, "6501 6502 00" );
+    TEST_SEQUENCE_SCALAR( TSCH_NAM_ALLITEMS__seq_sint8, TSCH_SINT8, int8_t, -1, 1, "697f 6901 00" );
+    TEST_SEQUENCE_SCALAR( TSCH_NAM_ALLITEMS__seq_sint16, TSCH_SINT16, int16_t, -1, 1, "6d7f 6d01 00" );
+    TEST_SEQUENCE_SCALAR( TSCH_NAM_ALLITEMS__seq_sint32, TSCH_SINT32, int32_t, -1, 1, "717f 7101 00" );
+    TEST_SEQUENCE_SCALAR( TSCH_NAM_ALLITEMS__seq_sint64, TSCH_SINT64, int64_t, -1, 1, "757f 7501 00" );
+    TEST_SEQUENCE_SCALAR( TSCH_NAM_ALLITEMS__seq_float32, TSCH_FLOAT32, float, 1.5f, -2.0f, "7a040000c03f 7a04000000c0 00" );
+    TEST_SEQUENCE_SCALAR( TSCH_NAM_ALLITEMS__seq_float64, TSCH_FLOAT64, double, 1.5, -2.0, "7e08000000000000f83f 7e0800000000000000c0 00" );
+    static const uint8_t utf8_first[] = { 0x41 };
+    static const uint8_t utf8_second[] = { 0xc3, 0xa9 };
+    static const uint8_t blob_first[] = { 0x00, 0xff };
+    static const uint8_t blob_second[] = { 0x01 };
+    test( test_binary_sequence( &schema, TSCH_NAM_ALLITEMS__seq_utf8, TSCH_UTF8, utf8_first, sizeof(utf8_first), utf8_second, sizeof(utf8_second), "82010141 820102c3a9 00" ), LINE( "UTF8 sequence round-trip failed" ) );
+    test( test_binary_sequence( &schema, TSCH_NAM_ALLITEMS__seq_blob, TSCH_BLOB, blob_first, sizeof(blob_first), blob_second, sizeof(blob_second), "86010200ff 86010101 00" ), LINE( "BLOB sequence round-trip failed" ) );
+    test( test_complex_sequence( &schema, TSCH_NAM_ALLITEMS__seq_collection, TSCH_NAM_ALLITEMS__seq_collection_value, TSCH_COLLECTION, false, "8b01 0501 00 8b01 0502 00 00" ), LINE( "direct COLLECTION sequence round-trip failed" ) );
+    test( test_complex_sequence( &schema, TSCH_NAM_ALLITEMS__seq_variadic, TSCH_NAM_ALLITEMS__seq_variadic_value, TSCH_VARIADIC, false, "8f01 0501 00 8f01 0502 00 00" ), LINE( "direct VARIADIC sequence round-trip failed" ) );
+    test( test_complex_sequence( &schema, TSCH_NAM_ALLITEMS__seq_collection, TSCH_NAM_ALLITEMS__seq_collection_value, TSCH_COLLECTION, true, "8b01 0501 00 0100 8b01 0502 00 00" ), LINE( "COLLECTION sequence TL-separated runs failed" ) );
+    test( test_complex_sequence( &schema, TSCH_NAM_ALLITEMS__seq_variadic, TSCH_NAM_ALLITEMS__seq_variadic_value, TSCH_VARIADIC, true, "8f01 0501 00 0100 8f01 0502 00 00" ), LINE( "VARIADIC sequence TL-separated runs failed" ) );
     return ok;
 }

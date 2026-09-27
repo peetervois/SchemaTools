@@ -12,6 +12,7 @@ generated `tschema_*_schema.json` flat-tree file (as a list, or as `{"schema": [
 	- [FLAG in variadics and collections](#flag-in-variadics-and-collections)
 	- [VARIADIC](#variadic)
 	- [COLLECTION](#collection)
+	- [Simple sequences](#simple-sequences)
 - [Tests](#tests)
 
 ## API
@@ -200,6 +201,19 @@ The missing `enabled`, `count`, `delta` and `title` entries produce no binary it
 Unlike a `VARIADIC`, a dictionary cannot preserve duplicate keys. In permissive binary
 decoding, a duplicate `COLLECTION` tag replaces the previous dictionary value; strict
 policy reports and skips a confirmed duplicate.
+
+### Simple sequences
+
+A declaration such as `[a_sequence] : UINT8 = 20` makes the native value a list,
+while each element remains an ordinary tag-20 TV item. In a `COLLECTION`, the
+dictionary entry `{"a_sequence": [1, 2]}` accumulates all occurrences in binary
+order, even if other members intervene. In a `VARIADIC`,
+`[{"a_sequence": [1, 2]}, {"a_bool": False}, {"a_sequence": [3]}]` represents
+two runs. Adjacent same-name runs are separated by TL(0), bytes `01 00`, which
+remains a delimiter whether or not its skip hint is used. TL inside a nested item
+does not split the enclosing run. A sequence of FLAGs contains `True` elements;
+a sequence of complex values contains one Python dict/list per occurrence.
+An empty list has no wire representation and decodes like an absent member.
 
 ## Tests
 

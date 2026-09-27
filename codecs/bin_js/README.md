@@ -13,6 +13,7 @@ including `src/codec.js` with a `<script>` tag.
 	- [FLAG in variadics and collections](#flag-in-variadics-and-collections)
 	- [VARIADIC](#variadic)
 	- [COLLECTION](#collection)
+	- [Simple sequences](#simple-sequences)
 - [Tests](#tests)
 
 ## Schema generation
@@ -27,6 +28,8 @@ python3 schemacheck.py --json full codecs/bin_c/test/device_info.schema \
 The output is named `tschema_<schema-name>_schema.json`. Descriptions are included with
 `--json full`; use `--json no-desc` to omit them. The rows have the same `item`, `name`,
 `type`, `sub`, `next`, and optional `desc` fields as generated PHP schemas.
+An optional `sequence: true` marks a concrete `[name]` sequence member; its `type`
+is still the base type.
 
 ## API
 
@@ -221,6 +224,19 @@ encodes as:
 
 The missing `enabled`, `count`, `delta` and `title` properties produce no binary items.
 Unlike a `VARIADIC`, a JSON collection cannot preserve duplicate property names.
+
+### Simple sequences
+
+`[a_sequence] : UINT8 = 20` uses repeated ordinary tag-20 TV items. In a
+COLLECTION, `{"a_sequence":[1,2]}` gathers all occurrences, even across other
+members. In a VARIADIC, `[{"a_sequence":[1,2]}, {"a_bool":false},
+{"a_sequence":[3]}]` preserves two separate runs. Consecutive runs with the same
+name are separated on the wire by TL(0), `01 00`; a TL delimiter works even when its
+skip length is not trusted. A nested member's TL does not split its parent run.
+Sequence FLAG values are arrays of `true`, rather than bare name strings. Complex
+sequence elements are arrays of objects or arrays according to the base type.
+An empty sequence emits no wire items, so an absent member and an empty sequence
+have the same binary representation.
 
 ## Tests
 

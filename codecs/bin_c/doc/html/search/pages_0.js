@@ -1,4 +1,4 @@
 var searchData=
 [
-  ['1_202_203_0',['When names are not given, then the name is as continuous enumerator of names 1,2,3,...',['../structtsch__schema__s.html#autotoc_md19',1,'']]]
+  ['0_204_20are_20the_20base_20tsch_5fntype_5ft_20bit_205_20marks_20a_20simple_20sequence_20occurrence_0',['type bits 0..4 are the base tsch_ntype_t; bit 5 marks a simple sequence occurrence.',['../structtsch__schema__s.html#autotoc_md16',1,'']]]
 ];

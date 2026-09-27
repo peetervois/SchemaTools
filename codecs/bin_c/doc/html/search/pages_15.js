@@ -1,10 +1,15 @@
 var searchData=
 [
-  ['when_20descriptions_20are_20not_20given_20then_20the_20blob_20contains_20rows_20with_3a_0',['When descriptions are not given, then the blob contains rows with:',['../structtsch__schema__s.html#autotoc_md16',1,'']]],
-  ['when_20names_20and_20descriptions_20are_20given_20then_20the_20blob_20contains_20rows_20with_3a_1',['When names and descriptions are given then the blob contains rows with:',['../structtsch__schema__s.html#autotoc_md14',1,'']]],
-  ['when_20names_20are_20not_20given_20then_20the_20name_20is_20as_20continuous_20enumerator_20of_20names_201_202_203_2',['When names are not given, then the name is as continuous enumerator of names 1,2,3,...',['../structtsch__schema__s.html#autotoc_md19',1,'']]],
-  ['when_20the_20compress_20element_20is_20included_20in_20the_20schema_20flat_20tree_20tlv_20message_20all_20the_20strings_3',['When the compress element is included in the schema flat tree TLV message, all the strings',['../structtsch__schema__s.html#autotoc_md20',1,'']]],
-  ['with_20manual_20scope_20ownership_4',['Creating a message with manual scope ownership',['../index.html#autotoc_md9',1,'']]],
-  ['with_20scope_20callbacks_5',['Creating a message transactionally with scope callbacks',['../index.html#autotoc_md8',1,'']]],
-  ['with_3a_6',['with:',['../structtsch__schema__s.html#autotoc_md16',1,'When descriptions are not given, then the blob contains rows with:'],['../structtsch__schema__s.html#autotoc_md14',1,'When names and descriptions are given then the blob contains rows with:']]]
+  ['schema_0',['Generate and load a schema',['../index.html#autotoc_md2',1,'']]],
+  ['schema_20aware_20flaterator_1',['Schema-aware flaterator',['../index.html#autotoc_md6',1,'']]],
+  ['schema_20described_20message_2',['Reading a schema-described message',['../index.html#autotoc_md7',1,'']]],
+  ['schema_20flat_20tree_20iterator_3',['Schema flat-tree iterator',['../index.html#autotoc_md5',1,'']]],
+  ['schema_20flat_20tree_20tlv_20message_20all_20the_20strings_4',['When the compress element is included in the schema flat tree TLV message, all the strings',['../structtsch__schema__s.html#autotoc_md21',1,'']]],
+  ['scope_20callbacks_5',['Creating a message transactionally with scope callbacks',['../index.html#autotoc_md8',1,'']]],
+  ['scope_20ownership_6',['Creating a message with manual scope ownership',['../index.html#autotoc_md9',1,'']]],
+  ['sequence_20occurrence_7',['type bits 0..4 are the base tsch_ntype_t; bit 5 marks a simple sequence occurrence.',['../structtsch__schema__s.html#autotoc_md16',1,'']]],
+  ['simple_20sequence_20occurrence_8',['type bits 0..4 are the base tsch_ntype_t; bit 5 marks a simple sequence occurrence.',['../structtsch__schema__s.html#autotoc_md16',1,'']]],
+  ['strings_9',['strings',['../structtsch__schema__s.html#autotoc_md22',1,'# names and descriptions must contain compressed strings.'],['../structtsch__schema__s.html#autotoc_md21',1,'When the compress element is included in the schema flat tree TLV message, all the strings']]],
+  ['sub_20vluint_20next_10',['FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next)',['../structtsch__schema__s.html#autotoc_md18',1,'']]],
+  ['sub_20vluint_20next_20vluint_20desc_11',['FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next), VLUINT(desc)',['../structtsch__schema__s.html#autotoc_md15',1,'']]]
 ];

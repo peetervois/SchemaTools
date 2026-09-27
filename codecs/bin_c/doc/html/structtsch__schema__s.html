@@ -114,23 +114,25 @@ Data Fields</h2></td></tr>
 When names and descriptions are given then the blob contains rows with:</h1>
 <h1 class="doxsection"><a class="anchor" id="autotoc_md15"></a>
 FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next), VLUINT(desc)</h1>
-<p># </p>
 <h1 class="doxsection"><a class="anchor" id="autotoc_md16"></a>
-When descriptions are not given, then the blob contains rows with:</h1>
+type bits 0..4 are the base tsch_ntype_t; bit 5 marks a simple sequence occurrence.</h1>
+<p># </p>
 <h1 class="doxsection"><a class="anchor" id="autotoc_md17"></a>
+When descriptions are not given, then the blob contains rows with:</h1>
+<h1 class="doxsection"><a class="anchor" id="autotoc_md18"></a>
 FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next)</h1>
 <p># </p>
-<h1 class="doxsection"><a class="anchor" id="autotoc_md18"></a>
-The name and desc are byte index into the blobs of names and descriptions.</h1>
 <h1 class="doxsection"><a class="anchor" id="autotoc_md19"></a>
+The name and desc are byte index into the blobs of names and descriptions.</h1>
+<h1 class="doxsection"><a class="anchor" id="autotoc_md20"></a>
 When names are not given, then the name is as continuous enumerator of names 1,2,3,...</h1>
 <p>compress : BLOB = 4 # initial compression table of string characters. # </p>
-<h1 class="doxsection"><a class="anchor" id="autotoc_md20"></a>
+<h1 class="doxsection"><a class="anchor" id="autotoc_md21"></a>
 When the compress element is included in the schema flat tree TLV message, all the strings</h1>
-<h2 class="doxsection"><a class="anchor" id="autotoc_md21"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md22"></a>
 # names and descriptions must contain compressed strings.</h2>
 
-<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00093">93</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00098">98</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
 </div><a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Field Documentation</h2>
 <a id="a0abdc644d5d8e98ec1e25e7e035f630e" name="a0abdc644d5d8e98ec1e25e7e035f630e"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a0abdc644d5d8e98ec1e25e7e035f630e">&#9670;&#160;</a></span>descriptions</h2>
@@ -146,7 +148,7 @@ When the compress element is included in the schema flat tree TLV message, all t
 
 <p>pointer to the memory where description strings start </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00102">102</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00107">107</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
 
 </div>
 </div>
@@ -164,7 +166,7 @@ When the compress element is included in the schema flat tree TLV message, all t
 
 <p>pointer to the memory where name strings start </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00099">99</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00104">104</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
 
 </div>
 </div>
@@ -182,7 +184,7 @@ When the compress element is included in the schema flat tree TLV message, all t
 
 <p>pointer to the memory that does conation VLUINT array of numbers </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00096">96</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00101">101</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
 
 </div>
 </div>

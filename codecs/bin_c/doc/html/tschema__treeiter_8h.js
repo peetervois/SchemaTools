@@ -5,6 +5,8 @@ var tschema__treeiter_8h =
     [ "tsch_treeiter_s", "structtsch__treeiter__s.html", "structtsch__treeiter__s" ],
     [ "TSCH_SCHEMA_STR_DESC", "tschema__treeiter_8h.html#a029dbc18ce183ed48ea2617cf25d6fb0", null ],
     [ "TSCH_SCHEMA_STR_NAME", "tschema__treeiter_8h.html#aa07b7888533e24ef06b63c69030878db", null ],
+    [ "TSCH_SCHEMA_TYPE_MASK", "tschema__treeiter_8h.html#af638bc06a208c97db948ade9fbfab106", null ],
+    [ "TSCH_SCHEMA_TYPE_SEQUENCE", "tschema__treeiter_8h.html#a139c967c592ea08dd0574f788c66fd65", null ],
     [ "tsch_flatrow_t", "tschema__treeiter_8h.html#a17b8aed2f9836fdf36376bf0804236b0", null ],
     [ "tsch_schema_t", "tschema__treeiter_8h.html#a22841bade9b1d8fef9579d506cac3a3d", null ],
     [ "tsch_treeiter_t", "tschema__treeiter_8h.html#a05ea243c5a7c283a1d819f08756cfd18", null ],

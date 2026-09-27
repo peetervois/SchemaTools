@@ -25,6 +25,8 @@ flexible, small and functional. The aim is to keep it small and simple.
 	- [Complex Types](#complex-types)
 		- [VARIADIC](#variadic)
 		- [COLLECTION](#collection)
+		- [Simple sequences](#simple-sequences)
+		- [Choosing a simple sequence or VARIADIC](#choosing-a-simple-sequence-or-variadic)
 - [Tricks and Tips](#tricks-and-tips)
 	- [ENUMERATIONS](#enumerations)
 	- [Subset of Schema](#subset-of-schema)
@@ -394,6 +396,97 @@ Collection is similar to variadic array, except inside the COLLECTION items may 
 If the element appears more than once, it decoder implementation specific which value will be 
 used. Order of schema shall be followed for elements inside COLLECTION of binary message.
 Elements may be missing but are missing in order.
+
+#### Simple sequences
+
+Put square brackets around a declared item name to allow zero or more occurrences
+of that item without opening another scope:
+
+```schema
+samples : COLLECTION = 1
+  [values] : UINT16 = 2
+  unit : UTF8 = 3
+samples : END
+```
+
+The binary contains one ordinary tag-2 item for each `values` element; the brackets
+do not appear in the wire tag or the JSON/Python/PHP key. For example, `values=10`,
+`unit="V"`, `values=20` decodes to `{"values":[10,20],"unit":"V"}`.
+Inside a `COLLECTION`, all occurrences accumulate in binary encounter order, even
+when other members intervene. They are not duplicate-member errors in strict mode.
+
+Inside a `VARIADIC` (including the root message), an uninterrupted run of the same
+declared sequence member is one list occurrence. A different same-scope item starts
+a new run. A same-scope TL control also ends a run, so `A=10, A=20, TL(0), A=30`
+decodes as two consecutive `A` lists, `[10,20]` and `[30]`. A TL inside a nested
+item does not split the enclosing run. Empty lists emit no items and cannot be
+distinguished from an absent optional member in the binary.
+
+Brackets modify a concrete occurrence, not its reusable type alias. Thus
+`origin : Point = 2` is single-valued and `[path] : Point = 3` is a sequence,
+even if the original `Point` declaration used brackets. The generated flat-tree
+type field keeps the base type and adds the sequence modifier; see the
+[binary codec description](codecs/README.md#simple-sequence-members).
+
+#### Choosing a simple sequence or VARIADIC
+
+The two forms sometimes produce exactly the same application data. Consider these
+alternative schemas, each used on its own:
+
+```schema
+# A: repeated one-field records
+[points] : COLLECTION = 1
+  x : UINT8 = 1
+points : END
+```
+
+```schema
+# B: one ordered stream of fields
+points : VARIADIC = 1
+  x : UINT8 = 1
+points : END
+```
+
+For two values, both decode to the JSON value
+`[{"points":[{"x":1},{"x":2}]}]`. Python uses the same nesting of lists and
+dictionaries; the PHP message converter uses numerically indexed and associative
+arrays, `[['points' => [['x' => 1], ['x' => 2]]]]`. This overlap requires each
+`COLLECTION` occurrence to contain exactly one non-`FLAG` member: a `FLAG` in a
+`VARIADIC` becomes a name string, not a one-entry object.
+
+The schema language does not prescribe binary size. With the current
+[simple-TLV codec](codecs/README.md), including the final root `TE`, the two
+representations above are:
+
+| Choice | Wire items in hexadecimal | Bytes |
+| --- | --- | ---: |
+| A: sequence of `COLLECTION` | `07 0501 00 07 0502 00 00` | 9 |
+| B: one `VARIADIC` | `07 0501 0502 00 00` | 7 |
+
+Here `07` opens a scope, `0501` and `0502` are the `x` values, and `00` closes a
+scope or the root message. With one element the sizes tie. For *n* nonempty
+one-field elements, B saves (*n* − 1) scope openings and endings; in this
+one-byte-tag example that is `2 × (n − 1)` bytes. This is not a general claim
+that a `VARIADIC` is smaller than every simple sequence: a sequence of primitive
+values needs no per-element scope, but it also has a different native shape.
+For example, `[values] : UINT8 = 1` represents
+`[{"values":[1,2]}]` as `0501 0502 00` (5 bytes). A
+`values : VARIADIC = 1` containing `value : UINT8 = 1` instead represents
+`[{"values":[{"value":1},{"value":2}]}]` as `07 0501 0502 00 00`
+(7 bytes). These are related lists, not identical JSON values.
+
+Choose a simple sequence when the application wants one homogeneous list under
+a named member, especially a list of primitive values, or when each element is
+a record that may have several fields. Choose a `VARIADIC` for an ordered stream
+of independently tagged items, possibly of different types; for the one-field
+records above it also avoids repeated scope markers. The choice affects future
+evolution: A can add another field to each point without changing the list's
+shape, whereas B would produce a separate list entry for that field. A simple
+sequence inside a `COLLECTION` also groups its values by key, so interleaving
+with other keys is not retained in the decoded object; a `VARIADIC` retains
+item order. Finally, an empty simple sequence has no wire item and decodes as
+absence, while an explicitly present empty `VARIADIC` can be represented by
+its opening and closing scope markers.
 
 ## Tricks and Tips
 

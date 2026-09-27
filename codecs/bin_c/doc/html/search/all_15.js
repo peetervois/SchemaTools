@@ -1,17 +1,10 @@
 var searchData=
 [
-  ['val_0',['val',['../structtsch__iter__t.html#af4eb7db28c73b6b1c192882b4329437f',1,'tsch_iter_t']]],
-  ['validation_20policy_20and_20diagnostics_1',['Validation policy and diagnostics',['../index.html#autotoc_md11',1,'']]],
-  ['vlen_2',['vlen',['../structtsch__iter__t.html#adbe5c9882f02f0b7dee6721155a65ed0',1,'tsch_iter_t']]],
-  ['vluint_20desc_3',['FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next), VLUINT(desc)',['../structtsch__schema__s.html#autotoc_md15',1,'']]],
-  ['vluint_20item_20vluint_20name_20vluint_20type_20vluint_20sub_20vluint_20next_4',['FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next)',['../structtsch__schema__s.html#autotoc_md17',1,'']]],
-  ['vluint_20item_20vluint_20name_20vluint_20type_20vluint_20sub_20vluint_20next_20vluint_20desc_5',['FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next), VLUINT(desc)',['../structtsch__schema__s.html#autotoc_md15',1,'']]],
-  ['vluint_20name_20vluint_20type_20vluint_20sub_20vluint_20next_6',['FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next)',['../structtsch__schema__s.html#autotoc_md17',1,'']]],
-  ['vluint_20name_20vluint_20type_20vluint_20sub_20vluint_20next_20vluint_20desc_7',['FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next), VLUINT(desc)',['../structtsch__schema__s.html#autotoc_md15',1,'']]],
-  ['vluint_20next_8',['FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next)',['../structtsch__schema__s.html#autotoc_md17',1,'']]],
-  ['vluint_20next_20vluint_20desc_9',['FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next), VLUINT(desc)',['../structtsch__schema__s.html#autotoc_md15',1,'']]],
-  ['vluint_20sub_20vluint_20next_10',['FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next)',['../structtsch__schema__s.html#autotoc_md17',1,'']]],
-  ['vluint_20sub_20vluint_20next_20vluint_20desc_11',['FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next), VLUINT(desc)',['../structtsch__schema__s.html#autotoc_md15',1,'']]],
-  ['vluint_20type_20vluint_20sub_20vluint_20next_12',['FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next)',['../structtsch__schema__s.html#autotoc_md17',1,'']]],
-  ['vluint_20type_20vluint_20sub_20vluint_20next_20vluint_20desc_13',['FLATROW := VLUINT(item), VLUINT(name), VLUINT(type), VLUINT(sub), VLUINT(next), VLUINT(desc)',['../structtsch__schema__s.html#autotoc_md15',1,'']]]
+  ['reading_20a_20schema_20described_20message_0',['Reading a schema-described message',['../index.html#autotoc_md7',1,'']]],
+  ['readme_2emd_1',['README.md',['../_r_e_a_d_m_e_8md.html',1,'']]],
+  ['restricted_5f_5fuse_5fblob_5finstead_2',['restricted__use_blob_instead',['../tschema__iterator_8h.html#ae0d8fe1a2738ee7dbf661071f739570b',1,'tschema_iterator.h']]],
+  ['root_3',['root',['../structtsch__flaterator__s.html#a7c76c43cf69b31b4d008bb9370e95807',1,'tsch_flaterator_s']]],
+  ['row_4',['row',['../structtsch__treeiter__s.html#adffd65cbc9710d5d2b61dbb5354b87a3',1,'tsch_treeiter_s']]],
+  ['rows_5',['rows',['../structtsch__schema__s.html#ab781f1b2681bdc7f3a10410967c86899',1,'tsch_schema_s']]],
+  ['rows_20with_3a_6',['rows with:',['../structtsch__schema__s.html#autotoc_md17',1,'When descriptions are not given, then the blob contains rows with:'],['../structtsch__schema__s.html#autotoc_md14',1,'When names and descriptions are given then the blob contains rows with:']]]
 ];

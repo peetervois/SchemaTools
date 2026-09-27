@@ -16,6 +16,7 @@ separate response message.
 	- [FLAG in variadics and collections](#flag-in-variadics-and-collections)
 	- [VARIADIC](#variadic)
 	- [COLLECTION](#collection)
+	- [Simple sequences](#simple-sequences)
 - [Tests](#tests)
 
 ## Loading the codec
@@ -332,6 +333,21 @@ The missing `enabled`, `count`, `delta` and `title` entries produce no binary it
 Unlike a `VARIADIC`, an associative array cannot preserve duplicate keys. Duplicate
 members found while decoding a binary `COLLECTION` follow the selected codec policy and
 should not be relied on for application semantics.
+
+### Simple sequences
+
+For `[a_sequence] : UINT8 = 20`, generated PHP schema rows carry
+`'sequence' => true` while `'type'` stays `'UINT8'`. `decode_message()` collects
+all occurrences within a COLLECTION under one associative-array key, for example
+`array('a_sequence' => array(1, 2))`, including when other members intervene.
+Inside a VARIADIC, each uninterrupted run is one one-entry array:
+`array(array('a_sequence' => array(1, 2)), array('a_bool' => false),
+array('a_sequence' => array(3)))`. `encode_message()` inserts TL(0), `01 00`,
+between adjacent same-name runs; a decoder treats it as a delimiter regardless
+of whether its length is trusted for skipping. TL inside a nested item does not
+split the parent run. A FLAG sequence contains `true` elements, and a complex
+sequence contains one nested PHP array per occurrence. Empty sequences emit no
+wire items and are indistinguishable from absent members after decoding.
 
 ## Tests
 

@@ -103,6 +103,8 @@ Data Structures</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-define-members" class="groupheader"><a id="define-members" name="define-members"></a>
 Macros</h2></td></tr>
+<tr class="memitem:af638bc06a208c97db948ade9fbfab106" id="r_af638bc06a208c97db948ade9fbfab106"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af638bc06a208c97db948ade9fbfab106">TSCH_SCHEMA_TYPE_MASK</a>&#160;&#160;&#160;0x1Fu</td></tr>
+<tr class="memitem:a139c967c592ea08dd0574f788c66fd65" id="r_a139c967c592ea08dd0574f788c66fd65"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a139c967c592ea08dd0574f788c66fd65">TSCH_SCHEMA_TYPE_SEQUENCE</a>&#160;&#160;&#160;0x20u</td></tr>
 <tr class="memitem:aa07b7888533e24ef06b63c69030878db" id="r_aa07b7888533e24ef06b63c69030878db"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa07b7888533e24ef06b63c69030878db">TSCH_SCHEMA_STR_NAME</a>(sch,  nam_x,  nam_n)</td></tr>
 <tr class="memitem:a029dbc18ce183ed48ea2617cf25d6fb0" id="r_a029dbc18ce183ed48ea2617cf25d6fb0"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a029dbc18ce183ed48ea2617cf25d6fb0">TSCH_SCHEMA_STR_DESC</a>(sch,  dsc_x,  dsc_n)</td></tr>
 </table><table class="memberdecls">
@@ -192,7 +194,7 @@ Functions</h2></td></tr>
 <dd>
 <a class="el" href="#a08861227b34a5c08872a6769dc9f9dc7">tsch_schema_str</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00197">197</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00202">202</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
 
 </div>
 </div>
@@ -251,9 +253,42 @@ Functions</h2></td></tr>
 <div class="line">     }</div>
 <div class="line">}</div>
 <div class="line"><span class="keywordflow">while</span>( 0 );</div>
-<div class="ttc" id="atschema__treeiter_8h_html_aa07b7888533e24ef06b63c69030878db"><div class="ttname"><a href="#aa07b7888533e24ef06b63c69030878db">TSCH_SCHEMA_STR_NAME</a></div><div class="ttdeci">#define TSCH_SCHEMA_STR_NAME(sch, nam_x, nam_n)</div><div class="ttdef"><b>Definition</b> <a href="tschema__treeiter_8h_source.html#l00184">tschema_treeiter.h:184</a></div></div>
+<div class="ttc" id="atschema__treeiter_8h_html_aa07b7888533e24ef06b63c69030878db"><div class="ttname"><a href="#aa07b7888533e24ef06b63c69030878db">TSCH_SCHEMA_STR_NAME</a></div><div class="ttdeci">#define TSCH_SCHEMA_STR_NAME(sch, nam_x, nam_n)</div><div class="ttdef"><b>Definition</b> <a href="tschema__treeiter_8h_source.html#l00189">tschema_treeiter.h:189</a></div></div>
 </div><!-- fragment --> 
-<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00184">184</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00189">189</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
+
+</div>
+</div>
+<a id="af638bc06a208c97db948ade9fbfab106" name="af638bc06a208c97db948ade9fbfab106"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af638bc06a208c97db948ade9fbfab106">&#9670;&#160;</a></span>TSCH_SCHEMA_TYPE_MASK</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define TSCH_SCHEMA_TYPE_MASK&#160;&#160;&#160;0x1Fu</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Flat-tree type-field occurrence modifier; the base type occupies bits 0..4. </p>
+
+<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00062">62</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
+
+</div>
+</div>
+<a id="a139c967c592ea08dd0574f788c66fd65" name="a139c967c592ea08dd0574f788c66fd65"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a139c967c592ea08dd0574f788c66fd65">&#9670;&#160;</a></span>TSCH_SCHEMA_TYPE_SEQUENCE</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define TSCH_SCHEMA_TYPE_SEQUENCE&#160;&#160;&#160;0x20u</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00063">63</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
 
 </div>
 </div>
@@ -270,7 +305,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00062">62</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00066">66</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
 
 </div>
 </div>
@@ -286,7 +321,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00061">61</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00065">65</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
 
 </div>
 </div>
@@ -302,7 +337,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00063">63</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8h_source.html#l00067">67</a> of file <a class="el" href="tschema__treeiter_8h_source.html">tschema_treeiter.h</a>.</p>
 
 </div>
 </div>
@@ -372,7 +407,7 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>bool - true on success, flase on failure. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8c_source.html#l00161">161</a> of file <a class="el" href="tschema__treeiter_8c_source.html">tschema_treeiter.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8c_source.html#l00162">162</a> of file <a class="el" href="tschema__treeiter_8c_source.html">tschema_treeiter.c</a>.</p>
 
 </div>
 </div>
@@ -542,7 +577,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 <p>Initialize separate iterator storage before the first row of the COLLECTION or VARIADIC selected by parent. Parent is left unchanged and scope must not alias parent. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8c_source.html#l00264">264</a> of file <a class="el" href="tschema__treeiter_8c_source.html">tschema_treeiter.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8c_source.html#l00267">267</a> of file <a class="el" href="tschema__treeiter_8c_source.html">tschema_treeiter.c</a>.</p>
 
 </div>
 </div>
@@ -566,7 +601,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 <p>Find a name among the direct children of the current scope. Failure preserves position. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8c_source.html#l00298">298</a> of file <a class="el" href="tschema__treeiter_8c_source.html">tschema_treeiter.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8c_source.html#l00301">301</a> of file <a class="el" href="tschema__treeiter_8c_source.html">tschema_treeiter.c</a>.</p>
 
 </div>
 </div>
@@ -590,7 +625,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 <p>Find a tag among the direct children of the current scope. Failure preserves position. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8c_source.html#l00303">303</a> of file <a class="el" href="tschema__treeiter_8c_source.html">tschema_treeiter.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8c_source.html#l00306">306</a> of file <a class="el" href="tschema__treeiter_8c_source.html">tschema_treeiter.c</a>.</p>
 
 </div>
 </div>
@@ -614,7 +649,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 <p>Initialize a schema-only iterator before the first direct row of the root flat-tree scope. No binary message iterator or flaterator is required. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8c_source.html#l00218">218</a> of file <a class="el" href="tschema__treeiter_8c_source.html">tschema_treeiter.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8c_source.html#l00221">221</a> of file <a class="el" href="tschema__treeiter_8c_source.html">tschema_treeiter.c</a>.</p>
 
 </div>
 </div>
@@ -634,7 +669,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 <p>Advance to the next direct child row without entering nested scopes. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8c_source.html#l00240">240</a> of file <a class="el" href="tschema__treeiter_8c_source.html">tschema_treeiter.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8c_source.html#l00243">243</a> of file <a class="el" href="tschema__treeiter_8c_source.html">tschema_treeiter.c</a>.</p>
 
 </div>
 </div>
@@ -654,7 +689,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 <p>Reset a tree iterator to before the first direct child of its current scope. </p>
 
-<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8c_source.html#l00234">234</a> of file <a class="el" href="tschema__treeiter_8c_source.html">tschema_treeiter.c</a>.</p>
+<p class="definition">Definition at line <a class="el" href="tschema__treeiter_8c_source.html#l00237">237</a> of file <a class="el" href="tschema__treeiter_8c_source.html">tschema_treeiter.c</a>.</p>
 
 </div>
 </div>
