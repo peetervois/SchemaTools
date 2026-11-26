@@ -2,6 +2,7 @@
 import json
 import math
 import pathlib
+import random
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parents[1] / "src"))
@@ -68,6 +69,18 @@ for value, payload_hex in sint64_cases:
     wire = blob("ad1f" + payload_hex + "00")
     assert encode(schema, native) == wire, f"{value} SINT64 encoding"
     assert decode(schema, wire, strict=True) == native, f"{value} SINT64 decoding"
+
+# Sample both signs at each of the ten possible SINT64 payload lengths.
+random_payload_lengths = range(1, 11)
+for payload_len in random_payload_lengths:
+    high_bit = 1 << (62 if payload_len == 10 else 7 * payload_len - 2)
+    for sign in (-1, 1):
+        magnitude = random.randint(high_bit, high_bit | (high_bit - 1))
+        value = -magnitude - 1 if sign < 0 else magnitude
+        native = [{"test_sint": value}]
+        wire = encode(schema, native, strict=True)
+        assert wire is not None and len(wire) == payload_len + 3, f"{value} random SINT64 encoded length"
+        assert decode(schema, wire, strict=True) == native, f"{value} random SINT64 round trip, wire {wire.hex()}"
 
 variadic = [{"test_variadic": ["a_flag", "a_flag", "a_flag"]}]
 variadic_hex = "c302 a01f a01f a01f 00 00"
@@ -184,4 +197,5 @@ assert decode(schema, blob("c91fac02 00"), strict=True) is None
 assert encode(schema, [{"test_flag": False}], error_callback=accept_policy) == b"\0"
 assert encode(schema, [{"test_flag": False}], strict=True) is None
 
-print(f"Python 3 allitems tests passed: {55 + 2 * len(sint64_cases) + 2 * len(sequence_type_cases) + 2 * len(complex_run_cases)}")
+check_count = 55 + 2 * len(sint64_cases) + 4 * len(random_payload_lengths) + 2 * len(sequence_type_cases) + 2 * len(complex_run_cases)
+print(f"Python 3 allitems tests passed: {check_count}")

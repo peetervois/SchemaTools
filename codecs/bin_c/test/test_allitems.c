@@ -2,7 +2,9 @@
 #include "tschema_flaterator.h"
 #include "tschema_allitems_schema.h"
 #include <float.h>
+#include <inttypes.h>
 #include <math.h>
+#include <time.h>
 
 static bool write_sint_float_variadic( tsch_flater_t *flat )
 {
@@ -281,6 +283,34 @@ bool test_allitems( void )
             tsch_flater_write( &flat, TSCH_NAM_ALLITEMS__test_sint, &sint64_cases[i].value ) &&
             (flat.iter.idx + 1 == wire.len) && (memcmp( output_storage, wire.buf, wire.len ) == 0),
             LINE( "SINT64 fixed wire encoding failed for case %zu", i ) );
+    }
+
+    printf( "   -- Testing random SINT64 round trips\n" );
+    struct timespec seed_time = { 0 };
+    timespec_get( &seed_time, TIME_UTC );
+    srand( (unsigned int)seed_time.tv_sec ^ (unsigned int)seed_time.tv_nsec );
+    for( tsch_size_t payload_len = 1; payload_len <= 10; payload_len++ )
+    {
+        uint64_t high_bit = UINT64_C(1) << (payload_len == 10 ? 62 : 7 * payload_len - 2);
+        for( int sign = -1; sign <= 1; sign += 2 )
+        {
+            uint64_t random_bits = 0;
+            for( size_t byte = 0; byte < sizeof(random_bits); byte++ )
+            {
+                random_bits = (random_bits << 8) | (uint8_t)rand();
+            }
+            int64_t magnitude = (int64_t)(high_bit | (random_bits & (high_bit - 1)));
+            // Subtract one on the negative side to stay beyond the prior length's sign boundary.
+            int64_t value = sign < 0 ? -magnitude - 1 : magnitude;
+            tsch_blob_t wire = { .buf = output_storage, .len = payload_len + 3 }; // Two tag bytes and TE.
+            bool encoded = tsch_flater_init_output( &flat, &schema, output_message, tsch_flater_strict_error_cb ) &&
+                tsch_flater_write( &flat, TSCH_NAM_ALLITEMS__test_sint, &value ) && (flat.iter.idx + 1 == wire.len);
+            test( encoded, LINE( "random SINT64 encoding failed for %" PRId64, value ) );
+            sint64_value = 0;
+            test( encoded && tsch_flater_init_input( &flat, &schema, wire, tsch_flater_strict_error_cb ) &&
+                tsch_flater_read( &flat, &sint64_value, TSCH_NAM_ALLITEMS__test_sint ) && (sint64_value == value),
+                LINE( "random SINT64 decoding failed for %" PRId64, value ) );
+        }
     }
 
     printf( "   -- Testing fixed-width policy callbacks\n" );

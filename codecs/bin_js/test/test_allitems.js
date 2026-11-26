@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('assert');
+const { randomBytes } = require('crypto');
 const fs = require('fs');
 const codec = require('../src/codec.js');
 const schema = JSON.parse(fs.readFileSync(__dirname + '/tschema_allitems_schema.json', 'utf8'));
@@ -67,6 +68,22 @@ for (const [value, payloadHex] of sint64Cases) {
   assert.strictEqual(hex(codec.encode(schema, native)), wireHex, value + ' SINT64 encoding');
   assert.deepStrictEqual(codec.decode(schema, bytes(wireHex)), native, value + ' SINT64 decoding');
   assert.deepStrictEqual(codec.decode(schema, bytes(wireHex), { strict: true }), native, value + ' strict SINT64 decoding');
+}
+
+// Sample both signs at each payload size, with extra samples at 53 bits.
+const randomMagnitudeBits = [6, 13, 20, 27, 34, 41, 48, 53, 53, 53];
+const strict = { strict: true };
+for (const bitCount of randomMagnitudeBits) {
+  const highBit = 1n << BigInt(bitCount - 1);
+  for (const sign of [-1, 1]) {
+    const lowerBits = randomBytes(8).readBigUInt64LE() & (highBit - 1n);
+    const value = sign * Number(highBit | lowerBits);
+    const native = [{ test_sint: value }];
+    const wire = codec.encode(schema, native, strict);
+    assert(wire instanceof Uint8Array, value + ' random SINT64 encoding');
+    assert.deepStrictEqual(codec.decode(schema, wire, strict), native,
+      value + ' random SINT64 round trip, wire ' + hex(wire));
+  }
 }
 
 // These valid SINT64 values exceed the Number API's intentional safe range.
@@ -203,4 +220,4 @@ assert.strictEqual(codec.decode(schema, bytes('c91fac02 00'), { strict: true }),
 assert.strictEqual(hex(codec.encode(schema, [{ test_flag: false }], acceptPolicy)), '00');
 assert.strictEqual(codec.encode(schema, [{ test_flag: false }], { strict: true }), null);
 
-console.log('JavaScript allitems tests passed: ' + (55 + 3 * sint64Cases.length + 4 * unsafeSint64Cases.length + 2 * sequenceTypeCases.length + 2 * complexRunCases.length));
+console.log('JavaScript allitems tests passed: ' + (55 + 3 * sint64Cases.length + 4 * randomMagnitudeBits.length + 4 * unsafeSint64Cases.length + 2 * sequenceTypeCases.length + 2 * complexRunCases.length));

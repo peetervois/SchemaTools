@@ -65,6 +65,19 @@ foreach ($sint64_cases as [$value, $payload_hex]) {
     test\step(decode_message($schema, $wire, true) === $native, $value . ' SINT64 decoding');
 }
 
+// Sample both signs at each of the ten possible SINT64 payload lengths.
+for ($payload_len = 1; $payload_len <= 10; $payload_len++) {
+    $high_bit = 1 << ($payload_len === 10 ? 62 : 7 * $payload_len - 2);
+    foreach ([-1, 1] as $sign) {
+        $magnitude = random_int($high_bit, $high_bit | ($high_bit - 1));
+        $value = $sign < 0 ? -$magnitude - 1 : $magnitude;
+        $native = array(array('test_sint' => $value));
+        $wire = encode_message($schema, $native, 4096, true);
+        test\step(strlen($wire) === $payload_len + 3, $value . ' random SINT64 encoded length');
+        test\step(decode_message($schema, $wire, true) === $native, $value . ' random SINT64 round trip');
+    }
+}
+
 $variadic = array(array('test_variadic' => array('a_flag', 'a_flag', 'a_flag')));
 $variadic_hex = 'c302 a01f a01f a01f 00 00';
 $variadic_encoded = encode_message($schema, $variadic);
