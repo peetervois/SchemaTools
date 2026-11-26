@@ -42,6 +42,33 @@ sint_min_wire = blob("ad1f8080808080808080807f 00")
 assert encode(schema, sint_min_message) == sint_min_wire
 assert decode(schema, sint_min_wire, strict=True) == sint_min_message
 
+# The same literal SINT64 payloads are tested in C, PHP, and JavaScript.
+# Python retains the full int64 range, including values outside JavaScript's safe range.
+sint64_cases = (
+    (-281474976710655, "81808080808040"),
+    (-281474976710656, "80808080808040"),
+    (-281474976710657, "ffffffffffffbf7f"),
+    (-9007199254740990, "8280808080808070"),
+    (-9007199254740991, "8180808080808070"),
+    (0, "00"),
+    (281474976710655, "ffffffffffff3f"),
+    (281474976710656, "808080808080c000"),
+    (281474976710657, "818080808080c000"),
+    (9007199254740990, "feffffffffffff0f"),
+    (9007199254740991, "ffffffffffffff0f"),
+    (-9007199254740992, "8080808080808070"),
+    (-9007199254740993, "ffffffffffffff6f"),
+    (9007199254740992, "8080808080808010"),
+    (9007199254740993, "8180808080808010"),
+    (-(1 << 63), "8080808080808080807f"),
+    ((1 << 63) - 1, "ffffffffffffffffff00"),
+)
+for value, payload_hex in sint64_cases:
+    native = [{"test_sint": value}]
+    wire = blob("ad1f" + payload_hex + "00")
+    assert encode(schema, native) == wire, f"{value} SINT64 encoding"
+    assert decode(schema, wire, strict=True) == native, f"{value} SINT64 decoding"
+
 variadic = [{"test_variadic": ["a_flag", "a_flag", "a_flag"]}]
 variadic_hex = "c302 a01f a01f a01f 00 00"
 assert encode(schema, variadic) == blob(variadic_hex)
@@ -157,4 +184,4 @@ assert decode(schema, blob("c91fac02 00"), strict=True) is None
 assert encode(schema, [{"test_flag": False}], error_callback=accept_policy) == b"\0"
 assert encode(schema, [{"test_flag": False}], strict=True) is None
 
-print(f"Python 3 allitems tests passed: {55 + 2 * len(sequence_type_cases) + 2 * len(complex_run_cases)}")
+print(f"Python 3 allitems tests passed: {55 + 2 * len(sint64_cases) + 2 * len(sequence_type_cases) + 2 * len(complex_run_cases)}")

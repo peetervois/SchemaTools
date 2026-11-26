@@ -47,6 +47,50 @@ for (const [name, minimum, wireHex] of [
   assert.deepStrictEqual(codec.decode(schema, bytes(wireHex), { strict: true }), minimumMessage, name + ' fixed wire decoding');
 }
 
+// Shared boundary values and literal payloads also tested in C, PHP, and Python 3.
+const sint64Cases = [
+  [-281474976710655, '81808080808040'],
+  [-281474976710656, '80808080808040'],
+  [-281474976710657, 'ffffffffffffbf7f'],
+  [-9007199254740990, '8280808080808070'],
+  [-9007199254740991, '8180808080808070'],
+  [0, '00'],
+  [281474976710655, 'ffffffffffff3f'],
+  [281474976710656, '808080808080c000'],
+  [281474976710657, '818080808080c000'],
+  [9007199254740990, 'feffffffffffff0f'],
+  [9007199254740991, 'ffffffffffffff0f']
+];
+for (const [value, payloadHex] of sint64Cases) {
+  const native = [{ test_sint: value }];
+  const wireHex = 'ad1f' + payloadHex + '00';
+  assert.strictEqual(hex(codec.encode(schema, native)), wireHex, value + ' SINT64 encoding');
+  assert.deepStrictEqual(codec.decode(schema, bytes(wireHex)), native, value + ' SINT64 decoding');
+  assert.deepStrictEqual(codec.decode(schema, bytes(wireHex), { strict: true }), native, value + ' strict SINT64 decoding');
+}
+
+// These valid SINT64 values exceed the Number API's intentional safe range.
+// Strings retain their exact mathematical values in the test description.
+const unsafeSint64Cases = [
+  ['-9007199254740992', '8080808080808070'],
+  ['-9007199254740993', 'ffffffffffffff6f'],
+  ['9007199254740992', '8080808080808010'],
+  ['9007199254740993', '8180808080808010'],
+  ['-9223372036854775808', '8080808080808080807f'],
+  ['9223372036854775807', 'ffffffffffffffffff00']
+];
+for (const [decimal, payloadHex] of unsafeSint64Cases) {
+  for (const options of [undefined, { strict: true }]) {
+    assert.strictEqual(codec.decode(schema, bytes('ad1f' + payloadHex + '00'), options), null, decimal + ' unsafe SINT64 decoding');
+    assert.strictEqual(codec.encode(schema, [{ test_sint: Number(decimal) }], options), null, decimal + ' unsafe SINT64 encoding');
+  }
+}
+
+// Redundant sign bits cannot extend the decoder's eight-byte payload limit.
+const overlongSint64 = bytes('ad1f ffffffffffffffff7f 00'); // -1 in nine bytes
+assert.strictEqual(codec.decode(schema, overlongSint64), null);
+assert.strictEqual(codec.decode(schema, overlongSint64, { strict: true }), null);
+
 const variadic = [{ test_variadic: ['a_flag', 'a_flag', 'a_flag'] }];
 const variadicHex = 'c302 a01f a01f a01f 00 00';
 assert.strictEqual(hex(codec.encode(schema, variadic)), variadicHex.replace(/ /g, ''));
@@ -159,4 +203,4 @@ assert.strictEqual(codec.decode(schema, bytes('c91fac02 00'), { strict: true }),
 assert.strictEqual(hex(codec.encode(schema, [{ test_flag: false }], acceptPolicy)), '00');
 assert.strictEqual(codec.encode(schema, [{ test_flag: false }], { strict: true }), null);
 
-console.log('JavaScript allitems tests passed: ' + (53 + 2 * sequenceTypeCases.length + 2 * complexRunCases.length));
+console.log('JavaScript allitems tests passed: ' + (55 + 3 * sint64Cases.length + 4 * unsafeSint64Cases.length + 2 * sequenceTypeCases.length + 2 * complexRunCases.length));

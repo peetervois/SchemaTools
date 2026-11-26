@@ -137,19 +137,16 @@
   }
 
   function readSint(bytes) {
-    if (!bytes.length) { return null; }
-    var value = 0;
-    var shift = 0;
-    for (var i = 0; i < bytes.length; ++i) {
-      var part = bytes[i] & 0x7f;
-      if (shift >= 53 || part * Math.pow(2, shift) > MAX_SAFE) { return null; }
-      value += part * Math.pow(2, shift);
-      shift += 7;
+    // Eight seven-bit groups suffice for every safe signed Number.
+    if (!bytes.length || bytes.length > 8) { return null; }
+    // Accumulate from the sign end so negative values never need an unsafe
+    // unsigned intermediate before their sign extension is subtracted.
+    var value = (bytes[bytes.length - 1] & 0x40) !== 0 ? -1 : 0;
+    for (var i = bytes.length - 1; i >= 0; --i) {
+      value = value * 128 + (bytes[i] & 0x7f);
+      if (!Number.isSafeInteger(value)) { return null; }
     }
-    if ((bytes[bytes.length - 1] & 0x40) !== 0) {
-      value -= Math.pow(2, shift);
-    }
-    return Number.isSafeInteger(value) ? value : null;
+    return value;
   }
 
   function writeSint(value) {

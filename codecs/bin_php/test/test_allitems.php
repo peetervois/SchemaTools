@@ -37,6 +37,34 @@ $sint_min_binary = test\blob_from_hex('ad1f8080808080808080807f 00');
 test\step(encode_message($schema, $sint_min_message) === $sint_min_binary, 'SINT64 minimum uses ten VLSINT bytes with sign extension');
 test\step(decode_message($schema, $sint_min_binary, true) === $sint_min_message, 'SINT64 minimum decodes through the schema');
 
+// The same literal SINT64 payloads are tested in C, Python 3, and JavaScript.
+// On 64-bit PHP, values outside JavaScript's safe range remain exact integers.
+$sint64_cases = array(
+    array(-281474976710655, '81808080808040'),
+    array(-281474976710656, '80808080808040'),
+    array(-281474976710657, 'ffffffffffffbf7f'),
+    array(-9007199254740990, '8280808080808070'),
+    array(-9007199254740991, '8180808080808070'),
+    array(0, '00'),
+    array(281474976710655, 'ffffffffffff3f'),
+    array(281474976710656, '808080808080c000'),
+    array(281474976710657, '818080808080c000'),
+    array(9007199254740990, 'feffffffffffff0f'),
+    array(9007199254740991, 'ffffffffffffff0f'),
+    array(-9007199254740992, '8080808080808070'),
+    array(-9007199254740993, 'ffffffffffffff6f'),
+    array(9007199254740992, '8080808080808010'),
+    array(9007199254740993, '8180808080808010'),
+    array(PHP_INT_MIN, '8080808080808080807f'),
+    array(PHP_INT_MAX, 'ffffffffffffffffff00'),
+);
+foreach ($sint64_cases as [$value, $payload_hex]) {
+    $native = array(array('test_sint' => $value));
+    $wire = test\blob_from_hex('ad1f' . $payload_hex . '00');
+    test\step(encode_message($schema, $native) === $wire, $value . ' SINT64 encoding');
+    test\step(decode_message($schema, $wire, true) === $native, $value . ' SINT64 decoding');
+}
+
 $variadic = array(array('test_variadic' => array('a_flag', 'a_flag', 'a_flag')));
 $variadic_hex = 'c302 a01f a01f a01f 00 00';
 $variadic_encoded = encode_message($schema, $variadic);

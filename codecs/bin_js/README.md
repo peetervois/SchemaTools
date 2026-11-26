@@ -95,7 +95,12 @@ The primitive representations are:
 JavaScript represents all integer widths with `Number`. A fractional input to either
 integer family is truncated toward zero before encoding, and the schema width sets the
 clamping range. `UINT64` and `SINT64` are consequently limited to JavaScript's safe
-integer range.
+integer range. `SINT64` supports every integer from `-9007199254740991` through
+`9007199254740991`. Encoding or decoding an integer outside the safe range returns
+`null` under both permissive and strict policies, including the exactly representable
+numbers `-9007199254740992` and `9007199254740992`; these values are neither rounded
+nor clamped into the safe range. C, PHP on a 64-bit platform, and Python 3 support
+the full signed 64-bit schema range.
 
 For example, consider this schema fragment:
 
